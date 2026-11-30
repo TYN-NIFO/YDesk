@@ -35,6 +35,8 @@ import ExecutiveLeaveDashboard from './ExecutiveLeaveDashboard';
 import HolidayConfiguration from './HolidayConfiguration';
 import FilterBar, { FilterState } from './FilterBar';
 import { categoryMaster } from '@/lib/categoryMaster';
+import { parseClaimStats } from '@/lib/claimStats';
+import ClaimAmountBreakdown from './ClaimAmountBreakdown';
 import TravelGuidelines from './TravelGuidelines';
 
 
@@ -71,33 +73,8 @@ export default function ExecutiveDashboard() {
     }
   };
 
-  // Calculate personal statistics
-  const calculatePersonalStats = () => {
-    return calculateStatsFromApi(personalClaimStats);
-  };
-
-  // Calculate organization statistics
-  const calculateOrgStats = () => {
-    return calculateStatsFromApi(organizationClaimStats);
-  };
-
-  const calculateStatsFromApi = (statsData: any) => {
-    if (!statsData) return { total: 0, pending: 0, approved: 0, rejected: 0, totalAmount: 0 };
-
-    const countByStatus = (status: string) =>
-      statsData.statusStats?.find((item: { _id: string }) => item._id === status)?.count || 0;
-
-    return {
-      total: statsData.totalClaims || 0,
-      pending: countByStatus('submitted'),
-      approved: countByStatus('approved') + countByStatus('finance_approved') + countByStatus('paid') + countByStatus('done'),
-      rejected: countByStatus('rejected'),
-      totalAmount: statsData.totalAmount || 0
-    };
-  };
-
-  const personalStats = calculatePersonalStats();
-  const orgStats = calculateOrgStats();
+  const personalStats = parseClaimStats(personalClaimStats);
+  const orgStats = parseClaimStats(organizationClaimStats);
 
   // Filters for organization view
   const [orgFilters, setOrgFilters] = useState<FilterState>({
@@ -258,14 +235,13 @@ export default function ExecutiveDashboard() {
                   </div>
                 </div>
 
-                {/* Personal Total Amount Card */}
-                <div className="ui-kpi-card mb-8">
-                  <span className="ui-kpi-icon bg-purple-100 text-purple-600"><DollarSign size={18} /></span>
-                  <div className="ui-kpi-body">
-                    <p className="ui-kpi-label">My Total Claimed Amount</p>
-                    <p className="ui-kpi-value">₹{personalStats.totalAmount.toLocaleString()}</p>
-                  </div>
-                </div>
+                {/* Personal Amount Breakdown */}
+                <ClaimAmountBreakdown
+                  stats={personalStats}
+                  includeTotal
+                  totalLabel="My Total Claimed"
+                  className="mb-8"
+                />
 
                 {/* Personal Claims List */}
                 <div className="ui-panel bg-white rounded-lg shadow mb-8">
@@ -410,14 +386,13 @@ export default function ExecutiveDashboard() {
                   </div>
                 </div>
 
-                {/* Organization Total Amount Card */}
-                <div className="ui-kpi-card mb-8">
-                  <span className="ui-kpi-icon bg-purple-100 text-purple-600"><DollarSign size={18} /></span>
-                  <div className="ui-kpi-body">
-                    <p className="ui-kpi-label">Organization Total Claimed Amount</p>
-                    <p className="ui-kpi-value">₹{orgStats.totalAmount.toLocaleString()}</p>
-                  </div>
-                </div>
+                {/* Organization Amount Breakdown */}
+                <ClaimAmountBreakdown
+                  stats={orgStats}
+                  includeTotal
+                  totalLabel="Organization Total Claimed"
+                  className="mb-8"
+                />
 
                 {/* Executive Claims Summary */}
                 <div className="ui-kpi-grid mb-6">
@@ -425,7 +400,7 @@ export default function ExecutiveDashboard() {
                     <span className="ui-kpi-icon bg-blue-100 text-blue-600"><Clock size={18} /></span>
                     <div className="ui-kpi-body">
                       <p className="ui-kpi-label">Pending Financial Review</p>
-                      <p className="ui-kpi-value">{claims.filter((claim: any) => claim.status === 'submitted').length}</p>
+                      <p className="ui-kpi-value">{orgStats.pending}</p>
                     </div>
                   </div>
 
@@ -433,7 +408,7 @@ export default function ExecutiveDashboard() {
                     <span className="ui-kpi-icon bg-green-100 text-green-600"><CheckCircle size={18} /></span>
                     <div className="ui-kpi-body">
                       <p className="ui-kpi-label">Pending Payment</p>
-                      <p className="ui-kpi-value">{claims.filter((claim: any) => claim.status === 'finance_approved').length}</p>
+                      <p className="ui-kpi-value">{orgStats.financeApprovedCount}</p>
                     </div>
                   </div>
 
@@ -441,7 +416,7 @@ export default function ExecutiveDashboard() {
                     <span className="ui-kpi-icon bg-purple-100 text-purple-600"><DollarSign size={18} /></span>
                     <div className="ui-kpi-body">
                       <p className="ui-kpi-label">Paid Claims</p>
-                      <p className="ui-kpi-value">{claims.filter((claim: any) => claim.status === 'paid').length}</p>
+                      <p className="ui-kpi-value">{orgStats.paidCount}</p>
                     </div>
                   </div>
                 </div>

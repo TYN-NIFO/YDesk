@@ -576,7 +576,7 @@ router.get("/stats", auth, async (req, res) => {
         $group: {
           _id: "$status",
           count: { $sum: 1 },
-          totalAmount: { $sum: "$grandTotal" },
+          totalAmount: { $sum: { $ifNull: ["$grandTotal", 0] } },
         },
       },
     ]);
@@ -584,13 +584,32 @@ router.get("/stats", auth, async (req, res) => {
     const totalClaims = await Claim.countDocuments(filter);
     const totalAmount = await Claim.aggregate([
       { $match: filter },
-      { $group: { _id: null, total: { $sum: "$grandTotal" } } },
+      {
+        $group: {
+          _id: null,
+          total: { $sum: { $ifNull: ["$grandTotal", 0] } },
+        },
+      },
     ]);
+
+    const roundCurrency = (value) =>
+      Math.round((Number(value) || 0) * 100) / 100;
+    const amountFor = (status) =>
+      roundCurrency(stats.find((item) => item._id === status)?.totalAmount || 0);
+    const totalClaimed = roundCurrency(totalAmount[0]?.total || 0);
 
     res.json({
       statusStats: stats,
       totalClaims,
-      totalAmount: totalAmount[0]?.total || 0,
+      totalAmount: totalClaimed,
+      amountSummary: {
+        totalClaimed,
+        awaitingReview: amountFor("submitted"),
+        approvedByFinance: amountFor("finance_approved"),
+        paid: amountFor("paid"),
+        rejected: amountFor("rejected"),
+        done: amountFor("done"),
+      },
     });
   } catch (error) {
     console.error("Get stats error:", error);
