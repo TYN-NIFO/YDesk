@@ -351,6 +351,7 @@ const updateLeave = async (req, res) => {
     }
 
     // Update fields
+    const wasPermission = leave.type === 'Permission';
     if (type) leave.type = type;
     if (startDate) leave.startDate = new Date(startDate);
     if (endDate) leave.endDate = new Date(endDate);
@@ -358,7 +359,10 @@ const updateLeave = async (req, res) => {
     if (reason !== undefined) leave.reason = reason;
     if (timezone) leave.timezone = timezone;
 
-    leave.isFullDay = leave.type !== 'Permission';
+    // Keep an existing half-day setting on edit; Permission is hour-based, never a full day.
+    if (leave.type === 'Permission') leave.isFullDay = false;
+    else if (typeof req.body.isFullDay === 'boolean') leave.isFullDay = req.body.isFullDay;
+    else if (wasPermission) leave.isFullDay = true;
 
     await leave.save();
 

@@ -123,7 +123,8 @@ LeaveSchema.virtual('durationInDays').get(function () {
   const diffTime = Math.abs(end - start);
   const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1; // +1 to include both start and end dates
 
-  return diffDays;
+  // Half-day entries (e.g. 1st-half leave + 2nd-half WFH) count as half of each day.
+  return this.isFullDay === false ? diffDays / 2 : diffDays;
 });
 
 // Pre-save middleware to generate leaveId and validate
