@@ -232,7 +232,8 @@ router.post("/", auth, upload.array("files", 50), async (req, res) => {
     }
 
     const finalValidation = await validateAgainstPolicy(claimData, policy);
-    if (!finalValidation.isValid) return res.status(400).json({ error: "Validation failed", violations: finalValidation.violations });
+    // Only blocking errors are reported; warnings (e.g. soft cap overruns) don't stop a claim.
+    if (!finalValidation.isValid) return res.status(400).json({ error: "Validation failed", violations: finalValidation.violations.filter((v) => v.level === "error") });
     claimData.policyVersion = policy.version;
     claimData.violations = finalValidation.violations;
 
@@ -899,7 +900,8 @@ router.patch(
       // existingClaim is already available from canAccessClaim middleware
 
       const finalValidation = await validateAgainstPolicy({ ...mergedData, ...updateData }, policy);
-      if (!finalValidation.isValid) return res.status(400).json({ error: "Validation failed", violations: finalValidation.violations });
+      // Only blocking errors are reported; warnings (e.g. soft cap overruns) don't stop an edit.
+      if (!finalValidation.isValid) return res.status(400).json({ error: "Validation failed", violations: finalValidation.violations.filter((v) => v.level === "error") });
       updateData.policyVersion = policy.version;
       updateData.violations = finalValidation.violations;
 
