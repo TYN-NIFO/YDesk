@@ -7,6 +7,7 @@ import { format } from 'date-fns';
 import { RootState } from '@/lib/store';
 import { useGetClaimsQuery, useGetClaimStatsQuery } from '@/lib/api';
 import { formatCurrency } from '@/lib/currencyConverter';
+import { parseClaimStats } from '@/lib/claimStats';
 import {
   Plus,
   FileText,
@@ -25,6 +26,7 @@ import ImprovedClaimForm from './ImprovedClaimForm';
 import LeaveMonthlyView from './LeaveMonthlyView';
 import EmployeeLeaveDashboard from './EmployeeLeaveDashboard';
 import TravelGuidelines from './TravelGuidelines';
+import ClaimAmountBreakdown from './ClaimAmountBreakdown';
 import { PageHeading } from './ui/WorkspaceUI';
 
 
@@ -61,23 +63,7 @@ export default function EmployeeDashboard() {
   const claims = claimsData?.claims || [];
   const router = useRouter();
 
-  // Calculate statistics
-  const calculateStats = () => {
-    if (!claimStats) return { total: 0, pending: 0, approved: 0, rejected: 0, totalAmount: 0 };
-
-    const countByStatus = (status: string) =>
-      claimStats.statusStats?.find((item: { _id: string }) => item._id === status)?.count || 0;
-
-    return {
-      total: claimStats.totalClaims || 0,
-      pending: countByStatus('submitted'),
-      approved: countByStatus('approved') + countByStatus('finance_approved') + countByStatus('paid') + countByStatus('done'),
-      rejected: countByStatus('rejected'),
-      totalAmount: claimStats.totalAmount || 0
-    };
-  };
-
-  const stats = calculateStats();
+  const stats = parseClaimStats(claimStats);
 
   if (!isAuthenticated || !user) {
     return (
@@ -160,6 +146,8 @@ export default function EmployeeDashboard() {
               <small>Across all your claims, including those still in review.</small>
             </div>
           </div>
+
+          <ClaimAmountBreakdown stats={stats} />
 
           {/* Claims List */}
           <section className="ui-form-section">

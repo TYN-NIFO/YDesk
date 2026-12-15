@@ -15,7 +15,6 @@ import {
   LogOut,
   User,
   FileText,
-  DollarSign,
   Clock,
   CheckCircle,
   Shield,
@@ -33,6 +32,8 @@ import {
 import PolicyManager from './PolicyManager';
 import CategoryManager from './CategoryManager';
 import TravelGuidelines from './TravelGuidelines';
+import ClaimAmountBreakdown from './ClaimAmountBreakdown';
+import { parseClaimStats } from '@/lib/claimStats';
 
 export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState('overview');
@@ -67,23 +68,7 @@ export default function AdminDashboard() {
     router.push('/submit-claim');
   };
 
-  // Calculate statistics
-  const calculateStats = () => {
-    if (!claimStats) return { total: 0, pending: 0, approved: 0, rejected: 0, totalAmount: 0 };
-
-    const countByStatus = (status: string) =>
-      claimStats.statusStats?.find((item: { _id: string }) => item._id === status)?.count || 0;
-
-    return {
-      total: claimStats.totalClaims || 0,
-      pending: countByStatus('submitted'),
-      approved: countByStatus('approved') + countByStatus('finance_approved') + countByStatus('paid') + countByStatus('done'),
-      rejected: countByStatus('rejected'),
-      totalAmount: claimStats.totalAmount || 0
-    };
-  };
-
-  const stats = calculateStats();
+  const stats = parseClaimStats(claimStats);
 
   const tabs = [
     { id: 'overview', label: 'Overview', icon: FileText },
@@ -134,14 +119,8 @@ export default function AdminDashboard() {
               </div>
             </div>
 
-            {/* Total Amount Card */}
-            <div className="ui-kpi-card">
-              <span className="ui-kpi-icon bg-green-100 text-green-600"><DollarSign size={18} /></span>
-              <div className="ui-kpi-body">
-                <p className="ui-kpi-label">Total Claimed Amount</p>
-                <p className="ui-kpi-value">₹{stats.totalAmount.toLocaleString()}</p>
-              </div>
-            </div>
+            {/* Amount Breakdown */}
+            <ClaimAmountBreakdown stats={stats} includeTotal totalLabel="Total Claimed" />
 
             {/* Recent Claims */}
             <div className="ui-panel bg-white rounded-lg shadow">
