@@ -212,6 +212,25 @@ test('canonical policy can be saved and required receipts are enforced', async (
   assert.equal((await submit(data(), ['receipt.pdf'])).status, 201);
 });
 
+test('rejected claims report only blocking errors, not cap warnings', async () => {
+  const current = await Policy.findOne().sort({ createdAt: -1 }).lean();
+  const saved = await request('/api/policy', { user: admin, method: 'PUT', body: { ...current, version: 'test-v3', mealCaps: { A: { lunch: 10 } }, requiredDocuments: { default: ['supporting_doc'] }, rulesBehavior: { missingDocuments: 'hard', capExceeded: 'soft' }, maxFileSizeMB: 4 } });
+  assert.equal(saved.status, 200);
+  // Over the soft meal cap (warning) and missing its required receipt (error).
+  const overCap = { ...data(), lineItems: [{ ...item(), subCategory: 'Lunch', amount: 200, gstTotal: 0 }] };
+  const assertOnlyMissingDocument = async response => {
+    assert.equal(response.status, 400);
+    const { violations } = await response.json();
+    assert.deepEqual(violations.map(v => v.code), ['MISSING_DOCUMENTS']);
+    assert.ok(violations.every(v => v.level === 'error'));
+  };
+  await assertOnlyMissingDocument(await submit(overCap));
+  const created = await claim();
+  await assertOnlyMissingDocument(await request(`/api/claims/${created._id}`, { user: employee, method: 'PATCH', body: overCap }));
+  // The warning alone does not block a claim once the receipt is attached.
+  assert.equal((await submit(overCap, ['receipt.pdf'])).status, 201);
+});
+
 test('meal and lodging caps honor hard and soft policy behavior', async () => {
   const policy = { claimCategories: validCategories, requiredDocuments: {}, mealCaps: { A: { lunch: 100 } }, lodgingCaps: { A: 100 }, rulesBehavior: { capExceeded: 'hard' } };
   for (const subCategory of ['Lunch', 'Hotel']) {
