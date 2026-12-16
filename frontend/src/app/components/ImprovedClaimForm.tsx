@@ -121,7 +121,7 @@ export default function ImprovedClaimForm({
   } = useForm<ClaimFormData>({
     resolver: zodResolver(schema),
     defaultValues: {
-      businessUnit: "Coinnovation",
+      businessUnit: "Client Space Travel",
       category: "",
       advances: [],
       lineItems: [],
@@ -150,7 +150,8 @@ export default function ImprovedClaimForm({
   useEffect(() => {
     if (isEditing && existingClaim) {
       const claimData = {
-        businessUnit: existingClaim.businessUnit || "Coinnovation",
+        // Claims saved before the rename still say "Coinnovation"; show them under the new name.
+        businessUnit: !existingClaim.businessUnit || existingClaim.businessUnit === "Coinnovation" ? "Client Space Travel" : existingClaim.businessUnit,
         category: existingClaim.category || "",
         advances: existingClaim.advances || [],
         lineItems:
