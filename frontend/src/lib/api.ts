@@ -30,7 +30,7 @@ const baseQueryWithReauth = async (args: any, queryApi: any, extraOptions: any) 
 
 export const api = createApi({
   baseQuery: baseQueryWithReauth,
-  tagTypes: ['Claims', 'Policy', 'Users', 'Leaves', 'Holidays', 'Grievances', 'Clients', 'Projects', 'Activities'],
+  tagTypes: ['Claims', 'Policy', 'Users', 'Leaves', 'Holidays', 'Grievances', 'Clients', 'Projects', 'Activities', 'Timesheet'],
   endpoints: (builder) => ({
     // Authentication
     token: builder.mutation({
@@ -510,6 +510,24 @@ export const api = createApi({
       invalidatesTags: ['Activities'],
     }),
 
+    // Timesheet entries of the signed-in employee
+    getTimesheet: builder.query({
+      query: (params = {}) => ({ url: '/timesheets', params }),
+      providesTags: ['Timesheet'],
+    }),
+    saveTimesheetEntry: builder.mutation({
+      query: (body) => ({ url: '/timesheets', method: 'POST', body }),
+      invalidatesTags: ['Timesheet'],
+    }),
+    updateTimesheetEntry: builder.mutation({
+      query: ({ id, ...body }) => ({ url: `/timesheets/${id}`, method: 'PATCH', body }),
+      invalidatesTags: ['Timesheet'],
+    }),
+    deleteTimesheetEntry: builder.mutation({
+      query: (id: string) => ({ url: `/timesheets/${id}`, method: 'DELETE' }),
+      invalidatesTags: ['Timesheet'],
+    }),
+
     // Users (Admin only)
     getUsers: builder.query({
       query: (params = {}) => ({
@@ -632,6 +650,12 @@ export const {
   useGetActivitiesQuery,
   useCreateActivityMutation,
   useUpdateActivityMutation,
+
+  // Timesheet
+  useGetTimesheetQuery,
+  useSaveTimesheetEntryMutation,
+  useUpdateTimesheetEntryMutation,
+  useDeleteTimesheetEntryMutation,
 
   // Grievances
   useGetGrievanceMetaQuery,
