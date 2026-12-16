@@ -1,0 +1,135 @@
+import mongoose from 'mongoose';
+import { z } from 'zod';
+import Client from '../models/Client.js';
+import Project from '../models/Project.js';
+import Activity from '../models/Activity.js';
+import AuditLog from '../models/AuditLog.js';
+
+// Clients, projects and activities: the lists that timesheet entries are booked against.
+// Everyone signed in can read the active ones; only administrators change them.
+// Nothing is ever deleted: an item is deactivated and stays on old entries (BRD FR-03).
+
+const MAX_PAGE_SIZE = 200;
+const objectId = z.string().refine(value => mongoose.isValidObjectId(value), 'Invalid id');
+const name = z.string().trim().min(1, 'Name is required').max(120);
+// The code is optional. An empty code is stored as "no code" and never clashes with another.
+const code = z.string().trim().max(40).nullable().optional();
+const normalizeCode = data => { if ('code' in data) data.code = data.code ? data.code : null; return data; };
+const optionalRef = objectId.nullable().optional();
+
+const schemas = {
+  client: z.object({ name, code, active: z.boolean().optional() }).strict(),
+  project: z.object({
+    name, code, active: z.boolean().optional(),
+    clientId: optionalRef,
+    openProjectId: z.string().trim().max(40).nullable().optional()
+  }).strict(),
+  activity: z.object({ name, code, active: z.boolean().optional(), projectId: optionalRef }).strict()
+};
+
+const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const fail = (res, status, error) => res.status(status).json({ error });
+
+const audit = async (req, action, resource, document, details = {}) => {
+  try {
+    await AuditLog.create({
+      userId: req.user._id, action, resource, resourceId: document._id,
+      details: { name: document.name, code: document.code, ...details },
+      ipAddress: req.ip, userAgent: req.get('user-agent')
+    });
+  } catch (error) {
+    console.error('Audit log failed:', error.message);
+  }
+};
+
+// Checks that the client or project an item points to exists.
+const checkReferences = async (kind, data) => {
+  if (kind === 'project' && data.clientId && !(await Client.exists({ _id: data.clientId }))) return 'Client not found';
+  if (kind === 'activity' && data.projectId && !(await Project.exists({ _id: data.projectId }))) return 'Project not found';
+  return null;
+};
+
+const duplicateMessage = (error) => {
+  if (error?.code !== 11000) return null;
+  return 'openProjectId' in (error.keyPattern || {}) ? 'That OpenProject project is already linked to another YDesk project' : 'That code is already in use';
+};
+
+const makeHandlers = (kind, Model, label) => {
+  const upper = kind.toUpperCase();
+
+  const list = async (req, res) => {
+    try {
+      const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+      const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 100, 1), MAX_PAGE_SIZE);
+      const filter = {};
+      // Inactive items are only for administrators (to manage them); everyone else sees what can be picked.
+      const includeInactive = req.query.includeInactive === 'true' && req.user.role === 'admin';
+      if (!includeInactive) filter.active = true;
+      if (kind === 'project' && req.query.clientId && mongoose.isValidObjectId(req.query.clientId)) filter.clientId = req.query.clientId;
+      if (kind === 'activity' && req.query.projectId && mongoose.isValidObjectId(req.query.projectId)) {
+        // Activities for a project = its own plus the shared ones.
+        filter.$or = [{ projectId: req.query.projectId }, { projectId: null }];
+      }
+      if (typeof req.query.q === 'string' && req.query.q.trim()) {
+        const pattern = new RegExp(escapeRegex(req.query.q.trim().slice(0, 60)), 'i');
+        const search = [{ name: pattern }, { code: pattern }];
+        if (filter.$or) { filter.$and = [{ $or: filter.$or }, { $or: search }]; delete filter.$or; } else filter.$or = search;
+      }
+      const [items, total] = await Promise.all([
+        Model.find(filter).sort({ name: 1 }).skip((page - 1) * limit).limit(limit).lean(),
+        Model.countDocuments(filter)
+      ]);
+      res.json({ items, total, page, limit });
+    } catch (error) {
+      console.error(`List ${label}s failed:`, error);
+      fail(res, 500, `Failed to fetch ${label}s`);
+    }
+  };
+
+  const create = async (req, res) => {
+    const parsed = schemas[kind].safeParse(req.body);
+    if (!parsed.success) return fail(res, 400, parsed.error.issues.map(issue => issue.message).join('; '));
+    try {
+      const data = normalizeCode(parsed.data);
+      if (data.openProjectId === '') data.openProjectId = null;
+      const referenceError = await checkReferences(kind, data);
+      if (referenceError) return fail(res, 400, referenceError);
+      const document = await Model.create(data);
+      await audit(req, `CREATE_${upper}`, upper, document);
+      res.status(201).json(document);
+    } catch (error) {
+      const duplicate = duplicateMessage(error);
+      if (duplicate) return fail(res, 409, duplicate);
+      console.error(`Create ${label} failed:`, error);
+      fail(res, 500, `Failed to create ${label}`);
+    }
+  };
+
+  const update = async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 400, 'Invalid id');
+    const parsed = schemas[kind].partial().safeParse(req.body);
+    if (!parsed.success) return fail(res, 400, parsed.error.issues.map(issue => issue.message).join('; '));
+    if (!Object.keys(parsed.data).length) return fail(res, 400, 'Nothing to update');
+    try {
+      const referenceError = await checkReferences(kind, parsed.data);
+      if (referenceError) return fail(res, 400, referenceError);
+      const changes = normalizeCode({ ...parsed.data });
+      if (changes.openProjectId === '') changes.openProjectId = null;
+      const document = await Model.findByIdAndUpdate(req.params.id, { $set: changes }, { new: true, runValidators: true });
+      if (!document) return fail(res, 404, `${label[0].toUpperCase()}${label.slice(1)} not found`);
+      await audit(req, typeof changes.active === 'boolean' && Object.keys(changes).length === 1 ? (changes.active ? `ACTIVATE_${upper}` : `DEACTIVATE_${upper}`) : `UPDATE_${upper}`, upper, document, { changed: Object.keys(changes) });
+      res.json(document);
+    } catch (error) {
+      const duplicate = duplicateMessage(error);
+      if (duplicate) return fail(res, 409, duplicate);
+      console.error(`Update ${label} failed:`, error);
+      fail(res, 500, `Failed to update ${label}`);
+    }
+  };
+
+  return { list, create, update };
+};
+
+export const clientHandlers = makeHandlers('client', Client, 'client');
+export const projectHandlers = makeHandlers('project', Project, 'project');
+export const activityHandlers = makeHandlers('activity', Activity, 'activity');

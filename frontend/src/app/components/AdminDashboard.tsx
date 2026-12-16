@@ -362,7 +362,7 @@ export default function AdminDashboard() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <div className="ui-page !pb-0"><PageHeading title="Administration" description="Manage people, expense policies and workspace settings." icon={Shield} actions={<><button className="ui-button ui-button-primary" onClick={handleSubmitClaim}><Plus size={16} />New expense</button></>} /></div>
+      <div className="ui-page !pb-0"><PageHeading title="Administration" description="Manage people, expense policies and workspace settings." icon={Shield} actions={<><button className="ui-button ui-button-secondary" onClick={() => router.push('/admin/projects')}>Projects &amp; activities</button><button className="ui-button ui-button-primary" onClick={handleSubmitClaim}><Plus size={16} />New expense</button></>} /></div>
 
       {/* Main Content */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
