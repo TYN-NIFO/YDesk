@@ -30,7 +30,7 @@ const baseQueryWithReauth = async (args: any, queryApi: any, extraOptions: any) 
 
 export const api = createApi({
   baseQuery: baseQueryWithReauth,
-  tagTypes: ['Claims', 'Policy', 'Users', 'Leaves', 'Holidays', 'Grievances'],
+  tagTypes: ['Claims', 'Policy', 'Users', 'Leaves', 'Holidays', 'Grievances', 'Clients', 'Projects', 'Activities'],
   endpoints: (builder) => ({
     // Authentication
     token: builder.mutation({
@@ -472,6 +472,44 @@ export const api = createApi({
       invalidatesTags: ['Holidays'],
     }),
 
+    // Timesheet lists: clients, projects and activities (admins manage, everyone reads active ones)
+    getClients: builder.query({
+      query: (params = {}) => ({ url: '/clients', params }),
+      providesTags: ['Clients'],
+    }),
+    createClient: builder.mutation({
+      query: (body) => ({ url: '/clients', method: 'POST', body }),
+      invalidatesTags: ['Clients', 'Projects'],
+    }),
+    updateClient: builder.mutation({
+      query: ({ id, ...body }) => ({ url: `/clients/${id}`, method: 'PATCH', body }),
+      invalidatesTags: ['Clients', 'Projects'],
+    }),
+    getProjects: builder.query({
+      query: (params = {}) => ({ url: '/projects', params }),
+      providesTags: ['Projects'],
+    }),
+    createProject: builder.mutation({
+      query: (body) => ({ url: '/projects', method: 'POST', body }),
+      invalidatesTags: ['Projects', 'Activities'],
+    }),
+    updateProject: builder.mutation({
+      query: ({ id, ...body }) => ({ url: `/projects/${id}`, method: 'PATCH', body }),
+      invalidatesTags: ['Projects', 'Activities'],
+    }),
+    getActivities: builder.query({
+      query: (params = {}) => ({ url: '/activities', params }),
+      providesTags: ['Activities'],
+    }),
+    createActivity: builder.mutation({
+      query: (body) => ({ url: '/activities', method: 'POST', body }),
+      invalidatesTags: ['Activities'],
+    }),
+    updateActivity: builder.mutation({
+      query: ({ id, ...body }) => ({ url: `/activities/${id}`, method: 'PATCH', body }),
+      invalidatesTags: ['Activities'],
+    }),
+
     // Users (Admin only)
     getUsers: builder.query({
       query: (params = {}) => ({
@@ -583,6 +621,17 @@ export const {
   useCreateHolidayMutation,
   useUpdateHolidayMutation,
   useDeleteHolidayMutation,
+
+  // Timesheet lists
+  useGetClientsQuery,
+  useCreateClientMutation,
+  useUpdateClientMutation,
+  useGetProjectsQuery,
+  useCreateProjectMutation,
+  useUpdateProjectMutation,
+  useGetActivitiesQuery,
+  useCreateActivityMutation,
+  useUpdateActivityMutation,
 
   // Grievances
   useGetGrievanceMetaQuery,
