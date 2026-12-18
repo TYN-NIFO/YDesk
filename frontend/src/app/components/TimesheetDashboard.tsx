@@ -1,0 +1,269 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
+import { ChevronLeft, ChevronRight, Clock, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Dialog, Field, PageHeading } from './ui/WorkspaceUI';
+import CategoryChip from './CategoryChip';
+import CategorySelect from './CategorySelect';
+import { CATEGORIES, categoryOf } from '@/lib/listCategories';
+import {
+  useGetTimesheetQuery, useSaveTimesheetEntryMutation, useUpdateTimesheetEntryMutation, useDeleteTimesheetEntryMutation,
+  useGetProjectsQuery, useGetActivitiesQuery,
+} from '@/lib/api';
+
+type Named = { _id: string; name: string; code?: string | null; active: boolean; projectId?: string | null };
+type Entry = {
+  _id: string; date: string; projectId: string; activityId: string; taskRef: string; hours: number;
+  description: string; source: 'web' | 'bot'; version: number; project: Named | null; activity: Named | null;
+};
+
+const MAX_DAY_HOURS = 24;
+const MAX_DESCRIPTION = 1000;
+const LIST_LIMIT = 1000; // the server's maximum page, so the pickers hold the whole list
+
+// Days are India calendar days written as YYYY-MM-DD, the same as the server uses.
+const istToday = () => new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+const addDays = (day: string, count: number) => { const date = new Date(`${day}T00:00:00Z`); date.setUTCDate(date.getUTCDate() + count); return date.toISOString().slice(0, 10); };
+const weekStart = (day: string) => addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7)); // Monday
+const show = (day: string, options: Intl.DateTimeFormatOptions) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-IN', { timeZone: 'UTC', ...options });
+const roundHours = (hours: number) => Math.round(hours * 100) / 100;
+const hoursText = (hours: number) => `${roundHours(hours)}`;
+const label = (item: Named | null | undefined) => (item ? (item.code ? `${item.name} (${item.code})` : item.name) : '—');
+const message = (error: any, fallback: string) => error?.data?.error || fallback;
+
+function EntryDialog({ day, entry, dayHours, onClose, onConflict }: { day: string; entry: Entry | null; dayHours: number; onClose: () => void; onConflict: () => void }) {
+  const [target, setTarget] = useState<Entry | null>(entry); // the entry being edited, as last seen on the server
+  const [clash, setClash] = useState<Entry | null>(null); // an entry that already exists for what is being added
+  const [projectId, setProjectId] = useState(entry?.projectId || '');
+  const [activityId, setActivityId] = useState(entry?.activityId || '');
+  const [taskRef, setTaskRef] = useState(entry?.taskRef || '');
+  const [hours, setHours] = useState(entry ? hoursText(entry.hours) : '');
+  const [description, setDescription] = useState(entry?.description || '');
+  const [problem, setProblem] = useState('');
+  const projects = useGetProjectsQuery({ limit: LIST_LIMIT });
+  const activities = useGetActivitiesQuery({ limit: LIST_LIMIT });
+  const [save, saving] = useSaveTimesheetEntryMutation();
+  const [update, updating] = useUpdateTimesheetEntryMutation();
+  const busy = saving.isLoading || updating.isLoading;
+
+  // An entry keeps its project and activity even after they are deactivated or moved, so always offer them.
+  const withCurrent = (list: Named[], current: Named | null | undefined) => (current && !list.some(item => item._id === current._id) ? [current, ...list] : list);
+  const projectOptions = withCurrent(projects.data?.items || [], entry?.project);
+  const forProject = ((activities.data?.items || []) as Named[]).filter(activity => !activity.projectId || activity.projectId === projectId);
+  const activityOptions = withCurrent(forProject, entry && entry.projectId === projectId ? entry.activity : null);
+  const others = roundHours(dayHours - (target?.hours || 0));
+  const typed = { hours: Number(hours), description: description.trim() };
+
+  const handleFailure = (error: any) => {
+    const { code, current } = error?.data || {};
+    if (code === 'ENTRY_EXISTS') setClash(current);
+    else if (code === 'VERSION_CONFLICT') {
+      if (clash) { setClash(current); setProblem('That entry was just changed elsewhere. Check it and choose again.'); }
+      else { setTarget(current); setProblem(`This entry was changed elsewhere. It now says ${hoursText(current.hours)} h: "${current.description}". Save again to replace that with what you have here.`); }
+    } else if (code === 'ENTRY_DELETED') { setTarget(null); setClash(null); setProblem('This entry was deleted elsewhere. Save again to add it back.'); }
+    else setProblem(message(error, 'Could not save the entry. Check your connection and try again.'));
+    if (error?.status === 409 || error?.status === 404) onConflict();
+  };
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!projectId) return setProblem('Choose a project');
+    if (!activityId) return setProblem('Choose an activity');
+    if (!hours.trim() || !Number.isFinite(typed.hours) || typed.hours <= 0) return setProblem('Hours must be greater than 0');
+    if (roundHours(others + typed.hours) > MAX_DAY_HOURS) return setProblem(`A day cannot have more than ${MAX_DAY_HOURS} hours (${hoursText(others)} already logged)`);
+    if (!typed.description) return setProblem('Describe the work you did');
+    setProblem('');
+    const body = { projectId, activityId, taskRef: taskRef.trim(), ...typed };
+    try {
+      if (target) await update({ id: target._id, version: target.version, ...body }).unwrap();
+      else await save({ date: day, ...body }).unwrap();
+      toast.success(target ? 'Entry updated' : 'Entry added');
+      onClose();
+    } catch (error) {
+      handleFailure(error);
+    }
+  };
+
+  const combined = clash && { hours: roundHours(clash.hours + typed.hours), description: `${clash.description}\n${typed.description}` };
+  const resolveClash = async (changes: { hours: number; description: string }, done: string) => {
+    if (!clash) return;
+    if (changes.description.length > MAX_DESCRIPTION) return setProblem(`Together the descriptions are longer than ${MAX_DESCRIPTION} characters. Go back and shorten yours.`);
+    setProblem('');
+    try {
+      await update({ id: clash._id, version: clash.version, ...changes }).unwrap();
+      toast.success(done);
+      onClose();
+    } catch (error) {
+      handleFailure(error);
+    }
+  };
+
+  if (clash && combined) {
+    return (
+      <Dialog key="clash" title="You already logged this work" description={`${label(clash.project)} · ${label(clash.activity)}${clash.taskRef ? ` · Task ${clash.taskRef}` : ''}`} onClose={onClose} busy={busy}>
+        <div className="space-y-4">
+          <dl className="space-y-3 text-sm">
+            <div className="rounded-md border border-gray-200 p-3"><dt className="font-medium text-gray-900">Already logged: {hoursText(clash.hours)} h</dt><dd className="mt-1 text-gray-600 whitespace-pre-wrap break-words">{clash.description}</dd></div>
+            <div className="rounded-md border border-gray-200 p-3"><dt className="font-medium text-gray-900">You are adding: {hoursText(typed.hours)} h</dt><dd className="mt-1 text-gray-600 whitespace-pre-wrap break-words">{typed.description}</dd></div>
+          </dl>
+          {problem && <p className="ui-field-error" role="alert">{problem}</p>}
+          <div className="flex flex-wrap justify-end gap-3">
+            <button type="button" className="ui-button ui-button-secondary" disabled={busy} onClick={() => { setClash(null); setProblem(''); }}>Go back</button>
+            <button type="button" className="ui-button ui-button-secondary" disabled={busy} onClick={() => resolveClash(typed, 'Entry replaced')}>Replace it</button>
+            <button type="button" className="ui-button ui-button-primary" disabled={busy} onClick={() => resolveClash(combined, 'Added to your entry')}>{busy ? 'Saving…' : `Combine (${hoursText(combined.hours)} h)`}</button>
+          </div>
+        </div>
+      </Dialog>
+    );
+  }
+
+  return (
+    <Dialog title={entry ? 'Edit entry' : 'Add entry'} description={show(day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} onClose={onClose} busy={busy}>
+      <form onSubmit={submit} className="space-y-4" noValidate>
+        <Field label="Project" htmlFor="ts-project" required>
+          <CategorySelect id="ts-project" value={projectId} items={projectOptions} placeholder={projects.isLoading ? 'Loading…' : 'Choose a project'}
+            onChange={next => { setProjectId(next); setActivityId(''); }} />
+        </Field>
+        <Field label="Activity" htmlFor="ts-activity" required>
+          <CategorySelect id="ts-activity" value={activityId} items={activityOptions} disabled={!projectId} onChange={setActivityId}
+            placeholder={!projectId ? 'Choose a project first' : activities.isLoading ? 'Loading…' : 'Choose an activity'} />
+        </Field>
+        <div className="grid grid-cols-2 gap-4">
+          <Field label="Hours" htmlFor="ts-hours" required hint={`${hoursText(Math.max(MAX_DAY_HOURS - others, 0))} h left on this day`}>
+            <input id="ts-hours" className="ui-control" type="number" inputMode="decimal" min="0" max="24" step="any" value={hours} onChange={event => setHours(event.target.value)} />
+          </Field>
+          <Field label="Task number" htmlFor="ts-task" hint="Optional, e.g. an OpenProject task">
+            <input id="ts-task" className="ui-control" value={taskRef} maxLength={40} onChange={event => setTaskRef(event.target.value)} />
+          </Field>
+        </div>
+        <Field label="What did you work on?" htmlFor="ts-description" required>
+          <textarea id="ts-description" className="ui-control" rows={4} maxLength={MAX_DESCRIPTION} value={description} onChange={event => setDescription(event.target.value)} />
+        </Field>
+        {(projects.isError || activities.isError) && <p className="ui-field-error" role="alert">Could not load the projects and activities. <button type="button" className="underline" onClick={() => { projects.refetch(); activities.refetch(); }}>Try again</button></p>}
+        {problem && <p className="ui-field-error" role="alert">{problem}</p>}
+        <div className="flex justify-end gap-3 pt-2">
+          <button type="button" className="ui-button ui-button-secondary" onClick={onClose} disabled={busy}>Cancel</button>
+          <button type="submit" className="ui-button ui-button-primary" disabled={busy}>{busy ? 'Saving…' : 'Save entry'}</button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+export default function TimesheetDashboard() {
+  const [selected, setSelected] = useState(istToday);
+  const [editing, setEditing] = useState<Entry | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<Entry | null>(null);
+  const start = weekStart(selected);
+  const end = addDays(start, 6);
+  // currentData is only this week's data, so last week's numbers never show under the new dates while loading.
+  const { data, currentData, isFetching, error, refetch } = useGetTimesheetQuery({ from: start, to: end });
+  const [remove, removal] = useDeleteTimesheetEntryMutation();
+
+  const today: string = data?.today || istToday();
+  const editableFrom: string = data?.editableFrom || addDays(today, -7);
+  const isLoading = !currentData && isFetching;
+  const items: Entry[] = currentData?.items || [];
+  const totals: Record<string, number> = currentData?.totals || {};
+  const days = useMemo(() => Array.from({ length: 7 }, (_, index) => addDays(start, index)), [start]);
+  const dayEntries = items.filter(entry => entry.date === selected);
+  const dayHours = totals[selected] || 0;
+  const weekHours = days.reduce((sum, day) => sum + (totals[day] || 0), 0);
+  // Hours per project category, for the week summary.
+  const weekCategories = new Map<string, number>();
+  for (const entry of items) { const key = categoryOf(entry.project).key; weekCategories.set(key, (weekCategories.get(key) || 0) + entry.hours); }
+  const isFuture = selected > today;
+  const canChange = !isFuture && selected >= editableFrom;
+
+  useEffect(() => { setAdding(false); setEditing(null); }, [selected]);
+
+  const confirmRemove = async () => {
+    if (!removing) return;
+    try { await remove(removing._id).unwrap(); toast.success('Entry deleted'); setRemoving(null); }
+    catch (failure) { toast.error(message(failure, 'Could not delete the entry')); setRemoving(null); refetch(); }
+  };
+
+  if ((error as any)?.status === 404) {
+    return <div className="ui-page"><PageHeading title="Timesheet" icon={Clock} /><p className="text-gray-600">The timesheet is not switched on yet. Please check back soon.</p></div>;
+  }
+
+  return (
+    <div className="ui-page">
+      <PageHeading title="Timesheet" description="Log the hours you worked, by project and activity." icon={Clock}
+        actions={<button className="ui-button ui-button-primary" onClick={() => setAdding(true)} disabled={!canChange || !currentData}><Plus size={16} />Add entry</button>} />
+
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <div className="flex items-center gap-2">
+          <button className="ui-button ui-button-secondary" aria-label="Previous week" onClick={() => setSelected(addDays(selected, -7))}><ChevronLeft size={16} /></button>
+          <button className="ui-button ui-button-secondary" aria-label="Next week" disabled={addDays(start, 7) > today} onClick={() => setSelected(addDays(selected, 7) > today ? today : addDays(selected, 7))}><ChevronRight size={16} /></button>
+          <button className="ui-button ui-button-secondary" onClick={() => setSelected(today)}>Today</button>
+          <span className="text-sm font-medium text-gray-700">{show(start, { day: 'numeric', month: 'short' })} – {show(end, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+        </div>
+        <span className="text-sm text-gray-600">Week total: <strong>{hoursText(weekHours)} h</strong></span>
+      </div>
+
+      <div className="grid grid-cols-7 gap-1 sm:gap-2 mb-6" role="group" aria-label="Days of the week">
+        {days.map(day => {
+          const total = totals[day] || 0;
+          const future = day > today;
+          const workday = new Date(`${day}T00:00:00Z`).getUTCDay() !== 0;
+          const missing = !!currentData && !future && workday && total === 0;
+          return (
+            <button key={day} onClick={() => setSelected(day)} disabled={future} aria-pressed={day === selected} aria-label={`${show(day, { weekday: 'long', day: 'numeric', month: 'long' })}, ${hoursText(total)} hours`}
+              className={`ui-panel min-w-0 rounded-md border px-0.5 sm:px-2 py-3 text-center transition ${day === selected ? '!border-blue-600 !bg-blue-50' : 'border-gray-200 bg-white hover:border-gray-300'} ${future ? 'opacity-40 cursor-not-allowed' : ''}`}>
+              <div className="text-xs uppercase text-gray-500">{show(day, { weekday: 'short' })}</div>
+              <div className="text-sm font-semibold text-gray-900">{show(day, { day: 'numeric' })}<span className="hidden sm:inline"> {show(day, { month: 'short' })}</span>{day === today && <span className="block text-xs text-blue-600 sm:inline sm:ml-1">today</span>}</div>
+              <div className={`mt-1 text-xs sm:text-sm ${total > 0 ? 'text-gray-900 font-medium' : missing ? 'text-amber-600' : 'text-gray-400'}`}>{total > 0 ? `${hoursText(total)} h` : missing ? <>0 h<span className="sr-only"> logged</span></> : '—'}</div>
+            </button>
+          );
+        })}
+      </div>
+
+      {weekCategories.size > 0 && <div className="flex flex-wrap items-center gap-2 mb-6" aria-label="This week by category">
+        {CATEGORIES.filter(category => weekCategories.has(category.key)).map(category => <span key={category.key} className="inline-flex items-center gap-1"><CategoryChip category={category} /><span className="text-xs text-gray-600">{hoursText(weekCategories.get(category.key)!)} h</span></span>)}
+      </div>}
+
+      <section className="ui-panel bg-white shadow sm:rounded-md" aria-live="polite">
+        <div className="px-6 py-4 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-medium text-gray-900">{show(selected, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</h2>
+          <span className={`text-sm ${dayHours >= MAX_DAY_HOURS ? 'text-red-600' : 'text-gray-600'}`}>{hoursText(dayHours)} of {MAX_DAY_HOURS} h</span>
+        </div>
+        {isLoading ? <p className="p-6 text-sm text-gray-500">Loading…</p> : error ? (
+          <p className="p-6 text-sm text-red-600" role="alert">Could not load your timesheet. <button className="underline" onClick={() => refetch()}>Try again</button></p>
+        ) : dayEntries.length === 0 ? (
+          <p className="p-6 text-sm text-gray-500">{isFuture ? 'Future days cannot have entries.' : canChange ? 'Nothing logged for this day yet. Use "Add entry".' : 'Nothing was logged for this day.'}</p>
+        ) : (
+          <ul className="divide-y divide-gray-200">
+            {dayEntries.map(entry => (
+              <li key={entry._id} className="px-6 py-4 flex flex-wrap items-start justify-between gap-4">
+                <div className="min-w-0 flex-1">
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-gray-900"><CategoryChip item={entry.project} />{label(entry.project)} <span className="text-gray-400">·</span> {label(entry.activity)}{entry.taskRef && <span className="text-xs text-gray-500">Task {entry.taskRef}</span>}</p>
+                  <p className="mt-1 text-sm text-gray-600 whitespace-pre-wrap break-words">{entry.description}</p>
+                  {entry.source === 'bot' && <p className="mt-1 text-xs text-gray-500">Added from Chat</p>}
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="text-sm font-semibold text-gray-900">{hoursText(entry.hours)} h</span>
+                  {canChange && <>
+                    <button className="ui-icon-button" aria-label={`Edit entry for ${entry.project?.name || 'project'}`} onClick={() => setEditing(entry)}><Pencil size={16} /></button>
+                    <button className="ui-icon-button" aria-label={`Delete entry for ${entry.project?.name || 'project'}`} onClick={() => setRemoving(entry)}><Trash2 size={16} /></button>
+                  </>}
+                </div>
+              </li>))}
+          </ul>)}
+        {!canChange && !isFuture && <p className="px-6 py-3 text-xs text-gray-500 border-t border-gray-100">This day is older than {Math.round((new Date(`${today}T00:00:00Z`).getTime() - new Date(`${editableFrom}T00:00:00Z`).getTime()) / 86400000)} days, so it can no longer be changed.</p>}
+      </section>
+      {isFetching && !isLoading && <p className="sr-only" role="status">Updating…</p>}
+
+      {(adding || editing) && <EntryDialog key={editing?._id || 'new'} day={selected} entry={editing} dayHours={dayHours} onClose={() => { setAdding(false); setEditing(null); }} onConflict={refetch} />}
+      {removing && (
+        <Dialog title="Delete this entry?" description={`${label(removing.project)} · ${hoursText(removing.hours)} h on ${show(removing.date, { day: 'numeric', month: 'short' })}`} onClose={() => setRemoving(null)} busy={removal.isLoading}>
+          <div className="flex justify-end gap-3">
+            <button className="ui-button ui-button-secondary" onClick={() => setRemoving(null)} disabled={removal.isLoading}>Keep it</button>
+            <button className="ui-button ui-button-primary" onClick={confirmRemove} disabled={removal.isLoading}>{removal.isLoading ? 'Deleting…' : 'Delete'}</button>
+          </div>
+        </Dialog>)}
+    </div>
+  );
+}

@@ -51,7 +51,7 @@ const ClaimSchema = new mongoose.Schema({
   },
   businessUnit: {
     type: String,
-    enum: ['Coinnovation', 'General'],
+    enum: ['Client Space Travel', 'General', 'Coinnovation'], // 'Coinnovation' is the legacy name, kept for existing claims
     required: true
   },
   category: {

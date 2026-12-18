@@ -112,6 +112,28 @@ test('claim totals are calculated from amount and GST, never client INR totals',
   assert.equal(result.lineItems[0].amountInINR, 118);
 });
 
+test('receipts with non-English names land on the line they were added to', async () => {
+  const names = ['ரசீது.pdf', 'Screenshot 10.05\u202fAM.pdf', 'café.pdf'];
+  const form = new FormData();
+  form.set('claimData', JSON.stringify({ ...data(), lineItems: names.map(item) }));
+  form.set('fileMapping', JSON.stringify(Object.fromEntries(names.map((name, lineItemIndex) => [name, { lineItemIndex, label: 'supporting_doc' }]))));
+  for (const name of names) form.append('files', new Blob(['receipt'], { type: 'application/pdf' }), name);
+  const response = await fetch(`${base}/api/claims`, { method: 'POST', headers: { Authorization: `Bearer ${generateAccessToken(await User.findById(employee._id))}` }, body: form });
+  assert.equal(response.status, 201);
+  assert.deepEqual((await response.json()).lineItems.map(line => line.attachments.map(file => file.name)), names.map(name => [name]));
+});
+
+test('a full claim of 15 lines with 3 receipts each is accepted', async () => {
+  const files = Array.from({ length: 45 }, (_, index) => `receipt-${index}.pdf`);
+  assert.equal((await submit({ ...data(), lineItems: Array.from({ length: 15 }, item) }, files)).status, 201);
+});
+
+test('the old business unit name is accepted and stored under the new one', async () => {
+  const response = await submit({ ...data(), businessUnit: 'Coinnovation' });
+  assert.equal(response.status, 201);
+  assert.equal((await response.json()).businessUnit, 'Client Space Travel');
+});
+
 test('invalid money, advances and empty claims are rejected', async () => {
   for (const payload of [{ ...data(), lineItems: [] }, { ...data(), lineItems: [{ ...item(), amountInINR: -5 }] }, { ...data(), advances: [{ amount: -1 }] }]) {
     assert.equal((await submit(payload)).status, 400);

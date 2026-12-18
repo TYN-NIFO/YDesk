@@ -417,9 +417,9 @@ const options = {
             },
             businessUnit: {
               type: "string",
-              enum: ["Coinnovation", "General"],
+              enum: ["Client Space Travel", "General", "Coinnovation"],
               description: "Business unit",
-              example: "Coinnovation"
+              example: "Client Space Travel"
             },
             category: {
               type: "string",
@@ -503,9 +503,9 @@ const options = {
           properties: {
             businessUnit: {
               type: "string",
-              enum: ["Coinnovation", "General"],
+              enum: ["Client Space Travel", "General", "Coinnovation"],
               description: "Business unit",
-              example: "Coinnovation"
+              example: "Client Space Travel"
             },
             category: {
               type: "string",
