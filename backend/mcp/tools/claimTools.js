@@ -28,7 +28,7 @@ export function registerClaimTools(server, { api }) {
     {
       description: 'Submit a new expense claim with line items and optional receipt files. Validates against active company policy.',
       inputSchema: {
-        businessUnit: z.enum(['Coinnovation', 'General']).default('General').describe('Business unit (General or Coinnovation)'),
+        businessUnit: z.enum(['Client Space Travel', 'General', 'Coinnovation']).default('General').describe('Business unit (General or Client Space Travel; Coinnovation is the old name for Client Space Travel)'),
         category: z.string().describe('Expense category (e.g., "Travel & Lodging", "Office & Admin", "Client Entertainment & Business Meals")'),
         lineItems: z.array(z.object({
           date: z.string().describe('Date of expense in YYYY-MM-DD format'),

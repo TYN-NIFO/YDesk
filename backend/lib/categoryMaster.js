@@ -107,4 +107,6 @@ export const categoryMaster = [
 export const validCategories = categoryMaster.map((cat) => cat.name);
 
 // Business units
-export const validBusinessUnits = ["Coinnovation", "General"];
+export const validBusinessUnits = ["Client Space Travel", "General"];
+// "Coinnovation" was renamed to "Client Space Travel"; existing claims still carry the old value, so it stays accepted.
+export const acceptedBusinessUnits = [...validBusinessUnits, "Coinnovation"];
