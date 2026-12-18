@@ -54,7 +54,7 @@ export default function CategorySelect({ id, value, onChange, items, placeholder
     if (event.key === 'ArrowDown') { event.preventDefault(); setActive(index => Math.min(index + 1, rows.length - 1)); }
     else if (event.key === 'ArrowUp') { event.preventDefault(); setActive(index => Math.max(index - 1, 0)); }
     else if (event.key === 'Enter') { event.preventDefault(); if (rows[active]) choose(rows[active]._id); }
-    else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); button.current?.focus(); } // do not close the dialog behind it
+    else if (event.key === 'Escape') { event.preventDefault(); event.nativeEvent.stopImmediatePropagation(); setOpen(false); button.current?.focus(); } // do not close the dialog behind it
     else if (event.key === 'Tab') setOpen(false);
   };
 

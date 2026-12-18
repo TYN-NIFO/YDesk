@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useSelector } from 'react-redux';
 import { LayoutDashboard, CalendarDays, FilePlus2, ShieldCheck, Clock, Settings, LogOut, Users } from 'lucide-react';
 import { RootState } from '@/lib/store';
+import { useGetTimesheetStatusQuery } from '@/lib/api';
 import authService from '@/lib/authService';
 import { roleConfig } from '@/lib/roles';
 
@@ -12,6 +13,7 @@ export default function TopNav() {
   const { user, isAuthenticated } = useSelector((state: RootState) => state.auth);
   const pathname = usePathname();
   const router = useRouter();
+  const { data: timesheet } = useGetTimesheetStatusQuery(undefined, { skip: !isAuthenticated });
   if (!user || !isAuthenticated) return <a className="skip-link" href="#main-content">Skip to content</a>;
   const dashboard = roleConfig(user.role).home;
   const links = [
@@ -19,7 +21,7 @@ export default function TopNav() {
     { href: '/submit-claim', label: 'New expense', icon: FilePlus2 },
     { href: '/leave-dashboard', label: 'Time off', icon: CalendarDays },
     { href: '/feedback', label: 'Feedback', icon: ShieldCheck },
-    { href: '/timesheet', label: 'Timesheet', icon: Clock },
+    ...(timesheet?.enabled ? [{ href: '/timesheet', label: 'Timesheet', icon: Clock }] : []),
     ...(user.role === 'admin' ? [{ href: '/admin/users', label: 'People', icon: Users }] : [])
   ];
   const isActive = (href: string) => pathname === href || (href === "/leave-dashboard" && pathname === "/submit-leave");

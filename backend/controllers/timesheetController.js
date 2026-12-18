@@ -21,7 +21,7 @@ const fields = {
 const createSchema = z.object(fields).strict();
 const updateSchema = z.object({ ...fields, version: z.number().int().min(1, 'version is required') }).partial().required({ version: true }).strict();
 
-const fail = (res, status, error) => res.status(status).json({ error });
+const fail = (res, status, error, extra = {}) => res.status(status).json({ error, ...extra });
 const issues = parsed => parsed.error.issues.map(issue => issue.message).join('; ');
 const hoursProblem = (hours) => {
   const rounded = roundHours(hours);
@@ -57,7 +57,9 @@ const checkLists = async (projectId, activityId, previous) => {
   if (!activity) return 'Activity not found';
   if (!project.active && String(previous?.projectId) !== String(projectId)) return 'That project is no longer active';
   if (!activity.active && String(previous?.activityId) !== String(activityId)) return 'That activity is no longer active';
-  if (activity.projectId && String(activity.projectId) !== String(projectId)) return 'That activity does not belong to the chosen project';
+  // An unchanged pair stays valid even if an administrator has since moved the activity to another project.
+  const unchanged = String(previous?.projectId) === String(projectId) && String(previous?.activityId) === String(activityId);
+  if (!unchanged && activity.projectId && String(activity.projectId) !== String(projectId)) return 'That activity does not belong to the chosen project';
   return null;
 };
 
@@ -71,6 +73,18 @@ const present = async (entries) => {
   return entries.map(entry => ({ ...entry, project: projectById.get(String(entry.projectId)) || null, activity: activityById.get(String(entry.activityId)) || null }));
 };
 
+// 409 answers carry the entry as it is now, so the screen can show it and carry on without losing what was typed.
+const changedElsewhere = async (req, res, id) => {
+  const current = await TimesheetEntry.findOne({ _id: id, employeeId: req.user._id }).lean();
+  if (!current) return fail(res, 404, 'This entry was deleted elsewhere', { code: 'ENTRY_DELETED' });
+  const [presented] = await present([current]);
+  return fail(res, 409, 'This entry was changed elsewhere', { code: 'VERSION_CONFLICT', current: presented });
+};
+const alreadyLogged = async (res, entry) => {
+  const [presented] = await present([entry.toObject()]);
+  return fail(res, 409, 'You already have an entry for this day, project, activity and task', { code: 'ENTRY_EXISTS', current: presented });
+};
+
 const overDay = async (employeeId, date, hours, excludeId) => {
   const others = await dayTotal(employeeId, date, excludeId);
   return roundHours(others + hours) > MAX_DAY_HOURS
@@ -82,8 +96,9 @@ export const listEntries = async (req, res) => {
   try {
     const today = istToday();
     const to = req.query.to || today;
+    if (!isCalendarDay(to)) return fail(res, 400, 'from and to must be valid days (YYYY-MM-DD)');
     const from = req.query.from || addDays(to, -6);
-    if (!isCalendarDay(from) || !isCalendarDay(to)) return fail(res, 400, 'from and to must be valid days (YYYY-MM-DD)');
+    if (!isCalendarDay(from)) return fail(res, 400, 'from and to must be valid days (YYYY-MM-DD)');
     if (from > to) return fail(res, 400, 'from must not be after to');
     if (daysBetween(from, to) + 1 > MAX_RANGE_DAYS) return fail(res, 400, `Choose at most ${MAX_RANGE_DAYS} days at a time`);
     const entries = await TimesheetEntry.find({ employeeId: req.user._id, date: { $gte: from, $lte: to } }).sort({ date: 1, createdAt: 1 }).lean();
@@ -97,8 +112,8 @@ export const listEntries = async (req, res) => {
   }
 };
 
-// Adds an entry. If the same day, project, activity and task already has one, that entry is updated
-// instead, so a second write never creates a duplicate (BRD FR-23).
+// Adds an entry. The same day, project, activity and task is only ever one entry (BRD FR-23). A second one is
+// refused with the existing entry attached, and the caller then edits that one: nothing is replaced silently.
 export const saveEntry = async (req, res) => {
   const parsed = createSchema.safeParse(req.body);
   if (!parsed.success) return fail(res, 400, issues(parsed));
@@ -110,40 +125,30 @@ export const saveEntry = async (req, res) => {
   try {
     const key = { employeeId: req.user._id, date, projectId, activityId, taskRef };
     const existing = await TimesheetEntry.findOne(key);
-    const listProblem = await checkLists(projectId, activityId, existing);
+    if (existing) return await alreadyLogged(res, existing);
+    const listProblem = await checkLists(projectId, activityId);
     if (listProblem) return fail(res, 400, listProblem);
-    const totalProblem = await overDay(req.user._id, date, hours, existing?._id);
+    const totalProblem = await overDay(req.user._id, date, hours);
     if (totalProblem) return fail(res, 400, totalProblem);
 
     let entry;
-    let created = false;
-    let before = null;
-    if (existing) {
-      before = existing.toObject();
-      entry = await TimesheetEntry.findOneAndUpdate(
-        { _id: existing._id, version: existing.version },
-        { $set: { hours, description, updatedBy: req.user._id }, $inc: { version: 1 } },
-        { new: true }
-      );
-      if (!entry) return fail(res, 409, 'This entry was changed elsewhere. Reload and try again.');
-    } else {
-      try {
-        entry = await TimesheetEntry.create({ ...key, hours, description, source: 'web', createdBy: req.user._id, updatedBy: req.user._id });
-        created = true;
-      } catch (error) {
-        if (error?.code === 11000) return fail(res, 409, 'This entry was added elsewhere at the same moment. Reload and try again.');
-        throw error;
-      }
+    try {
+      entry = await TimesheetEntry.create({ ...key, hours, description, source: 'web', createdBy: req.user._id, updatedBy: req.user._id });
+    } catch (error) {
+      if (error?.code !== 11000) throw error;
+      // Another save added it a moment ago.
+      const winner = await TimesheetEntry.findOne(key);
+      if (!winner) throw error;
+      return await alreadyLogged(res, winner);
     }
     // Two saves at the same moment could both have passed the check above; make sure the day still fits.
     if ((await dayTotal(req.user._id, date)) > MAX_DAY_HOURS) {
-      if (created) await TimesheetEntry.deleteOne({ _id: entry._id });
-      else await TimesheetEntry.updateOne({ _id: entry._id }, { $set: { hours: before.hours, description: before.description } });
+      await TimesheetEntry.deleteOne({ _id: entry._id, version: entry.version });
       return fail(res, 409, `A day cannot have more than ${MAX_DAY_HOURS} hours. Reload and try again.`);
     }
-    await audit(req, created ? 'CREATE_TIMESHEET_ENTRY' : 'UPDATE_TIMESHEET_ENTRY', entry, created ? undefined : ['hours', 'description']);
+    await audit(req, 'CREATE_TIMESHEET_ENTRY', entry);
     const [presented] = await present([entry.toObject()]);
-    res.status(created ? 201 : 200).json({ created, entry: presented });
+    res.status(201).json({ entry: presented });
   } catch (error) {
     console.error('Save timesheet entry failed:', error.message);
     fail(res, 500, 'Failed to save the timesheet entry');
@@ -158,8 +163,8 @@ export const updateEntry = async (req, res) => {
   if (!Object.keys(changes).length) return fail(res, 400, 'Nothing to update');
   try {
     const entry = await TimesheetEntry.findOne({ _id: req.params.id, employeeId: req.user._id });
-    if (!entry) return fail(res, 404, 'Entry not found');
-    if (entry.version !== version) return fail(res, 409, 'This entry was changed elsewhere. Reload and try again.');
+    if (!entry) return fail(res, 404, 'Entry not found', { code: 'ENTRY_DELETED' });
+    if (entry.version !== version) return await changedElsewhere(req, res, entry._id);
     // Both the day it is on now and the day it is moving to must be inside the edit window.
     const problem = dayProblem(entry.date) || (changes.date && dayProblem(changes.date)) || ('hours' in changes && hoursProblem(changes.hours));
     if (problem) return fail(res, 400, problem);
@@ -185,9 +190,10 @@ export const updateEntry = async (req, res) => {
       if (error?.code === 11000) return fail(res, 409, 'You already have an entry for this date, project, activity and task');
       throw error;
     }
-    if (!updated) return fail(res, 409, 'This entry was changed elsewhere. Reload and try again.');
+    if (!updated) return await changedElsewhere(req, res, entry._id);
     if ((await dayTotal(req.user._id, next.date)) > MAX_DAY_HOURS) {
-      await TimesheetEntry.updateOne({ _id: entry._id }, { $set: { date: before.date, projectId: before.projectId, activityId: before.activityId, taskRef: before.taskRef, hours: before.hours, description: before.description } });
+      // Only undo our own write: if someone has changed it since, theirs stands.
+      await TimesheetEntry.updateOne({ _id: entry._id, version: updated.version }, { $set: { date: before.date, projectId: before.projectId, activityId: before.activityId, taskRef: before.taskRef, hours: before.hours, description: before.description }, $inc: { version: 1 } });
       return fail(res, 409, `A day cannot have more than ${MAX_DAY_HOURS} hours. Reload and try again.`);
     }
     await audit(req, 'UPDATE_TIMESHEET_ENTRY', updated, Object.keys(changes));

@@ -19,60 +19,104 @@ type Entry = {
 };
 
 const MAX_DAY_HOURS = 24;
+const MAX_DESCRIPTION = 1000;
+const LIST_LIMIT = 1000; // the server's maximum page, so the pickers hold the whole list
 
 // Days are India calendar days written as YYYY-MM-DD, the same as the server uses.
 const istToday = () => new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
 const addDays = (day: string, count: number) => { const date = new Date(`${day}T00:00:00Z`); date.setUTCDate(date.getUTCDate() + count); return date.toISOString().slice(0, 10); };
 const weekStart = (day: string) => addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7)); // Monday
 const show = (day: string, options: Intl.DateTimeFormatOptions) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-IN', { timeZone: 'UTC', ...options });
-const hoursText = (hours: number) => `${Math.round(hours * 100) / 100}`;
+const roundHours = (hours: number) => Math.round(hours * 100) / 100;
+const hoursText = (hours: number) => `${roundHours(hours)}`;
 const label = (item: Named | null | undefined) => (item ? (item.code ? `${item.name} (${item.code})` : item.name) : '—');
 const message = (error: any, fallback: string) => error?.data?.error || fallback;
 
-
 function EntryDialog({ day, entry, dayHours, onClose, onConflict }: { day: string; entry: Entry | null; dayHours: number; onClose: () => void; onConflict: () => void }) {
+  const [target, setTarget] = useState<Entry | null>(entry); // the entry being edited, as last seen on the server
+  const [clash, setClash] = useState<Entry | null>(null); // an entry that already exists for what is being added
   const [projectId, setProjectId] = useState(entry?.projectId || '');
   const [activityId, setActivityId] = useState(entry?.activityId || '');
   const [taskRef, setTaskRef] = useState(entry?.taskRef || '');
   const [hours, setHours] = useState(entry ? hoursText(entry.hours) : '');
   const [description, setDescription] = useState(entry?.description || '');
   const [problem, setProblem] = useState('');
-  const projects = useGetProjectsQuery({ limit: 200 });
-  const activities = useGetActivitiesQuery({ projectId, limit: 200 }, { skip: !projectId });
+  const projects = useGetProjectsQuery({ limit: LIST_LIMIT });
+  const activities = useGetActivitiesQuery({ limit: LIST_LIMIT });
   const [save, saving] = useSaveTimesheetEntryMutation();
   const [update, updating] = useUpdateTimesheetEntryMutation();
   const busy = saving.isLoading || updating.isLoading;
 
-  // An entry keeps its project and activity even after they are deactivated, so always offer them.
+  // An entry keeps its project and activity even after they are deactivated or moved, so always offer them.
   const withCurrent = (list: Named[], current: Named | null | undefined) => (current && !list.some(item => item._id === current._id) ? [current, ...list] : list);
   const projectOptions = withCurrent(projects.data?.items || [], entry?.project);
-  const activityOptions = withCurrent(activities.data?.items || [], entry && entry.projectId === projectId ? entry.activity : null);
-  const others = Math.round((dayHours - (entry?.hours || 0)) * 100) / 100;
+  const forProject = ((activities.data?.items || []) as Named[]).filter(activity => !activity.projectId || activity.projectId === projectId);
+  const activityOptions = withCurrent(forProject, entry && entry.projectId === projectId ? entry.activity : null);
+  const others = roundHours(dayHours - (target?.hours || 0));
+  const typed = { hours: Number(hours), description: description.trim() };
+
+  const handleFailure = (error: any) => {
+    const { code, current } = error?.data || {};
+    if (code === 'ENTRY_EXISTS') setClash(current);
+    else if (code === 'VERSION_CONFLICT') {
+      if (clash) { setClash(current); setProblem('That entry was just changed elsewhere. Check it and choose again.'); }
+      else { setTarget(current); setProblem(`This entry was changed elsewhere. It now says ${hoursText(current.hours)} h: "${current.description}". Save again to replace that with what you have here.`); }
+    } else if (code === 'ENTRY_DELETED') { setTarget(null); setClash(null); setProblem('This entry was deleted elsewhere. Save again to add it back.'); }
+    else setProblem(message(error, 'Could not save the entry. Check your connection and try again.'));
+    if (error?.status === 409 || error?.status === 404) onConflict();
+  };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    const value = Number(hours);
     if (!projectId) return setProblem('Choose a project');
     if (!activityId) return setProblem('Choose an activity');
-    if (!hours.trim() || !Number.isFinite(value) || value <= 0) return setProblem('Hours must be greater than 0');
-    if (others + value > MAX_DAY_HOURS) return setProblem(`A day cannot have more than ${MAX_DAY_HOURS} hours (${hoursText(others)} already logged)`);
-    if (!description.trim()) return setProblem('Describe the work you did');
+    if (!hours.trim() || !Number.isFinite(typed.hours) || typed.hours <= 0) return setProblem('Hours must be greater than 0');
+    if (roundHours(others + typed.hours) > MAX_DAY_HOURS) return setProblem(`A day cannot have more than ${MAX_DAY_HOURS} hours (${hoursText(others)} already logged)`);
+    if (!typed.description) return setProblem('Describe the work you did');
     setProblem('');
-    const body = { projectId, activityId, taskRef: taskRef.trim(), hours: value, description: description.trim() };
+    const body = { projectId, activityId, taskRef: taskRef.trim(), ...typed };
     try {
-      if (entry) {
-        await update({ id: entry._id, version: entry.version, ...body }).unwrap();
-        toast.success('Entry updated');
-      } else {
-        const result = await save({ date: day, ...body }).unwrap();
-        toast.success(result.created ? 'Entry added' : 'You already had this project, activity and task today, so that entry was updated');
-      }
+      if (target) await update({ id: target._id, version: target.version, ...body }).unwrap();
+      else await save({ date: day, ...body }).unwrap();
+      toast.success(target ? 'Entry updated' : 'Entry added');
       onClose();
-    } catch (error: any) {
-      setProblem(message(error, 'Could not save the entry'));
-      if (error?.status === 409) onConflict();
+    } catch (error) {
+      handleFailure(error);
     }
   };
+
+  const combined = clash && { hours: roundHours(clash.hours + typed.hours), description: `${clash.description}\n${typed.description}` };
+  const resolveClash = async (changes: { hours: number; description: string }, done: string) => {
+    if (!clash) return;
+    if (changes.description.length > MAX_DESCRIPTION) return setProblem(`Together the descriptions are longer than ${MAX_DESCRIPTION} characters. Go back and shorten yours.`);
+    setProblem('');
+    try {
+      await update({ id: clash._id, version: clash.version, ...changes }).unwrap();
+      toast.success(done);
+      onClose();
+    } catch (error) {
+      handleFailure(error);
+    }
+  };
+
+  if (clash && combined) {
+    return (
+      <Dialog key="clash" title="You already logged this work" description={`${label(clash.project)} · ${label(clash.activity)}${clash.taskRef ? ` · Task ${clash.taskRef}` : ''}`} onClose={onClose} busy={busy}>
+        <div className="space-y-4">
+          <dl className="space-y-3 text-sm">
+            <div className="rounded-md border border-gray-200 p-3"><dt className="font-medium text-gray-900">Already logged: {hoursText(clash.hours)} h</dt><dd className="mt-1 text-gray-600 whitespace-pre-wrap break-words">{clash.description}</dd></div>
+            <div className="rounded-md border border-gray-200 p-3"><dt className="font-medium text-gray-900">You are adding: {hoursText(typed.hours)} h</dt><dd className="mt-1 text-gray-600 whitespace-pre-wrap break-words">{typed.description}</dd></div>
+          </dl>
+          {problem && <p className="ui-field-error" role="alert">{problem}</p>}
+          <div className="flex flex-wrap justify-end gap-3">
+            <button type="button" className="ui-button ui-button-secondary" disabled={busy} onClick={() => { setClash(null); setProblem(''); }}>Go back</button>
+            <button type="button" className="ui-button ui-button-secondary" disabled={busy} onClick={() => resolveClash(typed, 'Entry replaced')}>Replace it</button>
+            <button type="button" className="ui-button ui-button-primary" disabled={busy} onClick={() => resolveClash(combined, 'Added to your entry')}>{busy ? 'Saving…' : `Combine (${hoursText(combined.hours)} h)`}</button>
+          </div>
+        </div>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog title={entry ? 'Edit entry' : 'Add entry'} description={show(day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} onClose={onClose} busy={busy}>
@@ -83,10 +127,10 @@ function EntryDialog({ day, entry, dayHours, onClose, onConflict }: { day: strin
         </Field>
         <Field label="Activity" htmlFor="ts-activity" required>
           <CategorySelect id="ts-activity" value={activityId} items={activityOptions} disabled={!projectId} onChange={setActivityId}
-            placeholder={!projectId ? 'Choose a project first' : activities.isFetching ? 'Loading…' : 'Choose an activity'} />
+            placeholder={!projectId ? 'Choose a project first' : activities.isLoading ? 'Loading…' : 'Choose an activity'} />
         </Field>
         <div className="grid grid-cols-2 gap-4">
-          <Field label="Hours" htmlFor="ts-hours" required hint={`${hoursText(Math.max(MAX_DAY_HOURS - others, 0))} h left today`}>
+          <Field label="Hours" htmlFor="ts-hours" required hint={`${hoursText(Math.max(MAX_DAY_HOURS - others, 0))} h left on this day`}>
             <input id="ts-hours" className="ui-control" type="number" inputMode="decimal" min="0" max="24" step="any" value={hours} onChange={event => setHours(event.target.value)} />
           </Field>
           <Field label="Task number" htmlFor="ts-task" hint="Optional, e.g. an OpenProject task">
@@ -94,8 +138,9 @@ function EntryDialog({ day, entry, dayHours, onClose, onConflict }: { day: strin
           </Field>
         </div>
         <Field label="What did you work on?" htmlFor="ts-description" required>
-          <textarea id="ts-description" className="ui-control" rows={4} maxLength={1000} value={description} onChange={event => setDescription(event.target.value)} />
+          <textarea id="ts-description" className="ui-control" rows={4} maxLength={MAX_DESCRIPTION} value={description} onChange={event => setDescription(event.target.value)} />
         </Field>
+        {(projects.isError || activities.isError) && <p className="ui-field-error" role="alert">Could not load the projects and activities. <button type="button" className="underline" onClick={() => { projects.refetch(); activities.refetch(); }}>Try again</button></p>}
         {problem && <p className="ui-field-error" role="alert">{problem}</p>}
         <div className="flex justify-end gap-3 pt-2">
           <button type="button" className="ui-button ui-button-secondary" onClick={onClose} disabled={busy}>Cancel</button>
@@ -113,13 +158,15 @@ export default function TimesheetDashboard() {
   const [removing, setRemoving] = useState<Entry | null>(null);
   const start = weekStart(selected);
   const end = addDays(start, 6);
-  const { data, isLoading, isFetching, error, refetch } = useGetTimesheetQuery({ from: start, to: end });
+  // currentData is only this week's data, so last week's numbers never show under the new dates while loading.
+  const { data, currentData, isFetching, error, refetch } = useGetTimesheetQuery({ from: start, to: end });
   const [remove, removal] = useDeleteTimesheetEntryMutation();
 
   const today: string = data?.today || istToday();
   const editableFrom: string = data?.editableFrom || addDays(today, -7);
-  const items: Entry[] = data?.items || [];
-  const totals: Record<string, number> = data?.totals || {};
+  const isLoading = !currentData && isFetching;
+  const items: Entry[] = currentData?.items || [];
+  const totals: Record<string, number> = currentData?.totals || {};
   const days = useMemo(() => Array.from({ length: 7 }, (_, index) => addDays(start, index)), [start]);
   const dayEntries = items.filter(entry => entry.date === selected);
   const dayHours = totals[selected] || 0;
@@ -145,30 +192,30 @@ export default function TimesheetDashboard() {
   return (
     <div className="ui-page">
       <PageHeading title="Timesheet" description="Log the hours you worked, by project and activity." icon={Clock}
-        actions={<button className="ui-button ui-button-primary" onClick={() => setAdding(true)} disabled={!canChange}><Plus size={16} />Add entry</button>} />
+        actions={<button className="ui-button ui-button-primary" onClick={() => setAdding(true)} disabled={!canChange || !currentData}><Plus size={16} />Add entry</button>} />
 
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
         <div className="flex items-center gap-2">
           <button className="ui-button ui-button-secondary" aria-label="Previous week" onClick={() => setSelected(addDays(selected, -7))}><ChevronLeft size={16} /></button>
-          <button className="ui-button ui-button-secondary" aria-label="Next week" onClick={() => setSelected(addDays(selected, 7))}><ChevronRight size={16} /></button>
-          <button className="ui-button ui-button-secondary" onClick={() => setSelected(today)}>This week</button>
+          <button className="ui-button ui-button-secondary" aria-label="Next week" disabled={addDays(start, 7) > today} onClick={() => setSelected(addDays(selected, 7) > today ? today : addDays(selected, 7))}><ChevronRight size={16} /></button>
+          <button className="ui-button ui-button-secondary" onClick={() => setSelected(today)}>Today</button>
           <span className="text-sm font-medium text-gray-700">{show(start, { day: 'numeric', month: 'short' })} – {show(end, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
         </div>
         <span className="text-sm text-gray-600">Week total: <strong>{hoursText(weekHours)} h</strong></span>
       </div>
 
-      <div className="grid grid-cols-7 gap-2 mb-6" role="group" aria-label="Days of the week">
+      <div className="grid grid-cols-7 gap-1 sm:gap-2 mb-6" role="group" aria-label="Days of the week">
         {days.map(day => {
           const total = totals[day] || 0;
           const future = day > today;
           const workday = new Date(`${day}T00:00:00Z`).getUTCDay() !== 0;
-          const missing = !future && workday && total === 0;
+          const missing = !!currentData && !future && workday && total === 0;
           return (
             <button key={day} onClick={() => setSelected(day)} disabled={future} aria-pressed={day === selected} aria-label={`${show(day, { weekday: 'long', day: 'numeric', month: 'long' })}, ${hoursText(total)} hours`}
-              className={`ui-panel rounded-md border px-2 py-3 text-center transition ${day === selected ? 'border-blue-600 bg-blue-50 ring-1 ring-blue-600' : 'border-gray-200 bg-white hover:border-gray-300'} ${future ? 'opacity-40 cursor-not-allowed' : ''}`}>
+              className={`ui-panel min-w-0 rounded-md border px-0.5 sm:px-2 py-3 text-center transition ${day === selected ? '!border-blue-600 !bg-blue-50' : 'border-gray-200 bg-white hover:border-gray-300'} ${future ? 'opacity-40 cursor-not-allowed' : ''}`}>
               <div className="text-xs uppercase text-gray-500">{show(day, { weekday: 'short' })}</div>
-              <div className="text-sm font-semibold text-gray-900">{show(day, { day: 'numeric', month: 'short' })}{day === today && <span className="ml-1 text-xs text-blue-600">today</span>}</div>
-              <div className={`mt-1 text-sm ${total > 0 ? 'text-gray-900 font-medium' : missing ? 'text-amber-600' : 'text-gray-400'}`}>{total > 0 ? `${hoursText(total)} h` : missing ? 'No hours' : '—'}</div>
+              <div className="text-sm font-semibold text-gray-900">{show(day, { day: 'numeric' })}<span className="hidden sm:inline"> {show(day, { month: 'short' })}</span>{day === today && <span className="block text-xs text-blue-600 sm:inline sm:ml-1">today</span>}</div>
+              <div className={`mt-1 text-xs sm:text-sm ${total > 0 ? 'text-gray-900 font-medium' : missing ? 'text-amber-600' : 'text-gray-400'}`}>{total > 0 ? `${hoursText(total)} h` : missing ? <>0 h<span className="sr-only"> logged</span></> : '—'}</div>
             </button>
           );
         })}
