@@ -110,3 +110,5 @@ export const validCategories = categoryMaster.map((cat) => cat.name);
 export const validBusinessUnits = ["Client Space Travel", "General"];
 // "Coinnovation" was renamed to "Client Space Travel"; existing claims still carry the old value, so it stays accepted.
 export const acceptedBusinessUnits = [...validBusinessUnits, "Coinnovation"];
+// The name to show for a stored value, so old and new claims read the same everywhere.
+export const businessUnitLabel = (unit) => (unit === "Coinnovation" ? "Client Space Travel" : unit);

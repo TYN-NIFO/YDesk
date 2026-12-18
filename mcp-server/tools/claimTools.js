@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+// "Coinnovation" is the old name of "Client Space Travel".
+const businessUnitLabel = unit => (unit === 'Coinnovation' ? 'Client Space Travel' : unit);
+
 // Helper to resolve either a 24-hex Mongo _id or a human sequence claimId (e.g. claim_2026_00147)
 async function resolveClaimMongoId(apiClient, idOrSeq) {
   if (!idOrSeq) return idOrSeq;
@@ -23,7 +26,7 @@ export function registerClaimTools(server, apiClient) {
     'submit_claim',
     'Submit a new expense claim with line items and optional receipt files. Validates against active company policy.',
     {
-      businessUnit: z.enum(['Alliance', 'Client Space Travel', 'Coinnovation', 'General']).default('General').describe('Business unit (e.g. General, Client Space Travel; Coinnovation is the old name)'),
+      businessUnit: z.enum(['Client Space Travel', 'Coinnovation', 'General']).default('General').describe('Business unit (e.g. General, Client Space Travel; Coinnovation is the old name)'),
       category: z.string().describe('Expense category (e.g., "Travel & Lodging", "Office & Admin", "Client Entertainment & Business Meals")'),
       lineItems: z.array(z.object({
         date: z.string().describe('Date of expense in YYYY-MM-DD format'),
@@ -76,7 +79,7 @@ export function registerClaimTools(server, apiClient) {
               `Claim Reference: ${displayId}`,
               `Database ID: ${mongoId}`,
               `Category: ${claim.category}`,
-              `Business Unit: ${claim.businessUnit}`,
+              `Business Unit: ${businessUnitLabel(claim.businessUnit)}`,
               `Status: ${(claim.status || 'submitted').toUpperCase()}`,
               `Grand Total: ₹${totalAmt.toLocaleString()}`,
               `Line Items Count: ${formattedLineItems.length}`,
@@ -140,7 +143,7 @@ export function registerClaimTools(server, apiClient) {
           const id = c.claimId || c._id;
           const amt = c.grandTotal || c.amount || 0;
           const date = c.createdAt ? new Date(c.createdAt).toLocaleDateString() : 'N/A';
-          return `${index + 1}. [${(c.status || 'SUBMITTED').toUpperCase()}] ID: ${id} (DB ID: ${c._id}) | ₹${amt.toLocaleString()} | Category: ${c.category} | Date: ${date} | BU: ${c.businessUnit}`;
+          return `${index + 1}. [${(c.status || 'SUBMITTED').toUpperCase()}] ID: ${id} (DB ID: ${c._id}) | ₹${amt.toLocaleString()} | Category: ${c.category} | Date: ${date} | BU: ${businessUnitLabel(c.businessUnit)}`;
         }).join('\n');
 
         return {
@@ -190,7 +193,7 @@ export function registerClaimTools(server, apiClient) {
           `Database ID: ${claim._id}`,
           `Status: ${(claim.status || 'SUBMITTED').toUpperCase()}`,
           `Employee: ${claim.employeeId?.name || 'N/A'} (${claim.employeeId?.email || 'N/A'})`,
-          `Business Unit: ${claim.businessUnit}`,
+          `Business Unit: ${businessUnitLabel(claim.businessUnit)}`,
           `Category: ${claim.category}`,
           `Grand Total: ₹${(claim.grandTotal || claim.amount || 0).toLocaleString()}`,
           `Net Payable: ₹${(claim.netPayable || claim.grandTotal || 0).toLocaleString()}`,
@@ -473,7 +476,7 @@ export function registerClaimTools(server, apiClient) {
           const id = c.claimId || c._id;
           const employee = c.employeeId?.name || 'Unknown';
           const amt = c.grandTotal || c.amount || 0;
-          return `${index + 1}. [${(c.status || 'SUBMITTED').toUpperCase()}] ID: ${id} (DB ID: ${c._id}) | Employee: ${employee} | ₹${amt.toLocaleString()} | Category: ${c.category} | BU: ${c.businessUnit}`;
+          return `${index + 1}. [${(c.status || 'SUBMITTED').toUpperCase()}] ID: ${id} (DB ID: ${c._id}) | Employee: ${employee} | ₹${amt.toLocaleString()} | Category: ${c.category} | BU: ${businessUnitLabel(c.businessUnit)}`;
         }).join('\n');
 
         return {

@@ -13,6 +13,8 @@ import {
   getCurrentPolicy,
 } from "../services/policyValidation.js";
 import storageService from "../services/storage.js";
+import { decodeFileName } from "../services/uploadNames.js";
+import { businessUnitLabel } from "../lib/categoryMaster.js";
 import { prepareClaimUpdate, assertCanAttach, fileAssignment } from "../services/claimSecurity.js";
 import { createAuditLog } from "../controllers/authController.js";
 import {
@@ -37,10 +39,11 @@ const upload = multer({
   storage: multer.memoryStorage(),
   limits: {
     fileSize: 4 * 1024 * 1024, // 4MB limit for Vercel free tier compatibility
-    files: 10, // Max 10 files per request
+    files: 45, // 15 expense lines with up to 3 receipts each, as the claim form allows
     fieldSize: 4 * 1024 * 1024, // 4MB field size limit
   },
   fileFilter: (req, file, cb) => {
+    file.originalname = decodeFileName(file.originalname);
     debug("Multer processing file:", {
       originalname: file.originalname,
       mimetype: file.mimetype,
@@ -135,6 +138,7 @@ router.post("/", auth, upload.array("files", 50), async (req, res) => {
     const fileMapping = JSON.parse(req.body.fileMapping || "{}");
     claimData.employeeId = req.user._id;
     claimData.createdBy = req.user._id;
+    claimData.businessUnit = businessUnitLabel(claimData.businessUnit); // older clients may still send the old name
 
     debug("Claim creation request:", {
       body: req.body,
@@ -461,7 +465,7 @@ router.get("/export", auth, async (req, res) => {
         employee: claim.employeeId?.name || "Unknown",
         department: claim.employeeId?.department || "Unknown",
         category: claim.category,
-        businessUnit: claim.businessUnit,
+        businessUnit: businessUnitLabel(claim.businessUnit),
         purpose: claim.purpose || "",
         status: claim.status,
         lineItems: claim.lineItems?.length || 0,

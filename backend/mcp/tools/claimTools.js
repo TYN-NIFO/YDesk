@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import Claim from '../../models/Claim.js';
 import { ok, handle } from './result.js';
+import { businessUnitLabel } from '../../lib/categoryMaster.js';
 
 const CLAIM_STATUSES = ['submitted', 'approved', 'finance_approved', 'paid', 'rejected'];
 
@@ -18,7 +19,7 @@ function formatClaimRow(c, index) {
   const employee = c.employeeId?.name ? ` | Employee: ${c.employeeId.name}` : '';
   const amt = c.grandTotal || c.amount || 0;
   const date = c.createdAt ? new Date(c.createdAt).toLocaleDateString() : 'N/A';
-  return `${index + 1}. [${(c.status || 'SUBMITTED').toUpperCase()}] ID: ${id} (DB ID: ${c._id})${employee} | ₹${amt.toLocaleString()} | Category: ${c.category} | Date: ${date} | BU: ${c.businessUnit}`;
+  return `${index + 1}. [${(c.status || 'SUBMITTED').toUpperCase()}] ID: ${id} (DB ID: ${c._id})${employee} | ₹${amt.toLocaleString()} | Category: ${c.category} | Date: ${date} | BU: ${businessUnitLabel(c.businessUnit)}`;
 }
 
 export function registerClaimTools(server, { api }) {
@@ -58,8 +59,13 @@ export function registerClaimTools(server, { api }) {
       formData.append('claimData', JSON.stringify(claimData));
       const fileMapping = {};
       for (const file of attachments) {
-        formData.append('files', new Blob([Buffer.from(file.base64, 'base64')], { type: file.mimeType }), file.fileName);
-        fileMapping[file.fileName] = { lineItemIndex: file.lineItemIndex, label: file.label };
+        // Receipts are matched to lines by name, so two files called "bill.pdf" need different names.
+        const dot = file.fileName.lastIndexOf('.');
+        const [stem, extension] = dot > 0 ? [file.fileName.slice(0, dot), file.fileName.slice(dot)] : [file.fileName, ''];
+        let fileName = file.fileName;
+        for (let copy = 2; Object.hasOwn(fileMapping, fileName); copy += 1) fileName = `${stem} (${copy})${extension}`;
+        formData.append('files', new Blob([Buffer.from(file.base64, 'base64')], { type: file.mimeType }), fileName);
+        fileMapping[fileName] = { lineItemIndex: file.lineItemIndex, label: file.label };
       }
       formData.append('fileMapping', JSON.stringify(fileMapping));
 
@@ -73,7 +79,7 @@ export function registerClaimTools(server, { api }) {
         `Claim Reference: ${claim.claimId || claim._id}`,
         `Database ID: ${claim._id}`,
         `Category: ${claim.category}`,
-        `Business Unit: ${claim.businessUnit}`,
+        `Business Unit: ${businessUnitLabel(claim.businessUnit)}`,
         `Status: ${(claim.status || 'submitted').toUpperCase()}`,
         `Grand Total: ₹${totalAmt.toLocaleString()}`,
         `Line Items Count: ${lineItems.length}`,
@@ -126,7 +132,7 @@ export function registerClaimTools(server, { api }) {
         `Database ID: ${claim._id}`,
         `Status: ${(claim.status || 'SUBMITTED').toUpperCase()}`,
         `Employee: ${claim.employeeId?.name || 'N/A'} (${claim.employeeId?.email || 'N/A'})`,
-        `Business Unit: ${claim.businessUnit}`,
+        `Business Unit: ${businessUnitLabel(claim.businessUnit)}`,
         `Category: ${claim.category}`,
         `Grand Total: ₹${(claim.grandTotal || claim.amount || 0).toLocaleString()}`,
         `Net Payable: ₹${(claim.netPayable || claim.grandTotal || 0).toLocaleString()}`,

@@ -13,6 +13,7 @@ import {
 import {
   categoryMaster as defaultCategories,
   businessUnits,
+  businessUnitLabel,
   Category,
 } from "../../lib/categoryMaster";
 import { convertToINR, formatCurrency } from "../../lib/currencyConverter";
@@ -31,6 +32,14 @@ interface ExistingFile extends File {
 const currencies = ["INR", "USD", "EUR"] as const;
 
 // Simplified schema
+const withUniqueName = (file: File, taken: Record<string, unknown>): File => {
+  const dot = file.name.lastIndexOf(".");
+  const [stem, extension] = dot > 0 ? [file.name.slice(0, dot), file.name.slice(dot)] : [file.name, ""];
+  let name = file.name;
+  for (let copy = 2; Object.prototype.hasOwnProperty.call(taken, name); copy += 1) name = `${stem} (${copy})${extension}`;
+  return name === file.name ? file : new File([file], name, { type: file.type, lastModified: file.lastModified });
+};
+
 const createClaimSchema = () => {
   const baseSchema = z.object({
     businessUnit: z.enum(businessUnits as [string, ...string[]]),
@@ -150,8 +159,7 @@ export default function ImprovedClaimForm({
   useEffect(() => {
     if (isEditing && existingClaim) {
       const claimData = {
-        // Claims saved before the rename still say "Coinnovation"; show them under the new name.
-        businessUnit: !existingClaim.businessUnit || existingClaim.businessUnit === "Coinnovation" ? "Client Space Travel" : existingClaim.businessUnit,
+        businessUnit: businessUnitLabel(existingClaim.businessUnit) || "Client Space Travel",
         category: existingClaim.category || "",
         advances: existingClaim.advances || [],
         lineItems:
@@ -414,9 +422,12 @@ export default function ImprovedClaimForm({
 
       Object.entries(uploadedFiles).forEach(([lineItemIndex, files]) => {
         files.forEach((file, fileIndex) => {
-          fileMapping[file.name] = { lineItemIndex: Number(lineItemIndex), label: fileLabels[Number(lineItemIndex)]?.[fileIndex] || "supporting_doc" };
-          // Add all files (existing and new) - the API will filter out existing ones
-          allFiles.push(file as File);
+          // Saved receipts are already on their line; the API layer only sends new ones.
+          if ((file as ExistingFile).isExisting) { allFiles.push(file as File); return; }
+          // The server matches receipts to lines by name, so two files called "receipt.jpg" need different names.
+          const upload = withUniqueName(file as File, fileMapping);
+          fileMapping[upload.name] = { lineItemIndex: Number(lineItemIndex), label: fileLabels[Number(lineItemIndex)]?.[fileIndex] || "supporting_doc" };
+          allFiles.push(upload);
         });
       });
 

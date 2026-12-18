@@ -10,6 +10,7 @@ import {
   updateGrievanceStatus,
   downloadGrievanceAttachment
 } from '../controllers/grievanceController.js';
+import { decodeFileName } from '../services/uploadNames.js';
 
 const MAX_FILES = 3;
 const MAX_FILE_SIZE = 4 * 1024 * 1024;
@@ -19,6 +20,7 @@ const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_FILE_SIZE, files: MAX_FILES },
   fileFilter: (req, file, cb) => {
+    file.originalname = decodeFileName(file.originalname);
     if (ALLOWED_MIME_TYPES.includes(file.mimetype)) {
       cb(null, true);
     } else {
