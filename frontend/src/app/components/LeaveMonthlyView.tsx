@@ -214,7 +214,7 @@ export default function LeaveMonthlyView({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3"><span className="text-sm text-gray-600">Page {page} ? {data?.pagination?.total || 0} requests</span><div className="flex gap-2"><button className="ui-button ui-button-secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button><button className="ui-button ui-button-secondary" disabled={page >= (data?.pagination?.pages || 1)} onClick={() => setPage(page + 1)}>Next</button></div></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><span className="text-sm text-gray-600">Page {page} · {data?.pagination?.total || 0} requests</span><div className="flex gap-2"><button className="ui-button ui-button-secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button><button className="ui-button ui-button-secondary" disabled={page >= (data?.pagination?.pages || 1)} onClick={() => setPage(page + 1)}>Next</button></div></div>
       {/* Detailed Table */}
       <div className="ui-panel bg-white shadow overflow-hidden sm:rounded-md">
         <div className="px-4 py-5 sm:px-6 border-b border-gray-200">
@@ -249,7 +249,7 @@ export default function LeaveMonthlyView({
             {leaves.map((leave: any) => (
               <li key={leave._id} className="px-6 py-4">
                 <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex-1 min-w-0">
+                  <div className="min-w-0 w-full sm:w-auto sm:flex-1">
                     <div className="flex items-center space-x-3 mb-2">
                       <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getTypeColor(leave.type)}`}>
                         {leave.type}
@@ -298,10 +298,10 @@ export default function LeaveMonthlyView({
                   </div>
 
                   {isCurrentUser && leave.status === 'submitted' && (
-                    <div className="flex-shrink-0 flex space-x-2">
+                    <div className="ml-auto flex-shrink-0 flex space-x-2">
                       <button
                         onClick={() => handleEdit(leave)}
-                        className="text-blue-600 hover:text-blue-800 text-sm font-medium"
+                        className="min-h-[44px] min-w-[44px] text-blue-600 hover:text-blue-800 text-sm font-medium"
                       >
                         Edit
                       </button>

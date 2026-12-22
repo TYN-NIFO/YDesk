@@ -141,7 +141,7 @@ export default function AdminDashboard() {
                   </div>
                 ) : claims && claims.length > 0 ? (
                   <div className="overflow-x-auto">
-                    <table className="ui-table min-w-full divide-y divide-gray-200">
+                    <table className="ui-table ui-table-cards min-w-full divide-y divide-gray-200">
                       <thead className="ui-table-head bg-gray-50">
                         <tr>
                           <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
@@ -167,16 +167,16 @@ export default function AdminDashboard() {
                       <tbody className="bg-white divide-y divide-gray-200">
                         {claims.slice(0, 10).map((claim: any) => (
                           <tr key={claim._id} className="hover:bg-gray-50">
-                            <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                            <td data-label="Employee" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                               {claim.employeeId?.name || 'Unknown'}
                             </td>
-                            <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                            <td data-label="Category" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                               {claim.category}
                             </td>
-                            <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                            <td data-label="Amount" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                               ₹{claim.grandTotal?.toLocaleString() || '0'}
                             </td>
-                            <td className="ui-table-td px-6 py-4 whitespace-nowrap">
+                            <td data-label="Status" className="ui-table-td px-6 py-4 whitespace-nowrap">
                               <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${claim.status === 'submitted' ? 'bg-yellow-100 text-yellow-800' :
                                 claim.status === 'approved' ? 'bg-green-100 text-green-800' :
                                   claim.status === 'rejected' ? 'bg-red-100 text-red-800' :
@@ -187,10 +187,10 @@ export default function AdminDashboard() {
                                 {claim.status.replace('_', ' ').toUpperCase()}
                               </span>
                             </td>
-                            <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                            <td data-label="Date" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                               {new Date(claim.createdAt).toLocaleDateString()}
                             </td>
-                            <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium">
+                            <td data-label="Actions" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium">
                               <button
                                 onClick={() => router.push(`/claims/${claim._id}`)}
                                 className="text-blue-600 hover:text-blue-900"
@@ -218,7 +218,7 @@ export default function AdminDashboard() {
       case 'users':
         return (
           <div className="ui-panel bg-white rounded-lg shadow">
-            <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+            <div className="px-6 py-4 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-lg font-medium text-gray-900">Users Management</h2>
                 <p className="text-sm text-gray-600">Manage system users and their roles</p>
@@ -239,7 +239,7 @@ export default function AdminDashboard() {
                 </div>
               ) : users && users.length > 0 ? (
                 <div className="overflow-x-auto">
-                  <table className="ui-table min-w-full divide-y divide-gray-200">
+                  <table className="ui-table ui-table-cards min-w-full divide-y divide-gray-200">
                     <thead className="ui-table-head bg-gray-50">
                       <tr>
                         <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
@@ -259,13 +259,13 @@ export default function AdminDashboard() {
                     <tbody className="bg-white divide-y divide-gray-200">
                       {users.map((user: any) => (
                         <tr key={user._id} className="hover:bg-gray-50">
-                          <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                          <td data-label="Name" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                             {user.name}
                           </td>
-                          <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                          <td data-label="Email" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                             {user.email}
                           </td>
-                          <td className="ui-table-td px-6 py-4 whitespace-nowrap">
+                          <td data-label="Role" className="ui-table-td px-6 py-4 whitespace-nowrap">
                             <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${user.role === 'admin' ? 'bg-purple-100 text-purple-800' :
                               user.role === 'finance_manager' ? 'bg-blue-100 text-blue-800' :
 
@@ -274,7 +274,7 @@ export default function AdminDashboard() {
                               {user.role.replace('_', ' ').toUpperCase()}
                             </span>
                           </td>
-                          <td className="ui-table-td px-6 py-4 whitespace-nowrap">
+                          <td data-label="Status" className="ui-table-td px-6 py-4 whitespace-nowrap">
                             <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${user.isActive ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
                               }`}>
                               {user.isActive ? 'ACTIVE' : 'INACTIVE'}
@@ -287,7 +287,7 @@ export default function AdminDashboard() {
                   <div className="mt-4 text-center">
                     <button
                       onClick={() => router.push('/admin/users')}
-                      className="text-blue-600 hover:text-blue-800 text-sm font-medium"
+                      className="min-h-[44px] text-blue-600 hover:text-blue-800 text-sm font-medium"
                     >
                       View all users & manage →
                     </button>
@@ -347,7 +347,7 @@ export default function AdminDashboard() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Tabs */}
         <div className="border-b border-gray-200 mb-6">
-          <nav className="-mb-px flex gap-6 overflow-x-auto whitespace-nowrap">
+          <nav className="ui-tabs -mb-px flex gap-6 overflow-x-auto whitespace-nowrap">
             {tabs.map((tab: any) => {
               const Icon = tab.icon;
               return (

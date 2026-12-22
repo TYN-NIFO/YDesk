@@ -104,7 +104,7 @@ export default function EmployeeDashboard() {
       />
 
       {/* Navigation Tabs */}
-      <nav className="flex gap-7 overflow-x-auto overflow-y-hidden border-b border-[var(--ui-line)] mb-8" aria-label="Workspace sections">
+      <nav className="ui-tabs flex gap-7 overflow-x-auto overflow-y-hidden border-b border-[var(--ui-line)] mb-8" aria-label="Workspace sections">
         {[
           { key: 'claims' as ViewMode, label: 'Claims', icon: FileText },
           { key: 'leaves' as ViewMode, label: 'Leaves', icon: List },
@@ -173,7 +173,7 @@ export default function EmployeeDashboard() {
               </div>
             ) : claims.length > 0 ? (
               <div className="overflow-x-auto">
-                <table className="ui-table">
+                <table className="ui-table ui-table-cards">
                   <thead className="ui-table-head">
                     <tr>
                       {['Claim ID', 'Category', 'Amount', 'Status', 'Submitted', ''].map((label, i) => (
@@ -186,22 +186,22 @@ export default function EmployeeDashboard() {
                   <tbody>
                     {claims.map((claim: any) => (
                       <tr key={claim._id}>
-                        <td className="ui-table-td whitespace-nowrap">
+                        <td data-label="Claim ID" className="ui-table-td whitespace-nowrap">
                           <button type="button" onClick={() => router.push(`/claims/${claim._id}`)} className="font-medium text-[var(--ui-ink)] hover:underline">
                             {claim.claimId || claim._id.slice(-8)}
                           </button>
                         </td>
-                        <td className="ui-table-td">{claim.category}</td>
-                        <td className="ui-table-td whitespace-nowrap text-right tabular-nums font-medium text-[var(--ui-ink)]">
+                        <td data-label="Category" className="ui-table-td">{claim.category}</td>
+                        <td data-label="Amount" className="ui-table-td whitespace-nowrap text-right tabular-nums font-medium text-[var(--ui-ink)]">
                           {formatCurrency(claim.grandTotal || 0, 'INR')}
                         </td>
-                        <td className="ui-table-td whitespace-nowrap">
+                        <td data-label="Status" className="ui-table-td whitespace-nowrap">
                           <span className={`status-badge ${statusClasses[claim.status] || 'bg-gray-100 text-gray-700'}`}>
                             {statusLabels[claim.status] || claim.status}
                           </span>
                         </td>
-                        <td className="ui-table-td whitespace-nowrap">{format(new Date(claim.createdAt), 'dd MMM yyyy')}</td>
-                        <td className="ui-table-td whitespace-nowrap">
+                        <td data-label="Submitted" className="ui-table-td whitespace-nowrap">{format(new Date(claim.createdAt), 'dd MMM yyyy')}</td>
+                        <td data-label="Actions" className="ui-table-td whitespace-nowrap">
                           <div className="flex justify-end gap-1">
                             <button
                               type="button"

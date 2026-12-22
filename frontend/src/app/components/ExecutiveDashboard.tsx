@@ -145,7 +145,7 @@ export default function ExecutiveDashboard() {
             {/* Tab Navigation */}
             <div className="mb-8">
               <div className="border-b border-gray-200">
-                <nav className="-mb-px flex gap-6 overflow-x-auto whitespace-nowrap">
+                <nav className="ui-tabs -mb-px flex gap-6 overflow-x-auto whitespace-nowrap">
                   <button
                     onClick={() => setActiveTab('personal')}
                     className={`ui-tab ${`py-2 px-1 border-b-2 font-medium text-sm ${activeTab === 'personal'
@@ -263,7 +263,7 @@ export default function ExecutiveDashboard() {
                       </div>
                     ) : claims && claims.length > 0 ? (
                       <div className="overflow-x-auto">
-                        <table className="ui-table min-w-full divide-y divide-gray-200">
+                        <table className="ui-table ui-table-cards min-w-full divide-y divide-gray-200">
                           <thead className="ui-table-head bg-gray-50">
                             <tr>
                               <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
@@ -289,16 +289,16 @@ export default function ExecutiveDashboard() {
                           <tbody className="bg-white divide-y divide-gray-200">
                             {claims.filter((claim: any) => claim.employeeId?._id === user?._id).map((claim: any) => (
                               <tr key={claim._id} className="hover:bg-gray-50">
-                                <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                                <td data-label="Claim ID" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                                   {claim._id.slice(-8)}
                                 </td>
-                                <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                                <td data-label="Category" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                                   {claim.category}
                                 </td>
-                                <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                                <td data-label="Amount" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                                   ₹{claim.grandTotal?.toLocaleString() || '0'}
                                 </td>
-                                <td className="ui-table-td px-6 py-4 whitespace-nowrap">
+                                <td data-label="Status" className="ui-table-td px-6 py-4 whitespace-nowrap">
                                   <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${claim.status === 'submitted' ? 'bg-yellow-100 text-yellow-800' :
                                     claim.status === 'approved' ? 'bg-green-100 text-green-800' :
                                       claim.status === 'rejected' ? 'bg-red-100 text-red-800' :
@@ -309,10 +309,10 @@ export default function ExecutiveDashboard() {
                                     {claim.status.replace('_', ' ').toUpperCase()}
                                   </span>
                                 </td>
-                                <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                                <td data-label="Date" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                                   {new Date(claim.createdAt).toLocaleDateString()}
                                 </td>
-                                <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium">
+                                <td data-label="Actions" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium">
                                   <div className="flex space-x-2">
                                     <button
                                       onClick={() => router.push(`/claims/${claim._id}`)}

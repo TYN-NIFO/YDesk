@@ -193,10 +193,10 @@ export default function ExecutiveLeaveDashboard({
       </div>
 
       {/* View Mode Toggle */}
-      <div className="ui-panel flex items-center space-x-2 bg-white p-4 rounded-lg shadow border border-gray-200">
+      <div className="ui-panel flex flex-wrap items-center gap-2 bg-white p-4 rounded-lg shadow border border-gray-200">
         <button
           onClick={() => setViewMode("pending")}
-          className={`flex items-center px-3 py-2 rounded-md text-sm font-medium transition-colors ${viewMode === "pending"
+          className={`flex items-center min-h-[44px] px-3 py-2 rounded-md text-sm font-medium transition-colors ${viewMode === "pending"
             ? "bg-blue-100 text-blue-700"
             : "text-gray-500 hover:text-gray-700"
             }`}
@@ -206,7 +206,7 @@ export default function ExecutiveLeaveDashboard({
         </button>
         <button
           onClick={() => setViewMode("calendar")}
-          className={`flex items-center px-3 py-2 rounded-md text-sm font-medium transition-colors ${viewMode === "calendar"
+          className={`flex items-center min-h-[44px] px-3 py-2 rounded-md text-sm font-medium transition-colors ${viewMode === "calendar"
             ? "bg-blue-100 text-blue-700"
             : "text-gray-500 hover:text-gray-700"
             }`}
@@ -216,7 +216,7 @@ export default function ExecutiveLeaveDashboard({
         </button>
         <button
           onClick={() => setViewMode("employees")}
-          className={`flex items-center px-3 py-2 rounded-md text-sm font-medium transition-colors ${viewMode === "employees"
+          className={`flex items-center min-h-[44px] px-3 py-2 rounded-md text-sm font-medium transition-colors ${viewMode === "employees"
             ? "bg-blue-100 text-blue-700"
             : "text-gray-500 hover:text-gray-700"
             }`}
