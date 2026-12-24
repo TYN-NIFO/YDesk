@@ -3,22 +3,38 @@ import { z } from 'zod';
 // "Coinnovation" is the old name of "Client Space Travel".
 const businessUnitLabel = unit => (unit === 'Coinnovation' ? 'Client Space Travel' : unit);
 
-// Helper to resolve either a 24-hex Mongo _id or a human sequence claimId (e.g. claim_2026_00147)
+const SCAN_PAGE_SIZE = 100;
+const SCAN_MAX_PAGES = 50;
+
+// Walks /api/claims (already scoped to what the caller may see) page by page and
+// returns the claims that match, stopping once `wanted` are found.
+async function scanClaims(apiClient, { query = {}, match, wanted = Infinity }) {
+  const found = [];
+  for (let page = 1; page <= SCAN_MAX_PAGES; page++) {
+    const params = new URLSearchParams({ ...query, page: String(page), limit: String(SCAN_PAGE_SIZE) });
+    const res = await apiClient.request(`/api/claims?${params}`);
+    const claims = res.claims || (Array.isArray(res) ? res : []);
+    for (const claim of claims) {
+      if (match(claim)) found.push(claim);
+      if (found.length >= wanted) return found;
+    }
+    if (claims.length < SCAN_PAGE_SIZE) break;
+  }
+  return found;
+}
+
+// Helper to resolve either a 24-hex Mongo _id or a human sequence claimId (e.g. claim_2026_00147).
+// A reference the caller cannot see is reported the same way as one that does not exist.
 async function resolveClaimMongoId(apiClient, idOrSeq) {
-  if (!idOrSeq) return idOrSeq;
   if (/^[0-9a-fA-F]{24}$/.test(idOrSeq)) {
     return idOrSeq;
   }
-  try {
-    const res = await apiClient.request('/api/claims?limit=100');
-    const claims = res.claims || (Array.isArray(res) ? res : []);
-    const found = claims.find(c => c.claimId === idOrSeq || c._id === idOrSeq);
-    if (found) return found._id;
-  } catch (e) {
-    console.error('Failed to resolve claim sequence to Mongo ID:', e.message);
-  }
-  return idOrSeq;
+  const [found] = await scanClaims(apiClient, { match: c => c.claimId === idOrSeq, wanted: 1 });
+  if (!found) throw new Error(`Claim not found: no claim with reference ${idOrSeq}`);
+  return found._id;
 }
+
+const idOf = value => (value && typeof value === 'object' ? value._id : value);
 
 export function registerClaimTools(server, apiClient) {
   // 1. Submit a new expense claim
@@ -30,15 +46,20 @@ export function registerClaimTools(server, apiClient) {
       category: z.string().describe('Expense category (e.g., "Travel & Lodging", "Office & Admin", "Client Entertainment & Business Meals")'),
       lineItems: z.array(z.object({
         date: z.string().describe('Date of expense in YYYY-MM-DD format'),
-        subCategory: z.string().describe('Sub-category (e.g., "Hotel", "Flight", "Meals", "Supplies")'),
+        subCategory: z.string().describe('Sub-category. Use the exact sub-category names that get_company_policy lists for the category'),
         description: z.string().describe('Detailed description or business purpose of the expense'),
         amount: z.number().positive().describe('Expense amount'),
         currency: z.enum(['INR', 'USD', 'EUR']).default('INR').describe('Currency (defaults to INR)'),
         gstTotal: z.number().min(0).default(0).describe('GST or tax amount if applicable')
       })).min(1).describe('List of expense line items'),
-      filePaths: z.array(z.string()).optional().describe('Optional list of absolute paths to receipt files on disk (PDF, JPG, PNG)')
+      filePaths: z.array(z.string()).optional().describe('Optional list of absolute paths to receipt files on disk (PDF, JPG, PNG). These are attached to the first line item; use receipts to choose the line.'),
+      receipts: z.array(z.object({
+        path: z.string().describe('Absolute path to the receipt file on disk (PDF, JPG, PNG)'),
+        lineItemIndex: z.number().int().min(0).default(0).describe('Which line item (0-based) this receipt belongs to'),
+        label: z.string().default('supporting_doc').describe('Required policy document label, such as airline_invoice (see get_company_policy)')
+      })).optional().describe('Optional receipt files, each attached to a chosen line item')
     },
-    async ({ businessUnit = 'General', category, lineItems, filePaths = [] }) => {
+    async ({ businessUnit = 'General', category, lineItems, filePaths = [], receipts = [] }) => {
       try {
         if (!apiClient.isAuthenticated) {
           return {
@@ -63,12 +84,15 @@ export function registerClaimTools(server, apiClient) {
           lineItems: formattedLineItems
         };
 
-        const result = await apiClient.submitClaim({ claimData, filePaths });
+        const result = await apiClient.submitClaim({ claimData, files: [...filePaths.map(filePath => ({ path: filePath })), ...receipts] });
         const claim = result.claim || result;
 
         const totalAmt = claim.grandTotal || claim.amount || formattedLineItems.reduce((acc, i) => acc + i.amount, 0);
         const displayId = claim.claimId || claim._id;
         const mongoId = claim._id;
+        const attachedCount = Array.isArray(claim.lineItems)
+          ? claim.lineItems.reduce((sum, item) => sum + (item.attachments?.length || 0), 0)
+          : filePaths.length + receipts.length;
 
         return {
           content: [{
@@ -83,7 +107,7 @@ export function registerClaimTools(server, apiClient) {
               `Status: ${(claim.status || 'submitted').toUpperCase()}`,
               `Grand Total: ₹${totalAmt.toLocaleString()}`,
               `Line Items Count: ${formattedLineItems.length}`,
-              `Attachments: ${filePaths.length} file(s) attached`
+              `Attachments: ${attachedCount} file(s) attached`
             ].join('\n')
           }]
         };
@@ -127,8 +151,20 @@ export function registerClaimTools(server, apiClient) {
         query.set('page', String(page));
         query.set('limit', String(limit));
 
-        const res = await apiClient.request(`/api/claims?${query.toString()}`);
-        const claims = res.claims || (Array.isArray(res) ? res : []);
+        let claims;
+        if (apiClient.hasRole('employee')) {
+          const res = await apiClient.request(`/api/claims?${query.toString()}`);
+          claims = res.claims || (Array.isArray(res) ? res : []);
+        } else {
+          // For other roles /api/claims also returns other people's claims, so keep only the caller's.
+          if (!apiClient.user) await apiClient.getProfile();
+          const me = String(apiClient.user._id || apiClient.user.id);
+          const filters = {};
+          if (status) filters.status = status;
+          if (category) filters.category = category;
+          const own = await scanClaims(apiClient, { query: filters, match: c => String(idOf(c.employeeId)) === me, wanted: page * limit });
+          claims = own.slice((page - 1) * limit, page * limit);
+        }
 
         if (claims.length === 0) {
           return {
@@ -245,71 +281,7 @@ export function registerClaimTools(server, apiClient) {
     }
   );
 
-  // 4. Supervisor Review Claim (approve / reject)
-  server.tool(
-    'supervisor_review_claim',
-    'Review a team member claim as a supervisor. Can approve or reject with feedback. (Restricted to supervisor and admin roles).',
-    {
-      claimId: z.string().describe('Claim ID or reference to review'),
-      action: z.enum(['approve', 'reject']).describe('Action: "approve" or "reject"'),
-      reason: z.string().optional().describe('Reason for rejection (required if action is reject)'),
-      notes: z.string().optional().describe('Optional comments or supervisor notes')
-    },
-    async ({ claimId, action, reason, notes }) => {
-      try {
-        if (!apiClient.isAuthenticated) {
-          return {
-            content: [{ type: 'text', text: '⚠️ Please log in first.' }],
-            isError: true
-          };
-        }
-
-        if (!apiClient.hasRole('supervisor', 'admin')) {
-          return {
-            content: [{
-              type: 'text',
-              text: `⛔ Access Denied: Your active role is '${apiClient.currentRole}'. Only supervisors and admins can perform supervisor reviews.`
-            }],
-            isError: true
-          };
-        }
-
-        if (action === 'reject' && !reason) {
-          return {
-            content: [{
-              type: 'text',
-              text: '⚠️ A reason must be provided when rejecting a claim.'
-            }],
-            isError: true
-          };
-        }
-
-        const resolvedId = await resolveClaimMongoId(apiClient, claimId);
-        const res = await apiClient.request(`/api/claims/${resolvedId}/approve`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action, reason, notes })
-        });
-
-        return {
-          content: [{
-            type: 'text',
-            text: `✅ Claim ${claimId} successfully ${action}d by supervisor.\nMessage: ${res.message || 'Updated'}`
-          }]
-        };
-      } catch (error) {
-        return {
-          content: [{
-            type: 'text',
-            text: `Supervisor review failed: ${error.message}`
-          }],
-          isError: true
-        };
-      }
-    }
-  );
-
-  // 5. Finance Review Claim (approve / reject)
+  // 4. Finance Review Claim (approve / reject)
   server.tool(
     'finance_review_claim',
     'Review a claim as finance manager. Approves for payment or rejects. (Restricted to finance_manager and admin roles).',
@@ -373,7 +345,7 @@ export function registerClaimTools(server, apiClient) {
     }
   );
 
-  // 6. Settle Claim Payment
+  // 5. Settle Claim Payment
   server.tool(
     'settle_claim_payment',
     'Mark a finance-approved claim as settled and paid. (Restricted to finance_manager and admin roles).',
@@ -425,7 +397,7 @@ export function registerClaimTools(server, apiClient) {
     }
   );
 
-  // 7. List All Claims (Company-wide for Finance & Admin)
+  // 6. List All Claims (Company-wide for Finance & Admin)
   server.tool(
     'list_all_claims',
     'View all claims across the company with filtering options. (Restricted to finance_manager and admin roles).',
@@ -497,7 +469,7 @@ export function registerClaimTools(server, apiClient) {
     }
   );
 
-  // 8. Claim Analytics and Summary
+  // 7. Claim Analytics and Summary
   server.tool(
     'get_claim_stats',
     'Get overall claim statistics, breakdown by status, total counts, and aggregate claim amounts. (Restricted to finance_manager and admin).',

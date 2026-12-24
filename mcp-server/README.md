@@ -12,7 +12,7 @@ Users authenticate via individual accounts. The MCP server and backend Express m
 | Role | Permitted Actions |
 | :--- | :--- |
 | **`employee`** | Submit claims with receipt attachments, view own claims, view claim details, view company expense policies. |
-| **`supervisor`** | Employee actions + Review & approve/reject team member claims. |
+| **`supervisor`** | Employee actions + view team member claims. |
 | **`finance_manager`** | Full company claim management, finance approval, mark as paid / settled, view analytics & stats. |
 | **`admin`** | Full access to all actions, policies, and claims. |
 
@@ -26,15 +26,12 @@ Users authenticate via individual accounts. The MCP server and backend Express m
 * `logout()`: Clears credentials and ends active session.
 
 ### 2. Employee Tools
-* `submit_claim(businessUnit, category, lineItems, filePaths)`: Submits a new expense claim. Supports attaching local receipt files (PDF, JPG, PNG) which are automatically uploaded to AWS S3.
-* `list_my_claims(status?, category?, page?, limit?)`: Lists claims submitted by the logged-in user.
+* `submit_claim(businessUnit, category, lineItems, filePaths?, receipts?)`: Submits a new expense claim. Supports attaching local receipt files (PDF, JPG, PNG) which are automatically uploaded to AWS S3. `filePaths` go on the first line item; `receipts` (`{ path, lineItemIndex, label }`) choose the line. A path that does not exist stops the submission.
+* `list_my_claims(status?, category?, page?, limit?)`: Lists claims submitted by the logged-in user (only your own, whatever your role).
 * `get_claim_details(claimId)`: Full breakdown of a claim (line items, attachment URLs, approval timeline, settlement status). Supports both Database ID and human reference (e.g., `claim_2026_00149`).
-* `get_company_policy()`: Displays active expense limits, categories, and reimbursement rules.
+* `get_company_policy()`: Displays the active categories and sub-categories, required receipt labels, approval flow and reimbursement rules.
 
-### 3. Supervisor Tools *(Restricted to `supervisor` and `admin`)*
-* `supervisor_review_claim(claimId, action, reason?, notes?)`: Approves or rejects a team claim.
-
-### 4. Finance & Admin Tools *(Restricted to `finance_manager` and `admin`)*
+### 3. Finance & Admin Tools *(Restricted to `finance_manager` and `admin`)*
 * `list_all_claims(status?, category?, page?, limit?)`: Lists all company claims across all employees.
 * `finance_review_claim(claimId, action, reason?, notes?)`: Performs final finance review and approval.
 * `settle_claim_payment(claimId, channel)`: Marks an approved claim as **PAID** (Channels: `'Bank Transfer'`, `'Cash'`, `'Check'`).
@@ -47,6 +44,10 @@ Users authenticate via individual accounts. The MCP server and backend Express m
 ### 1. Prerequisites
 * **Node.js**: v18+ (tested on Node v24)
 * **Backend API**: Running locally on `http://localhost:5000` or production at `https://internaltyn.onrender.com`
+
+---
+
+Set `API_TIMEOUT_MS` to change how long a tool waits for the API (default 30000). If `CLAIM_USER_EMAIL` and `CLAIM_USER_PASSWORD` are set, an expired session logs in again automatically.
 
 ---
 

@@ -23,13 +23,30 @@ export async function importLists(data, { dryRun = false } = {}) {
     const name = text(entry.name);
     const code = text(entry.code);
     if (!name) { skip(kind, 'skipped an entry without a name'); return null; }
-    const key = code ? { code } : { name, code: null, ...(kind === 'activities' ? { projectId: links.projectId ?? null } : {}) };
     // "active" is only touched when the file says so, so a re-run never revives something an admin switched off.
     const values = { name, ...links, ...(typeof entry.active === 'boolean' ? { active: entry.active } : {}) };
-    const existing = await Model.findOne(key);
-    tally(kind, existing ? 'updated' : 'created');
-    if (dryRun) return existing || { _id: new mongoose.Types.ObjectId() };
-    return Model.findOneAndUpdate(key, { $set: values }, { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true });
+    // Checked up front, in dry runs too, so one bad row is skipped instead of stopping the import half-way.
+    const invalid = new Model({ ...values, code: code || null }).validateSync();
+    if (invalid) { skip(kind, `skipped "${name}": ${invalid.message}`); return null; }
+    // Without a code, match by name alone, so an item an admin has since given a code is still found.
+    const key = code ? { code } : { name, ...(kind === 'activities' ? { projectId: links.projectId ?? null } : {}) };
+    const matches = await Model.find(key).limit(2);
+    if (matches.length > 1) { skip(kind, `skipped "${name}": the name matches more than one item; give it a code in the file`); return null; }
+    const existing = matches[0];
+    if (dryRun) {
+      tally(kind, existing ? 'updated' : 'created');
+      return existing || { _id: new mongoose.Types.ObjectId() };
+    }
+    try {
+      const saved = existing
+        ? await Model.findByIdAndUpdate(existing._id, { $set: values }, { new: true, runValidators: true })
+        : await Model.create({ ...values, code: code || null });
+      tally(kind, existing ? 'updated' : 'created');
+      return saved;
+    } catch (error) {
+      skip(kind, `skipped "${name}": ${error.message}`);
+      return null;
+    }
   };
 
   // Finds what an item points to, by code first and then by name: in this file, then in the database.

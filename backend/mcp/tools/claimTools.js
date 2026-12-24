@@ -14,6 +14,20 @@ async function resolveClaimMongoId(idOrRef) {
   return claim._id.toString();
 }
 
+// Requests /api/claims/:id<suffix>. When the caller gave a reference, a claim they may
+// not see is reported exactly like a missing one, so references cannot be probed.
+async function requestClaim(api, idOrRef, suffix = '', options) {
+  const id = await resolveClaimMongoId(idOrRef);
+  try {
+    return await api.request(`/api/claims/${id}${suffix}`, options);
+  } catch (error) {
+    if (id !== idOrRef && error.status === 403 && error.data?.error === 'Access denied to this claim') {
+      throw new Error(`No claim found with reference ${idOrRef}`);
+    }
+    throw error;
+  }
+}
+
 function formatClaimRow(c, index) {
   const id = c.claimId || c._id;
   const employee = c.employeeId?.name ? ` | Employee: ${c.employeeId.name}` : '';
@@ -33,7 +47,7 @@ export function registerClaimTools(server, { api }) {
         category: z.string().describe('Expense category (e.g., "Travel & Lodging", "Office & Admin", "Client Entertainment & Business Meals")'),
         lineItems: z.array(z.object({
           date: z.string().describe('Date of expense in YYYY-MM-DD format'),
-          subCategory: z.string().describe('Sub-category (e.g., "Hotel", "Flight", "Meals", "Supplies")'),
+          subCategory: z.string().describe('Sub-category. Use the exact sub-category names that get_company_policy lists for the category'),
           description: z.string().describe('Detailed description or business purpose of the expense'),
           amount: z.number().positive().describe('Expense amount'),
           currency: z.enum(['INR', 'USD', 'EUR']).default('INR').describe('Currency (defaults to INR)'),
@@ -60,9 +74,12 @@ export function registerClaimTools(server, { api }) {
       const fileMapping = {};
       for (const file of attachments) {
         // Receipts are matched to lines by name, so two files called "bill.pdf" need different names.
-        const dot = file.fileName.lastIndexOf('.');
-        const [stem, extension] = dot > 0 ? [file.fileName.slice(0, dot), file.fileName.slice(dot)] : [file.fileName, ''];
-        let fileName = file.fileName;
+        // The server accepts .pdf, .jpg, .jpeg and .png names only; add the extension that matches the file type when it is missing.
+        const typed = { 'application/pdf': '.pdf', 'image/jpeg': '.jpg', 'image/png': '.png' }[file.mimeType];
+        const given = /\.(pdf|jpe?g|png)$/i.test(file.fileName) ? file.fileName : `${file.fileName}${typed || ''}`;
+        const dot = given.lastIndexOf('.');
+        const [stem, extension] = dot > 0 ? [given.slice(0, dot), given.slice(dot)] : [given, ''];
+        let fileName = given;
         for (let copy = 2; Object.hasOwn(fileMapping, fileName); copy += 1) fileName = `${stem} (${copy})${extension}`;
         formData.append('files', new Blob([Buffer.from(file.base64, 'base64')], { type: file.mimeType }), fileName);
         fileMapping[fileName] = { lineItemIndex: file.lineItemIndex, label: file.label };
@@ -123,7 +140,7 @@ export function registerClaimTools(server, { api }) {
       }
     },
     handle('Failed to fetch claim details', async ({ claimId }) => {
-      const res = await api.request(`/api/claims/${await resolveClaimMongoId(claimId)}`);
+      const res = await requestClaim(api, claimId);
       const claim = res.claim || res;
 
       const lines = [
@@ -187,7 +204,7 @@ export function registerClaimTools(server, { api }) {
         throw new Error('A reason must be provided when rejecting a claim.');
       }
 
-      const res = await api.request(`/api/claims/${await resolveClaimMongoId(claimId)}/finance-approve`, {
+      const res = await requestClaim(api, claimId, '/finance-approve', {
         method: 'POST',
         json: { action, notes, reason }
       });
@@ -207,7 +224,7 @@ export function registerClaimTools(server, { api }) {
       }
     },
     handle('Settlement failed', async ({ claimId, channel }) => {
-      await api.request(`/api/claims/${await resolveClaimMongoId(claimId)}/mark-paid`, {
+      await requestClaim(api, claimId, '/mark-paid', {
         method: 'POST',
         json: { channel }
       });

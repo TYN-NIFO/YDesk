@@ -94,7 +94,7 @@ GrievanceSchema.pre('save', async function (next) {
   if (!this.grievanceId) {
     try {
       const seq = await getNextSequence('grievanceId');
-      const year = (this.createdAt || new Date()).getFullYear();
+      const year = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric' }).format(this.createdAt || new Date()); // India calendar year
       this.grievanceId = `feedback_${year}_${String(seq).padStart(5, '0')}`;
     } catch (error) {
       console.error('Error generating grievance ID:', error);
