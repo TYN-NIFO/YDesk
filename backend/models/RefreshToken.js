@@ -9,7 +9,8 @@ const refreshTokenSchema = new mongoose.Schema({
   },
   tokenHash: {
     type: String,
-    required: true
+    required: true,
+    unique: true // looked up on every refresh
   },
   jti: {
     type: String,

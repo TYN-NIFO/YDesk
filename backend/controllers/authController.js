@@ -2,7 +2,6 @@ import jwt from 'jsonwebtoken';
 import { v4 as uuidv4 } from 'uuid';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
-import mongoose from 'mongoose';
 import User from '../models/User.js';
 import multer from 'multer';
 import storageService from '../services/storage.js';
@@ -41,6 +40,14 @@ const generateAccessToken = (user) => {
     }
   );
 };
+
+// Credentials must be plain strings: objects such as {"$gt": ""} must never reach a query or bcrypt.
+const isNonEmptyString = value => typeof value === 'string' && value.length > 0;
+const PASSWORD_MIN_LENGTH = 8;
+const REFRESH_REUSE_GRACE_MS = 10 * 1000;
+const passwordProblem = password => (typeof password !== 'string' || password.length < PASSWORD_MIN_LENGTH
+  ? `Password must be at least ${PASSWORD_MIN_LENGTH} characters`
+  : null);
 
 // Generate refresh token
 const generateRefreshToken = () => {
@@ -128,7 +135,7 @@ const token = async (req, res) => {
     const { email, password } = req.body;
 
     // Validate input
-    if (!email || !password) {
+    if (!isNonEmptyString(email) || !isNonEmptyString(password)) {
       return res.status(400).json({ 
         error: 'Validation failed',
         details: 'Email and password are required' 
@@ -136,7 +143,7 @@ const token = async (req, res) => {
     }
 
     // Find user
-    const user = await User.findOne({ email: email.toLowerCase() });
+    const user = await User.findOne({ email: email.trim().toLowerCase() });
     if (!user || !user.isActive) {
       return res.status(401).json({ 
         error: 'Authentication failed',
@@ -179,6 +186,13 @@ const refresh = async (req, res) => {
     }, { $set: { isRevoked: true } }, { new: false });
 
     if (!tokenDoc) {
+      // A revoked token being presented again means it was copied: end every session in its family.
+      // Tabs that refresh with the same cookie at the same moment are not theft, so a token
+      // rotated out in the last few seconds only gets a 401.
+      const replayed = await RefreshToken.findOne({ tokenHash: RefreshToken.hashToken(refreshToken), isRevoked: true });
+      if (replayed && replayed.updatedAt < new Date(Date.now() - REFRESH_REUSE_GRACE_MS)) {
+        await RefreshToken.updateMany({ family: replayed.family }, { $set: { isRevoked: true } });
+      }
       return res.status(401).json({ 
         error: 'Authentication failed',
         details: 'Invalid or expired refresh token' 
@@ -265,13 +279,23 @@ const logout = async (req, res) => {
 const getProfile = async (req, res) => {
   try {
     if (req.method === 'PATCH') {
-      // Update profile
-      const { name, email, department, firstName, lastName, companyName, companyUrl, avatarUrl } = req.body;
+      // Update profile. Name, work email and department are managed by an administrator
+      // through /api/users/:id, so a self-service change to them is refused.
+      const { firstName, lastName, companyName, companyUrl, avatarUrl } = req.body;
+      const managed = { name: 'name', email: 'work email', department: 'department' };
+      const blocked = Object.keys(managed).filter(field => {
+        const value = req.body[field];
+        if (value === undefined || value === null || value === '') return false;
+        const current = String(req.user[field] || '');
+        return typeof value !== 'string' || (field === 'email' ? value.trim().toLowerCase() !== current : value.trim() !== current);
+      });
+      if (blocked.length) {
+        return res.status(400).json({
+          error: 'Validation failed',
+          details: `Your ${blocked.map(field => managed[field]).join(', ')} can only be changed by your administrator`
+        });
+      }
       const updates = {};
-      
-      if (name) updates.name = name;
-      if (email) updates.email = email.toLowerCase();
-      if (department) updates.department = department;
       if (firstName !== undefined) updates.firstName = firstName;
       if (lastName !== undefined) updates.lastName = lastName;
       if (companyName !== undefined) updates.companyName = companyName;
@@ -340,59 +364,20 @@ const uploadAvatar = [
   }
 ];
 
-// Check username availability
-const checkUsername = async (req, res) => {
-  try {
-    const { email } = req.body;
-    
-    if (!email || typeof email !== 'string' || !email.trim()) {
-      return res.status(400).json({ 
-        error: 'Validation failed',
-        details: 'Valid email is required' 
-      });
-    }
-
-    // Ensure database connection is ready
-    if (mongoose.connection.readyState !== 1) {
-      console.error('Database not connected, readyState:', mongoose.connection.readyState);
-      return res.status(503).json({ 
-        error: 'Service temporarily unavailable',
-        details: 'Database connection not ready' 
-      });
-    }
-
-    const existingUser = await User.findOne({ email: email.toLowerCase().trim() });
-    
-    return res.json({
-      available: !existingUser,
-      message: existingUser ? 'Email already taken' : 'Email available'
-    });
-  } catch (error) {
-    console.error('Username check error:', error);
-    // Ensure response hasn't been sent
-    if (!res.headersSent) {
-      return res.status(500).json({ 
-        error: 'Username check failed',
-        details: process.env.NODE_ENV === 'development' ? error.message : undefined
-      });
-    }
-  }
-};
-
 // Change password
 const changePassword = async (req, res) => {
   try {
     const { currentPassword, newPassword } = req.body;
 
-    if (!currentPassword || !newPassword) {
+    if (!isNonEmptyString(currentPassword) || !isNonEmptyString(newPassword)) {
       return res.status(400).json({ 
         error: 'Validation failed',
         details: 'Current password and new password are required' 
       });
     }
 
-    if (typeof newPassword !== 'string' || newPassword.length < 8) {
-      return res.status(400).json({ error: 'Password must be at least 8 characters' });
+    if (passwordProblem(newPassword)) {
+      return res.status(400).json({ error: passwordProblem(newPassword) });
     }
 
     const user = await User.findById(req.user._id);
@@ -429,14 +414,14 @@ const forgotPassword = async (req, res) => {
   try {
     const { email } = req.body;
 
-    if (!email) {
+    if (!isNonEmptyString(email)) {
       return res.status(400).json({ 
         error: 'Validation failed',
         details: 'Email is required' 
       });
     }
 
-    const user = await User.findOne({ email: email.toLowerCase() });
+    const user = await User.findOne({ email: email.trim().toLowerCase() });
     
     // Always return the same message regardless of whether user exists
     // This prevents email enumeration attacks
@@ -486,18 +471,18 @@ const resetPassword = async (req, res) => {
   try {
     const { token, newPassword } = req.body;
 
-    if (!token || !newPassword) {
+    if (!isNonEmptyString(token) || !isNonEmptyString(newPassword)) {
       return res.status(400).json({ 
         error: 'Validation failed',
         details: 'Token and new password are required' 
       });
     }
 
-    // Validate password length
-    if (newPassword.length < 6) {
+    // Same minimum as change password
+    if (passwordProblem(newPassword)) {
       return res.status(400).json({ 
         error: 'Validation failed',
-        details: 'Password must be at least 6 characters long' 
+        details: passwordProblem(newPassword)
       });
     }
 
@@ -571,7 +556,6 @@ export {
   refresh,
   logout,
   getProfile,
-  checkUsername,
   changePassword,
   forgotPassword,
   resetPassword,

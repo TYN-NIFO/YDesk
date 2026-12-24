@@ -1,12 +1,12 @@
 import express from "express";
 const router = express.Router();
 import cookieParser from "cookie-parser";
+import rateLimit from "express-rate-limit";
 import {
   token,
   refresh,
   logout,
   getProfile,
-  checkUsername,
   revokeUserSessions,
   changePassword,
   forgotPassword,
@@ -15,7 +15,38 @@ import {
 } from "../controllers/authController.js";
 import { auth } from "../middleware/auth.js";
 import { requireAdmin } from "../middleware/rbac.js";
+import { validateUserIdParam } from "../middleware/validation.js";
 import { googleLoginStatus, startGoogleLogin, finishGoogleLogin, exchangeGoogleLogin } from '../controllers/googleLoginController.js';
+
+// Brute-force limits, matching the MCP sign-in form. Counted per address and account so one
+// shared office IP is not locked out by a single mistyped account.
+const accountKey = (req) => `${req.ip}|${typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : ''}`;
+const tooMany = { error: 'Too many attempts', details: 'Too many attempts. Please try again later.' };
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  skipSuccessfulRequests: true,
+  keyGenerator: accountKey,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: tooMany
+});
+const forgotPasswordLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  keyGenerator: accountKey,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: tooMany
+});
+const resetPasswordLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: tooMany
+});
 
 // Use cookie parser for refresh tokens
 router.use(cookieParser());
@@ -59,7 +90,7 @@ router.post('/google/exchange', exchangeGoogleLogin);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-router.post("/token/", token);
+router.post("/token/", loginLimiter, token);
 
 /**
  * @swagger
@@ -267,8 +298,8 @@ router.patch("/me/", auth, getProfile);
  *                 example: "oldpassword123"
  *               newPassword:
  *                 type: string
- *                 minLength: 6
- *                 description: New password (minimum 6 characters)
+ *                 minLength: 8
+ *                 description: New password (minimum 8 characters)
  *                 example: "newpassword123"
  *     responses:
  *       200:
@@ -363,62 +394,7 @@ router.post("/change-password/", auth, changePassword);
  */
 router.post("/avatar/", auth, uploadAvatar);
 
-// Username checking
-
-/**
- * @swagger
- * /auth/check-username:
- *   post:
- *     tags: [Utilities]
- *     summary: Check username availability
- *     description: Check if a username/email is available for registration
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required: [email]
- *             properties:
- *               email:
- *                 type: string
- *                 format: email
- *                 description: Email to check availability
- *                 example: "john.doe@company.com"
- *     responses:
- *       200:
- *         description: Username availability check result
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 success:
- *                   type: boolean
- *                   example: true
- *                 available:
- *                   type: boolean
- *                   description: Whether the username is available
- *                   example: true
- *                 message:
- *                   type: string
- *                   example: "Username is available"
- *       400:
- *         description: Validation error
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/ValidationError'
- *       500:
- *         description: Internal server error
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/ErrorResponse'
- */
-// Support both with and without trailing slash
-router.post("/check-username", checkUsername);
-router.post("/check-username/", checkUsername);
+// Username checking was removed: it let anyone test whether an email has an account.
 
 // Password reset
 
@@ -469,7 +445,7 @@ router.post("/check-username/", checkUsername);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-router.post("/forgot-password/", forgotPassword);
+router.post("/forgot-password/", forgotPasswordLimiter, forgotPassword);
 
 /**
  * @swagger
@@ -492,8 +468,8 @@ router.post("/forgot-password/", forgotPassword);
  *                 example: "abc123def456"
  *               newPassword:
  *                 type: string
- *                 minLength: 6
- *                 description: New password (minimum 6 characters)
+ *                 minLength: 8
+ *                 description: New password (minimum 8 characters)
  *                 example: "newpassword123"
  *     responses:
  *       200:
@@ -522,7 +498,7 @@ router.post("/forgot-password/", forgotPassword);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-router.post("/reset-password/", resetPassword);
+router.post("/reset-password/", resetPasswordLimiter, resetPassword);
 
 // Admin only endpoints
 
@@ -588,6 +564,6 @@ router.post("/reset-password/", resetPassword);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-router.post("/revoke/:userId/", auth, requireAdmin, revokeUserSessions);
+router.post("/revoke/:userId/", auth, requireAdmin, validateUserIdParam, revokeUserSessions);
 
 export default router;

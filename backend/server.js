@@ -59,17 +59,28 @@ const app = express();
 app.set('trust proxy', 1);
 
 // Security middleware
-app.use(helmet({
-  contentSecurityPolicy: {
-    directives: {
-      defaultSrc: ["'self'"],
-      styleSrc: ["'self'", "'unsafe-inline'"],
-      scriptSrc: ["'self'"],
-      imgSrc: ["'self'", "data:", "https:"],
-    },
-  },
+const cspDirectives = {
+  defaultSrc: ["'self'"],
+  styleSrc: ["'self'", "'unsafe-inline'"],
+  scriptSrc: ["'self'"],
+  imgSrc: ["'self'", "data:", "https:"],
+};
+const strictHelmet = helmet({
+  contentSecurityPolicy: { directives: cspDirectives },
   crossOriginEmbedderPolicy: false,
-}));
+});
+// The connector sign-in form posts to /oauth/login, which redirects to the client's
+// registered redirect_uri (claude.ai, localhost, ...). Browsers apply form-action to that
+// redirect, so these two pages cannot use form-action 'self'.
+const oauthSignInHelmet = helmet({
+  contentSecurityPolicy: { directives: { ...cspDirectives, formAction: null } },
+  crossOriginEmbedderPolicy: false,
+});
+const OAUTH_SIGN_IN_PATHS = ['/authorize', '/oauth/login'];
+app.use((req, res, next) => {
+  const p = req.path.length > 1 ? req.path.replace(/\/+$/, '') : req.path;
+  return (OAUTH_SIGN_IN_PATHS.includes(p) ? oauthSignInHelmet : strictHelmet)(req, res, next);
+});
 
 const allowedOrigins = (() => {
   if (process.env.NODE_ENV === 'production') {
@@ -120,12 +131,14 @@ if (process.env.NODE_ENV !== 'test') {
   }
 }
 
+const corsRefusal = () => Object.assign(new Error('Not allowed by CORS'), { status: 403 });
+
 const appCors = cors({
   origin: (origin, callback) => {
     if (!origin) return callback(null, true); // allow non-browser clients
     if (isOriginAllowed(origin)) return callback(null, true);
     console.warn(`CORS blocked origin: ${origin}`);
-    return callback(new Error('Not allowed by CORS'));
+    return callback(corsRefusal());
   },
   credentials: true,
   optionsSuccessStatus: 200
@@ -149,7 +162,7 @@ app.options('*', cors({
     if (!origin) return callback(null, true);
     if (isOriginAllowed(origin)) return callback(null, true);
     console.warn(`CORS (preflight) blocked origin: ${origin}`);
-    return callback(new Error('Not allowed by CORS'));
+    return callback(corsRefusal());
   },
   credentials: true,
   optionsSuccessStatus: 200
@@ -170,17 +183,24 @@ const limiter = rateLimit({
 });
 app.use('/api/', limiter);
 
-// Body parsing middleware
-app.use(express.json({
-  limit: process.env.MAX_FILE_SIZE || '50mb',
-  verify: (req, res, buf) => {
-    req.rawBody = buf;
-  }
-}));
-app.use(express.urlencoded({
-  extended: true,
-  limit: process.env.MAX_FILE_SIZE || '50mb'
-}));
+// Body parsing middleware. File uploads use multipart, so JSON stays small; only MCP
+// tool calls carry base64 attachments and get the large limit.
+const keepRawBody = (req, res, buf) => {
+  req.rawBody = buf;
+};
+const largeBodyLimit = process.env.MAX_FILE_SIZE || '50mb';
+const smallBodyLimit = '1mb';
+const isMcpEndpoint = (path) => path === '/mcp' || path.startsWith('/mcp/');
+const jsonParsers = {
+  large: express.json({ limit: largeBodyLimit, verify: keepRawBody }),
+  small: express.json({ limit: smallBodyLimit, verify: keepRawBody }),
+};
+const formParsers = {
+  large: express.urlencoded({ extended: true, limit: largeBodyLimit }),
+  small: express.urlencoded({ extended: true, limit: smallBodyLimit }),
+};
+app.use((req, res, next) => jsonParsers[isMcpEndpoint(req.path) ? 'large' : 'small'](req, res, next));
+app.use((req, res, next) => formParsers[isMcpEndpoint(req.path) ? 'large' : 'small'](req, res, next));
 
 // Cookie parser
 app.use(cookieParser(process.env.COOKIE_SECRET || 'default-secret'));
@@ -207,28 +227,20 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
   customSiteTitle: "YDesk API Documentation"
 }));
 
-// Health check with detailed information
+// Liveness probe: public, so it reports nothing about the process itself.
 app.get('/health', (req, res) => {
-  const healthInfo = {
-    status: 'OK',
-    timestamp: new Date().toISOString(),
-    environment: process.env.NODE_ENV || 'development',
-    uptime: process.uptime(),
-    memory: process.memoryUsage(),
-    version: process.env.npm_package_version || '1.0.0'
-  };
-
-  res.json(healthInfo);
+  res.json({ status: 'OK', timestamp: new Date().toISOString() });
 });
 
-// API Health check endpoint (for deployment monitoring)
+// API Health check endpoint (for deployment monitoring); 503 while the database is down
 app.get('/api/health', (req, res) => {
-  res.status(200).json({
-    status: 'OK',
+  const databaseUp = mongoose.connection.readyState === 1;
+  res.status(databaseUp ? 200 : 503).json({
+    status: databaseUp ? 'OK' : 'DEGRADED',
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
     environment: process.env.NODE_ENV || 'development',
-    database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
+    database: databaseUp ? 'connected' : 'disconnected',
     email: { provider: getEmailService().constructor.name, configured: mailIsConfigured() }
   });
 });
