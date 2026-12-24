@@ -211,7 +211,7 @@ export default function FinanceDashboard() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Navigation Tabs */}
         <div className="bg-white border-b border-gray-200 mb-8">
-          <nav className="-mb-px flex gap-6 overflow-x-auto whitespace-nowrap">
+          <nav className="ui-tabs -mb-px flex gap-6 overflow-x-auto whitespace-nowrap">
             {[
               { key: 'claims' as const, label: 'Claims', icon: FileText },
               { key: 'travel-guidelines' as const, label: 'Travel Guidelines', icon: Plane },

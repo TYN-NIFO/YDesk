@@ -155,7 +155,7 @@ function ProjectsAdmin() {
       {truncated && <p className="text-sm text-amber-700 mb-3" role="status">Showing the first {query.data?.items?.length} of {query.data?.total}. Deactivated items count too.</p>}
       <div className="ui-panel bg-white shadow overflow-x-auto sm:rounded-md">
         {query.isLoading ? <p className="p-6 text-sm text-gray-500">Loading…</p> : query.isError ? <p className="p-6 text-sm text-red-600" role="alert">Could not load the {tab.label.toLowerCase()}.</p> : rows.length === 0 ? <p className="p-6 text-sm text-gray-500">No {tab.label.toLowerCase()} found.</p> : (
-          <table className="ui-table min-w-full divide-y divide-gray-200">
+          <table className="ui-table ui-table-cards min-w-full divide-y divide-gray-200">
             <thead className="ui-table-head bg-gray-50"><tr>
               <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Name</th>
               {categorised && <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Category</th>}
@@ -167,16 +167,16 @@ function ProjectsAdmin() {
             </tr></thead>
             <tbody className="bg-white divide-y divide-gray-200">{rows.map(row => (
               <tr key={row._id} className={row.active ? '' : 'opacity-60'}>
-                <td className="ui-table-td px-6 py-3 text-sm font-medium text-gray-900">{row.name}</td>
-                {categorised && <td className="ui-table-td px-6 py-3 text-sm"><CategoryChip item={row} /></td>}
-                <td className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.code || '—'}</td>
-                {kind === 'projects' && <><td className="ui-table-td px-6 py-3 text-sm text-gray-600">{(row.clientId && clientName.get(row.clientId)) || '—'}</td><td className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.openProjectId || '—'}</td></>}
-                {kind === 'activities' && <td className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.projectId ? (projectName.get(row.projectId) || '—') : 'All projects'}</td>}
-                <td className="ui-table-td px-6 py-3 text-sm">{row.active ? 'Active' : 'Inactive'}</td>
-                <td className="ui-table-td px-6 py-3 text-sm text-right whitespace-nowrap">
+                <td data-label="Name" className="ui-table-td px-6 py-3 text-sm font-medium text-gray-900">{row.name}</td>
+                {categorised && <td data-label="Category" className="ui-table-td px-6 py-3 text-sm"><CategoryChip item={row} /></td>}
+                <td data-label="Code" className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.code || '—'}</td>
+                {kind === 'projects' && <><td data-label="Client" className="ui-table-td px-6 py-3 text-sm text-gray-600">{(row.clientId && clientName.get(row.clientId)) || '—'}</td><td data-label="OpenProject" className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.openProjectId || '—'}</td></>}
+                {kind === 'activities' && <td data-label="Project" className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.projectId ? (projectName.get(row.projectId) || '—') : 'All projects'}</td>}
+                <td data-label="Status" className="ui-table-td px-6 py-3 text-sm">{row.active ? 'Active' : 'Inactive'}</td>
+                <td data-label="Actions" className="ui-table-td px-6 py-3 text-sm text-right whitespace-nowrap"><div>
                   <button className="ui-button ui-button-secondary mr-2" onClick={() => setEditing(row)}>Edit</button>
                   <button className="ui-button ui-button-secondary" disabled={changing === row._id} onClick={() => toggle(row)}>{row.active ? 'Deactivate' : 'Activate'}</button>
-                </td>
+                </div></td>
               </tr>))}</tbody>
           </table>)}
       </div>

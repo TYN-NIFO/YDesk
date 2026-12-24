@@ -238,12 +238,12 @@ export default function TimesheetDashboard() {
           <ul className="divide-y divide-gray-200">
             {dayEntries.map(entry => (
               <li key={entry._id} className="px-6 py-4 flex flex-wrap items-start justify-between gap-4">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 w-full sm:w-auto sm:flex-1">
                   <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-gray-900"><CategoryChip item={entry.project} />{label(entry.project)} <span className="text-gray-400">·</span> {label(entry.activity)}{entry.taskRef && <span className="text-xs text-gray-500">Task {entry.taskRef}</span>}</p>
                   <p className="mt-1 text-sm text-gray-600 whitespace-pre-wrap break-words">{entry.description}</p>
                   {entry.source === 'bot' && <p className="mt-1 text-xs text-gray-500">Added from Chat</p>}
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 ml-auto">
                   <span className="text-sm font-semibold text-gray-900">{hoursText(entry.hours)} h</span>
                   {canChange && <>
                     <button className="ui-icon-button" aria-label={`Edit entry for ${entry.project?.name || 'project'}`} onClick={() => setEditing(entry)}><Pencil size={16} /></button>
