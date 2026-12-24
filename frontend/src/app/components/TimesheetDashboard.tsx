@@ -4,9 +4,11 @@ import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { ChevronLeft, ChevronRight, Clock, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Dialog, Field, PageHeading } from './ui/WorkspaceUI';
-import CategoryChip from './CategoryChip';
 import CategorySelect from './CategorySelect';
+import { DailyStatusCard, MonthCard, PinButton, QuickFill } from './worklog/MyWork';
 import { CATEGORIES, categoryOf } from '@/lib/listCategories';
+import { useGetMyWeekQuery } from '@/lib/worklogApi';
+import styles from './worklog/worklog.module.css';
 import {
   useGetTimesheetQuery, useSaveTimesheetEntryMutation, useUpdateTimesheetEntryMutation, useDeleteTimesheetEntryMutation,
   useGetProjectsQuery, useGetActivitiesQuery,
@@ -32,11 +34,13 @@ const hoursText = (hours: number) => `${roundHours(hours)}`;
 const label = (item: Named | null | undefined) => (item ? (item.code ? `${item.name} (${item.code})` : item.name) : '—');
 const message = (error: any, fallback: string) => error?.data?.error || fallback;
 
-function EntryDialog({ day, entry, dayHours, onClose, onConflict }: { day: string; entry: Entry | null; dayHours: number; onClose: () => void; onConflict: () => void }) {
+type Preset = { projectId: string; activityId: string };
+
+function EntryDialog({ day, entry, preset, dayHours, onClose, onConflict }: { day: string; entry: Entry | null; preset: Preset | null; dayHours: number; onClose: () => void; onConflict: () => void }) {
   const [target, setTarget] = useState<Entry | null>(entry); // the entry being edited, as last seen on the server
   const [clash, setClash] = useState<Entry | null>(null); // an entry that already exists for what is being added
-  const [projectId, setProjectId] = useState(entry?.projectId || '');
-  const [activityId, setActivityId] = useState(entry?.activityId || '');
+  const [projectId, setProjectId] = useState(entry?.projectId || preset?.projectId || '');
+  const [activityId, setActivityId] = useState(entry?.activityId || preset?.activityId || '');
   const [taskRef, setTaskRef] = useState(entry?.taskRef || '');
   const [hours, setHours] = useState(entry ? hoursText(entry.hours) : '');
   const [description, setDescription] = useState(entry?.description || '');
@@ -155,11 +159,14 @@ export default function TimesheetDashboard() {
   const [selected, setSelected] = useState(istToday);
   const [editing, setEditing] = useState<Entry | null>(null);
   const [adding, setAdding] = useState(false);
+  const [preset, setPreset] = useState<Preset | null>(null);
   const [removing, setRemoving] = useState<Entry | null>(null);
   const start = weekStart(selected);
   const end = addDays(start, 6);
   // currentData is only this week's data, so last week's numbers never show under the new dates while loading.
   const { data, currentData, isFetching, error, refetch } = useGetTimesheetQuery({ from: start, to: end });
+  const { currentData: work } = useGetMyWeekQuery(start);
+  const dayInfo = work?.days.find(item => item.date === selected);
   const [remove, removal] = useDeleteTimesheetEntryMutation();
 
   const today: string = data?.today || istToday();
@@ -175,7 +182,7 @@ export default function TimesheetDashboard() {
   const weekCategories = new Map<string, number>();
   for (const entry of items) { const key = categoryOf(entry.project).key; weekCategories.set(key, (weekCategories.get(key) || 0) + entry.hours); }
   const isFuture = selected > today;
-  const canChange = !isFuture && selected >= editableFrom;
+  const canChange = dayInfo ? dayInfo.editable : !isFuture && selected >= editableFrom;
 
   useEffect(() => { setAdding(false); setEditing(null); }, [selected]);
 
@@ -189,74 +196,92 @@ export default function TimesheetDashboard() {
     return <div className="ui-page"><PageHeading title="Timesheet" icon={Clock} /><p className="text-gray-600">The timesheet is not switched on yet. Please check back soon.</p></div>;
   }
 
+  const openAdd = (from: Preset | null) => { setPreset(from); setAdding(true); };
+  const expected = work ? work.days.reduce((sum, day) => sum + day.expected, 0) : 0;
+  // A full stack is a full working day; a longer day makes the scale grow instead of overflowing.
+  const scale = Math.max(work?.expectedDailyHours || 8, ...days.map(day => totals[day] || 0));
+  const awayText = { leave: 'Leave', holiday: 'Holiday' } as Record<string, string>;
+
   return (
-    <div className="ui-page">
-      <PageHeading title="Timesheet" description="Log the hours you worked, by project and activity." icon={Clock}
-        actions={<button className="ui-button ui-button-primary" onClick={() => setAdding(true)} disabled={!canChange || !currentData}><Plus size={16} />Add entry</button>} />
-
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-        <div className="flex items-center gap-2">
-          <button className="ui-button ui-button-secondary" aria-label="Previous week" onClick={() => setSelected(addDays(selected, -7))}><ChevronLeft size={16} /></button>
-          <button className="ui-button ui-button-secondary" aria-label="Next week" disabled={addDays(start, 7) > today} onClick={() => setSelected(addDays(selected, 7) > today ? today : addDays(selected, 7))}><ChevronRight size={16} /></button>
-          <button className="ui-button ui-button-secondary" onClick={() => setSelected(today)}>Today</button>
-          <span className="text-sm font-medium text-gray-700">{show(start, { day: 'numeric', month: 'short' })} – {show(end, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+    <div className={styles.page}>
+      <header className={styles.top}>
+        <h1>Timesheet</h1>
+        <div className={styles.nav}>
+          {selected !== today && <button type="button" className={styles.toToday} onClick={() => setSelected(today)}>Today</button>}
+          <button type="button" aria-label="Previous week" onClick={() => setSelected(addDays(selected, -7))}><ChevronLeft size={20} /></button>
+          <span>{show(start, { day: 'numeric', month: 'short' })} – {show(end, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+          <button type="button" aria-label="Next week" disabled={addDays(start, 7) > today} onClick={() => setSelected(addDays(selected, 7) > today ? today : addDays(selected, 7))}><ChevronRight size={20} /></button>
         </div>
-        <span className="text-sm text-gray-600">Week total: <strong>{hoursText(weekHours)} h</strong></span>
-      </div>
+      </header>
 
-      <div className="grid grid-cols-7 gap-1 sm:gap-2 mb-6" role="group" aria-label="Days of the week">
-        {days.map(day => {
-          const total = totals[day] || 0;
-          const future = day > today;
-          const workday = new Date(`${day}T00:00:00Z`).getUTCDay() !== 0;
-          const missing = !!currentData && !future && workday && total === 0;
-          return (
-            <button key={day} onClick={() => setSelected(day)} disabled={future} aria-pressed={day === selected} aria-label={`${show(day, { weekday: 'long', day: 'numeric', month: 'long' })}, ${hoursText(total)} hours`}
-              className={`ui-panel min-w-0 rounded-md border px-0.5 sm:px-2 py-3 text-center transition ${day === selected ? '!border-blue-600 !bg-blue-50' : 'border-gray-200 bg-white hover:border-gray-300'} ${future ? 'opacity-40 cursor-not-allowed' : ''}`}>
-              <div className="text-xs uppercase text-gray-500">{show(day, { weekday: 'short' })}</div>
-              <div className="text-sm font-semibold text-gray-900">{show(day, { day: 'numeric' })}<span className="hidden sm:inline"> {show(day, { month: 'short' })}</span>{day === today && <span className="block text-xs text-blue-600 sm:inline sm:ml-1">today</span>}</div>
-              <div className={`mt-1 text-xs sm:text-sm ${total > 0 ? 'text-gray-900 font-medium' : missing ? 'text-amber-600' : 'text-gray-400'}`}>{total > 0 ? `${hoursText(total)} h` : missing ? <>0 h<span className="sr-only"> logged</span></> : '—'}</div>
-            </button>
-          );
-        })}
-      </div>
-
-      {weekCategories.size > 0 && <div className="flex flex-wrap items-center gap-2 mb-6" aria-label="This week by category">
-        {CATEGORIES.filter(category => weekCategories.has(category.key)).map(category => <span key={category.key} className="inline-flex items-center gap-1"><CategoryChip category={category} /><span className="text-xs text-gray-600">{hoursText(weekCategories.get(category.key)!)} h</span></span>)}
-      </div>}
-
-      <section className="ui-panel bg-white shadow sm:rounded-md" aria-live="polite">
-        <div className="px-6 py-4 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-medium text-gray-900">{show(selected, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</h2>
-          <span className={`text-sm ${dayHours >= MAX_DAY_HOURS ? 'text-red-600' : 'text-gray-600'}`}>{hoursText(dayHours)} of {MAX_DAY_HOURS} h</span>
+      <section className={styles.week} aria-label="Your week">
+        <div className={styles.days} role="group" aria-label="Days of the week">
+          {days.map(day => {
+            const total = totals[day] || 0;
+            const future = day > today;
+            const info = work?.days.find(item => item.date === day);
+            const missing = !!currentData && (info ? info.missing : !future && new Date(`${day}T00:00:00Z`).getUTCDay() !== 0) && total === 0;
+            const away = info ? awayText[info.kind] : '';
+            return (
+              <button type="button" key={day} onClick={() => setSelected(day)} disabled={future} aria-pressed={day === selected} title={info?.label || undefined}
+                aria-label={`${show(day, { weekday: 'long', day: 'numeric', month: 'long' })}, ${hoursText(total)} hours${info?.label ? `, ${info.label}` : ''}`}
+                className={`${styles.day} ${day === today ? styles.today : ''} ${future ? styles.future : ''}`}>
+                <span>{show(day, { weekday: 'short' })}</span>
+                <span className={styles.date}>{show(day, { day: 'numeric' })}</span>
+                <span className={styles.stack} aria-hidden="true">{items.filter(entry => entry.date === day).map(entry => <i key={entry._id} style={{ height: `${entry.hours / scale * 100}%`, flexShrink: 1, background: categoryOf(entry.project).solid }} />)}</span>
+                <span className={styles.total}>{total > 0 ? `${hoursText(total)} h` : away ? <span className={styles.away}>{away}</span> : missing ? <span className={styles.gap}>{day === today ? '0 h' : 'Empty'}</span> : ''}</span>
+              </button>
+            );
+          })}
         </div>
-        {isLoading ? <p className="p-6 text-sm text-gray-500">Loading…</p> : error ? (
-          <p className="p-6 text-sm text-red-600" role="alert">Could not load your timesheet. <button className="underline" onClick={() => refetch()}>Try again</button></p>
-        ) : dayEntries.length === 0 ? (
-          <p className="p-6 text-sm text-gray-500">{isFuture ? 'Future days cannot have entries.' : canChange ? 'Nothing logged for this day yet. Use "Add entry".' : 'Nothing was logged for this day.'}</p>
-        ) : (
-          <ul className="divide-y divide-gray-200">
-            {dayEntries.map(entry => (
-              <li key={entry._id} className="px-6 py-4 flex flex-wrap items-start justify-between gap-4">
-                <div className="min-w-0 w-full sm:w-auto sm:flex-1">
-                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-gray-900"><CategoryChip item={entry.project} />{label(entry.project)} <span className="text-gray-400">·</span> {label(entry.activity)}{entry.taskRef && <span className="text-xs text-gray-500">Task {entry.taskRef}</span>}</p>
-                  <p className="mt-1 text-sm text-gray-600 whitespace-pre-wrap break-words">{entry.description}</p>
-                  {entry.source === 'bot' && <p className="mt-1 text-xs text-gray-500">Added from Chat</p>}
-                </div>
-                <div className="flex items-center gap-3 ml-auto">
-                  <span className="text-sm font-semibold text-gray-900">{hoursText(entry.hours)} h</span>
-                  {canChange && <>
-                    <button className="ui-icon-button" aria-label={`Edit entry for ${entry.project?.name || 'project'}`} onClick={() => setEditing(entry)}><Pencil size={16} /></button>
-                    <button className="ui-icon-button" aria-label={`Delete entry for ${entry.project?.name || 'project'}`} onClick={() => setRemoving(entry)}><Trash2 size={16} /></button>
-                  </>}
-                </div>
-              </li>))}
-          </ul>)}
-        {!canChange && !isFuture && <p className="px-6 py-3 text-xs text-gray-500 border-t border-gray-100">This day is older than {Math.round((new Date(`${today}T00:00:00Z`).getTime() - new Date(`${editableFrom}T00:00:00Z`).getTime()) / 86400000)} days, so it can no longer be changed.</p>}
+        <div className={styles.foot}>
+          <div className={styles.sums} aria-label="This week by category">
+            <span><strong>{hoursText(weekHours)} h</strong>{expected > 0 && ` of ${hoursText(expected)} h`}</span>
+            {CATEGORIES.filter(category => weekCategories.has(category.key)).map(category => <span key={category.key} className={styles.key}><i className={styles.dot} style={{ background: category.solid }} aria-hidden="true" />{category.label} {hoursText(weekCategories.get(category.key)!)} h</span>)}
+          </div>
+        </div>
       </section>
+
+      <div className={styles.body}>
+        <section aria-live="polite">
+          <div className={styles.heading}>
+            <div><h2>{show(selected, { weekday: 'long', day: 'numeric', month: 'long' })}</h2>{currentData && <p>{dayHours ? `${hoursText(dayHours)} h logged` : 'Nothing logged yet'}{dayInfo?.label && ` · ${dayInfo.label}`}</p>}</div>
+            {canChange && <button type="button" className="ui-button ui-button-primary" onClick={() => openAdd(null)} disabled={!currentData}><Plus size={16} />Add entry</button>}
+          </div>
+          {isLoading ? <p className={styles.empty}>Loading…</p> : error ? (
+            <p className={styles.empty} role="alert">Could not load your timesheet. <button type="button" className={styles.link} onClick={() => refetch()}>Try again</button></p>
+          ) : dayEntries.length === 0 ? (
+            <div className={styles.empty}><p>{canChange ? 'What did you work on? Add it here, or start from an earlier day.' : 'There are no entries for this day.'}</p></div>
+          ) : (
+            <ul>
+              {dayEntries.map(entry => { const category = categoryOf(entry.project); return (
+                <li key={entry._id} className={styles.entry}>
+                  <span className={styles.hours} style={{ borderColor: category.solid }}>{hoursText(entry.hours)} <small>h</small></span>
+                  <div>
+                    <h3>{label(entry.project)} <span>{label(entry.activity)}{entry.taskRef && `, task ${entry.taskRef}`}</span></h3>
+                    <p className={styles.text}>{entry.description}</p>
+                    {entry.source === 'bot' && <p className={styles.source}>Added from Chat</p>}
+                  </div>
+                  {canChange && <div className={styles.tools}>
+                    <PinButton projectId={entry.projectId} activityId={entry.activityId} name={entry.project?.name || 'project'} />
+                    <button type="button" className="ui-icon-button" aria-label={`Edit entry for ${entry.project?.name || 'project'}`} onClick={() => setEditing(entry)}><Pencil size={16} /></button>
+                    <button type="button" className="ui-icon-button" aria-label={`Delete entry for ${entry.project?.name || 'project'}`} onClick={() => setRemoving(entry)}><Trash2 size={16} /></button>
+                  </div>}
+                </li>); })}
+            </ul>)}
+          {canChange && currentData && <QuickFill day={selected} onPick={openAdd} />}
+          {!canChange && !isFuture && (
+            <div className={styles.locked}><span>{dayInfo?.problem ? `${dayInfo.problem.replace(/[.]$/, '')}.` : 'This day can no longer be changed.'}</span></div>)}
+        </section>
+
+        <aside className={styles.side}>
+          {!isFuture && <DailyStatusCard day={selected} />}
+          <MonthCard />
+        </aside>
+      </div>
       {isFetching && !isLoading && <p className="sr-only" role="status">Updating…</p>}
 
-      {(adding || editing) && <EntryDialog key={editing?._id || 'new'} day={selected} entry={editing} dayHours={dayHours} onClose={() => { setAdding(false); setEditing(null); }} onConflict={refetch} />}
+      {(adding || editing) && <EntryDialog key={editing?._id || 'new'} day={selected} entry={editing} preset={preset} dayHours={dayHours} onClose={() => { setAdding(false); setEditing(null); }} onConflict={refetch} />}
       {removing && (
         <Dialog title="Delete this entry?" description={`${label(removing.project)} · ${hoursText(removing.hours)} h on ${show(removing.date, { day: 'numeric', month: 'short' })}`} onClose={() => setRemoving(null)} busy={removal.isLoading}>
           <div className="flex justify-end gap-3">

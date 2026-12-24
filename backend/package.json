@@ -10,6 +10,7 @@
     "start": "node server.js",
     "dev": "nodemon server.js",
     "dev:local": "node scripts/dev-local.js",
+    "dev:timesheet": "node scripts/dev-timesheet.js",
     "weekly-summary": "node scripts/weekly-feedback-summary.js",
     "deploy": "vercel --prod",
     "deploy:preview": "vercel",

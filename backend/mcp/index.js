@@ -6,12 +6,14 @@ import { LoopbackApiClient } from './apiClient.js';
 import { registerSessionTools } from './tools/sessionTools.js';
 import { registerPolicyTools } from './tools/policyTools.js';
 import { registerClaimTools } from './tools/claimTools.js';
+import { registerTimesheetTools } from './tools/timesheetTools.js';
 
 function buildServer(context) {
   const server = new McpServer({ name: 'ydesk-claims', version: '1.0.0' });
   registerSessionTools(server, context);
   registerPolicyTools(server, context);
   registerClaimTools(server, context);
+  if (process.env.TIMESHEET_ENABLED === 'true') registerTimesheetTools(server, context);
   return server;
 }
 
