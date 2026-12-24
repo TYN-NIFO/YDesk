@@ -18,7 +18,7 @@ const LineItemSchema = new mongoose.Schema({
   nights: { type: Number, min: 1, max: 365, default: 1 },
   date: { type: Date, required: true },
   subCategory: { type: String, required: true },
-  description: { type: String, required: true },
+  description: { type: String, required: true, maxlength: 1000 },
   currency: { type: String, enum: ['INR', 'USD', 'EUR'], default: 'INR' },
   amount: { type: Number, required: true },
   gstTotal: { type: Number, default: 0 },
@@ -107,6 +107,9 @@ const ClaimSchema = new mongoose.Schema({
     notes: String
   },
 
+  // A reviewer (not the claimant) who last changed the amounts may not also approve them.
+  amountsChangedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+
   // Payment tracking
   payment: {
     paidBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
@@ -121,14 +124,13 @@ const ClaimSchema = new mongoose.Schema({
 // Indexes for efficient queries
 ClaimSchema.index({ employeeId: 1, createdAt: -1 });
 ClaimSchema.index({ status: 1 });
-ClaimSchema.index({ claimId: 1 });
 
 // Pre-save middleware to generate claimId
 ClaimSchema.pre('save', async function (next) {
   if (!this.claimId) {
     try {
       const seq = await getNextClaimSequence();
-      const year = new Date().getFullYear();
+      const year = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric' }).format(new Date()); // India calendar year
       this.claimId = `claim_${year}_${String(seq).padStart(5, '0')}`;
     } catch (error) {
       console.error('Error generating claim ID:', error);

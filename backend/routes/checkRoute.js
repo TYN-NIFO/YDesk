@@ -26,7 +26,6 @@ router.get('/getClaimsExcel', auth, rbac(['admin', 'finance_manager', 'executive
       { header: 'Description', key: 'description', width: 40 },
       { header: 'Amount', key: 'amount', width: 15 },
       { header: 'Finance Approval', key: 'financeApproval', width: 20 },
-      { header: 'Executive Approval', key: 'executiveApproval', width: 20 },
       { header: 'Overall Status', key: 'status', width: 15 },
     ];
 
@@ -41,7 +40,6 @@ router.get('/getClaimsExcel', auth, rbac(['admin', 'finance_manager', 'executive
           description: item.description,
           amount: item.amountInINR || item.amount,
           financeApproval: claim.financeApproval?.status || 'pending',
-          executiveApproval: claim.executiveApproval?.status || 'pending',
           status: claim.status || 'submitted',
         });
       });
