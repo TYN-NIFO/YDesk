@@ -213,9 +213,9 @@ export default function TimesheetDashboard() {
           return (
             <button key={day} onClick={() => setSelected(day)} disabled={future} aria-pressed={day === selected} aria-label={`${show(day, { weekday: 'long', day: 'numeric', month: 'long' })}, ${hoursText(total)} hours`}
               className={`ui-panel min-w-0 rounded-md border px-0.5 sm:px-2 py-3 text-center transition ${day === selected ? '!border-blue-600 !bg-blue-50' : 'border-gray-200 bg-white hover:border-gray-300'} ${future ? 'opacity-40 cursor-not-allowed' : ''}`}>
-              <div className="text-xs uppercase text-gray-500">{show(day, { weekday: 'short' })}</div>
+              <div className="text-xs uppercase text-gray-600">{show(day, { weekday: 'short' })}</div>
               <div className="text-sm font-semibold text-gray-900">{show(day, { day: 'numeric' })}<span className="hidden sm:inline"> {show(day, { month: 'short' })}</span>{day === today && <span className="block text-xs text-blue-600 sm:inline sm:ml-1">today</span>}</div>
-              <div className={`mt-1 text-xs sm:text-sm ${total > 0 ? 'text-gray-900 font-medium' : missing ? 'text-amber-600' : 'text-gray-400'}`}>{total > 0 ? `${hoursText(total)} h` : missing ? <>0 h<span className="sr-only"> logged</span></> : '—'}</div>
+              <div className={`mt-1 text-xs sm:text-sm ${total > 0 ? 'text-gray-900 font-medium' : missing ? 'text-amber-700' : 'text-gray-400'}`}>{total > 0 ? `${hoursText(total)} h` : missing ? <>0 h<span className="sr-only"> logged</span></> : '—'}</div>
             </button>
           );
         })}

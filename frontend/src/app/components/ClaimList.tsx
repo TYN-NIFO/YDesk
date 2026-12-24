@@ -26,6 +26,8 @@ import { useRouter } from "next/navigation";
 import { useSelector } from "react-redux";
 import { RootState } from "@/lib/store";
 import authService from '@/lib/authService';
+import { formatCurrency } from '@/lib/currencyConverter';
+import { Dialog } from './ui/WorkspaceUI';
 
 interface LineItem {
   _id: string;
@@ -42,6 +44,7 @@ interface LineItem {
 
 export interface Claim {
   _id: string;
+  claimId?: string;
   category: string;
   businessUnit: string;
   purpose?: string;
@@ -102,6 +105,7 @@ export default function ClaimList({
     null
   );
   const [deletingClaim, setDeletingClaim] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<Claim | null>(null);
   const [markPaid] = useMarkPaidMutation();
   const [financeApprove] = useFinanceApproveMutation();
   const [deleteClaim] = useDeleteClaimMutation();
@@ -169,7 +173,7 @@ export default function ClaimList({
 
     // Finance managers can approve claims that are submitted (FIRST APPROVAL)
     if (user.role === "finance_manager") {
-      return claim.status === "submitted" && claim.employeeId._id !== user._id;
+      return claim.status === "submitted" && claim.employeeId._id !== user._id && (claim as any).amountsChangedBy !== user._id; // whoever changed the amounts may not approve them
     }
 
     // Executives have readonly access in ClaimList
@@ -259,15 +263,8 @@ export default function ClaimList({
 
   const canMarkAsPaid = (claim: Claim): boolean => {
     if (!user) return false;
-    const canMark = user.role === "finance_manager" && claim.status === "finance_approved";
-    console.log('🔍 canMarkAsPaid check:', {
-      userId: user._id,
-      userRole: user.role,
-      claimId: claim._id,
-      claimStatus: claim.status,
-      canMark: canMark
-    });
-    return canMark;
+    // Nobody records payment of their own claim; the server refuses it too.
+    return user.role === "finance_manager" && claim.status === "finance_approved" && claim.employeeId?._id !== user._id;
   };
 
   const canDeleteClaim = (claim: Claim): boolean => {
@@ -322,18 +319,11 @@ export default function ClaimList({
   };
 
   const handleDeleteClaim = async (claimId: string) => {
-    if (
-      !confirm(
-        "Are you sure you want to delete this claim? This action cannot be undone."
-      )
-    ) {
-      return;
-    }
-
     try {
       setDeletingClaim(claimId);
       const result = await deleteClaim(claimId).unwrap();
       toast.success(result.message || "Claim deleted successfully");
+      setConfirmDelete(null);
     } catch (error: any) {
       const errorMessage =
         error?.data?.error || error?.message || "Failed to delete claim";
@@ -407,7 +397,7 @@ export default function ClaimList({
             return (
               <tr key={claim._id} className="hover:bg-gray-50">
                 <td data-label="Claim ID" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                  {claim._id.slice(-8)}
+                  {claim.claimId || claim._id.slice(-8)}
                 </td>
                 {showEmployeeName && (
                   <td data-label="Employee" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
@@ -431,7 +421,7 @@ export default function ClaimList({
                     : "N/A"}
                 </td>
                 <td data-label="Amount" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                  ₹{claim.grandTotal?.toLocaleString() || "0"}
+                  {formatCurrency(claim.grandTotal || 0, "INR")}
                 </td>
                 {/* <td className="px-6 py-4 text-sm text-gray-500 max-w-xs truncate">
                   {firstLineItem?.description || 'N/A'}
@@ -470,16 +460,20 @@ export default function ClaimList({
                 <td data-label="Actions" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium">
                   <div className="flex items-center space-x-2">
                     <button
+                      type="button"
                       onClick={() => handleViewClaim(claim._id)}
-                      className="text-indigo-600 hover:text-indigo-900"
+                      className="ui-icon-button text-indigo-600 hover:text-indigo-900"
+                      aria-label={`View ${claim.claimId || "claim"}`}
                       title="View Claim"
                     >
                       <Eye className="h-5 w-5" />
                     </button>
                     {canEditClaim(claim) && (
                       <button
+                        type="button"
                         onClick={() => handleEditClaim(claim._id)}
-                        className="text-indigo-600 hover:text-indigo-900"
+                        className="ui-icon-button text-indigo-600 hover:text-indigo-900"
+                        aria-label={`Edit ${claim.claimId || "claim"}`}
                         title="Edit Claim"
                       >
                         <Edit className="h-5 w-5" />
@@ -489,8 +483,10 @@ export default function ClaimList({
                       canApproveClaim(claim) &&
                       onApprovalClick && (
                         <button
+                          type="button"
                           onClick={() => onApprovalClick(claim)}
-                          className="text-green-600 hover:text-green-900"
+                          className="ui-icon-button text-green-600 hover:text-green-900"
+                          aria-label={`Approve or reject ${claim.claimId || "claim"}`}
                           title="Finance Approve/Reject"
                         >
                           <ThumbsUp className="h-5 w-5" />
@@ -499,11 +495,12 @@ export default function ClaimList({
 
                     {canMarkAsPaid(claim) && (
                       <button
+                        type="button"
                         onClick={() => {
-                          console.log('💰 Payment button clicked for claim:', claim._id);
                           onPaymentClick ? onPaymentClick(claim) : setPayingClaim(claim);
                         }}
-                        className="text-green-600 hover:text-green-900"
+                        className="ui-icon-button text-green-600 hover:text-green-900"
+                        aria-label={`Mark ${claim.claimId || "claim"} as paid`}
                         title="Mark as Paid"
                       >
                         <DollarSign className="h-5 w-5" />
@@ -511,9 +508,11 @@ export default function ClaimList({
                     )}
                     {canDeleteClaim(claim) && (
                       <button
-                        onClick={() => handleDeleteClaim(claim._id)}
+                        type="button"
+                        onClick={() => setConfirmDelete(claim)}
                         disabled={deletingClaim === claim._id}
                         className="ui-icon-button text-red-600 hover:text-red-900 disabled:opacity-50"
+                        aria-label={`Delete ${claim.claimId || "claim"}`}
                         title="Delete Claim"
                       >
                         {deletingClaim === claim._id ? (
@@ -531,6 +530,21 @@ export default function ClaimList({
         </tbody>
       </table>
       </div>
+      {confirmDelete && (
+        <Dialog
+          title="Delete this claim?"
+          description={`${confirmDelete.claimId || confirmDelete.category} · ${formatCurrency(confirmDelete.grandTotal || 0, "INR")}. This cannot be undone.`}
+          onClose={() => setConfirmDelete(null)}
+          busy={deletingClaim === confirmDelete._id}
+        >
+          <div className="flex justify-end gap-3">
+            <button type="button" className="ui-button ui-button-secondary" onClick={() => setConfirmDelete(null)} disabled={deletingClaim === confirmDelete._id}>Keep it</button>
+            <button type="button" className="ui-button ui-button-danger" onClick={() => handleDeleteClaim(confirmDelete._id)} disabled={deletingClaim === confirmDelete._id}>
+              {deletingClaim === confirmDelete._id ? "Deleting…" : "Delete claim"}
+            </button>
+          </div>
+        </Dialog>
+      )}
       {payingClaim && (
         <PaymentModal
           claim={payingClaim}

@@ -192,8 +192,10 @@ export default function AdminDashboard() {
                             </td>
                             <td data-label="Actions" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium">
                               <button
+                                type="button"
                                 onClick={() => router.push(`/claims/${claim._id}`)}
-                                className="text-blue-600 hover:text-blue-900"
+                                className="ui-icon-button text-blue-600 hover:text-blue-900"
+                                aria-label={`View ${claim.claimId || 'claim'}`}
                                 title="View Details"
                               >
                                 <Eye className="h-4 w-4" />
@@ -347,15 +349,17 @@ export default function AdminDashboard() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Tabs */}
         <div className="border-b border-gray-200 mb-6">
-          <nav className="ui-tabs -mb-px flex gap-6 overflow-x-auto whitespace-nowrap">
+          <nav className="ui-tabs -mb-px flex flex-wrap md:flex-nowrap gap-6 md:overflow-x-auto whitespace-nowrap" aria-label="Administration sections">
             {tabs.map((tab: any) => {
               const Icon = tab.icon;
               return (
                 <button
                   key={tab.id}
+                  type="button"
                   onClick={() => setActiveTab(tab.id)}
+                  aria-current={activeTab === tab.id ? 'page' : undefined}
                   className={`ui-tab ${`flex items-center py-2 px-1 border-b-2 font-medium text-sm ${activeTab === tab.id
-                    ? 'border-purple-500 text-purple-600'
+                    ? 'border-blue-500 text-blue-600'
                     : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                     }`}`}
                 >

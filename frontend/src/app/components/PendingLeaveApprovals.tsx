@@ -5,7 +5,7 @@ import { useGetPendingLeavesQuery } from '@/lib/api';
 import LeaveApprovalModal from './LeaveApprovalModal';
 import LoadingSpinner from './LoadingSpinner';
 
-export default function PendingLeaveApprovals() {
+export default function PendingLeaveApprovals({ asPage = false }: { asPage?: boolean }) {
   const [page, setPage] = useState(1);
   const { data, isLoading, error, refetch } = useGetPendingLeavesQuery({ page, limit: 20 });
   const [selectedLeave, setSelectedLeave] = useState<any>(null);
@@ -22,6 +22,10 @@ export default function PendingLeaveApprovals() {
   const getDuration = (leave: any) => {
     if (leave.type === 'Permission' && leave.hours) {
       return `${leave.hours} hours`;
+    }
+    // The server's count (Leave.durationInDays) already halves half-day requests.
+    if (typeof leave.durationInDays === 'number') {
+      return `${leave.durationInDays} day${leave.durationInDays === 1 ? '' : 's'}`;
     }
     
     const start = new Date(leave.startDate);
@@ -57,6 +61,21 @@ export default function PendingLeaveApprovals() {
     handleModalClose();
   };
 
+  const Title = asPage ? 'h1' : 'h2';
+  const header = (
+    <div className="flex items-center justify-between">
+      <Title className={`${asPage ? 'text-2xl font-bold' : 'text-xl font-semibold'} text-gray-900`}>
+        Pending Leave Approvals{data?.pagination ? ` (${data.pagination.total})` : ''}
+      </Title>
+      <button
+        onClick={() => refetch()}
+        className="min-h-[44px] px-2 text-blue-600 hover:text-blue-800 text-sm font-medium"
+      >
+        Refresh
+      </button>
+    </div>
+  );
+
   if (isLoading) {
     return (
       <div className="flex justify-center items-center py-12">
@@ -67,6 +86,8 @@ export default function PendingLeaveApprovals() {
 
   if (error) {
     return (
+      <div className="space-y-4">
+      {header}
       <div className="text-center py-12">
         <div className="text-red-600 mb-4">
           <svg className="mx-auto h-12 w-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -82,6 +103,7 @@ export default function PendingLeaveApprovals() {
           Try Again
         </button>
       </div>
+      </div>
     );
   }
 
@@ -89,6 +111,8 @@ export default function PendingLeaveApprovals() {
 
   if (leaves.length === 0) {
     return (
+      <div className="space-y-4">
+      {header}
       <div className="text-center py-12">
         <div className="text-gray-400 mb-4">
           <svg className="mx-auto h-12 w-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -98,23 +122,14 @@ export default function PendingLeaveApprovals() {
         <h3 className="text-lg font-medium text-gray-900 mb-2">No Pending Approvals</h3>
         <p className="text-gray-600">All leave requests have been processed.</p>
       </div>
+      </div>
     );
   }
 
   return (
     <div className="space-y-4">
-<div className="flex flex-wrap justify-between items-center gap-3 py-4" aria-label="Request pages"><span className="text-sm text-gray-600">Page {page} · {data?.pagination?.total || 0} requests</span><div className="flex gap-2"><button className="ui-button ui-button-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><button className="ui-button ui-button-secondary" disabled={page >= (data?.pagination?.pages || 1)} onClick={() => setPage(page + 1)}>Next</button></div></div>
-      <div className="flex items-center justify-between">
-        <h2 className="text-xl font-semibold text-gray-900">
-          Pending Leave Approvals ({leaves.length})
-        </h2>
-        <button
-          onClick={() => refetch()}
-          className="min-h-[44px] px-2 text-blue-600 hover:text-blue-800 text-sm font-medium"
-        >
-          Refresh
-        </button>
-      </div>
+      {header}
+      <div className="flex flex-wrap justify-between items-center gap-3 py-4" aria-label="Request pages"><span className="text-sm text-gray-600">Page {page} · {data?.pagination?.total || 0} requests</span><div className="flex gap-2"><button className="ui-button ui-button-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><button className="ui-button ui-button-secondary" disabled={page >= (data?.pagination?.pages || 1)} onClick={() => setPage(page + 1)}>Next</button></div></div>
 
       <div className="ui-panel bg-white shadow overflow-hidden sm:rounded-md">
         <ul className="divide-y divide-gray-200">

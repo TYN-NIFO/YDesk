@@ -5,6 +5,7 @@ import { useGetLeavesQuery, useDeleteLeaveMutation } from '@/lib/api';
 import toast from 'react-hot-toast';
 import LeaveForm from './LeaveForm';
 import LoadingSpinner from './LoadingSpinner';
+import { Dialog } from './ui/WorkspaceUI';
 import { Calendar, List, Clock, CheckCircle } from 'lucide-react';
 
 interface LeaveMonthlyViewProps {
@@ -26,16 +27,17 @@ export default function LeaveMonthlyView({
   const [deleteLeave, { isLoading: isDeleting }] = useDeleteLeaveMutation();
   const [editingLeave, setEditingLeave] = useState<any>(null);
   const [showForm, setShowForm] = useState(false);
+  const [removingId, setRemovingId] = useState<string | null>(null);
 
   const monthName = new Date(year, month - 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 
-  const handleDelete = async (leaveId: string) => {
-    if (!window.confirm('Are you sure you want to delete this leave request?')) {
-      return;
-    }
+  const handleDelete = (leaveId: string) => setRemovingId(leaveId);
 
+  const confirmDelete = async () => {
+    if (!removingId) return;
     try {
-      await deleteLeave(leaveId).unwrap();
+      await deleteLeave(removingId).unwrap();
+      setRemovingId(null);
       toast.success('Leave request deleted successfully');
       refetch();
     } catch (error: any) {
@@ -279,9 +281,15 @@ export default function LeaveMonthlyView({
                       </p>
                     )}
 
+                    {leave.status === 'rejected' && leave.approval?.rejectionReason && (
+                      <p className="mt-1 text-sm text-gray-600">
+                        Rejection reason: {leave.approval.rejectionReason}
+                      </p>
+                    )}
+
                     {leave.approval?.notes && leave.status !== 'submitted' && (
                       <p className="mt-1 text-sm text-gray-600">
-                        {leave.status === 'approved' ? 'Approval notes' : 'Rejection reason'}: {leave.approval.notes}
+                        {leave.status === 'approved' ? 'Approval notes' : 'Notes'}: {leave.approval.notes}
                       </p>
                     )}
 
@@ -320,6 +328,14 @@ export default function LeaveMonthlyView({
           </ul>
         )}
       </div>
+      {removingId && (
+        <Dialog title="Delete this leave request?" description="This cannot be undone." onClose={() => setRemovingId(null)} busy={isDeleting}>
+          <div className="flex justify-end gap-3">
+            <button type="button" className="ui-button ui-button-secondary" onClick={() => setRemovingId(null)} disabled={isDeleting}>Keep it</button>
+            <button type="button" className="ui-button ui-button-primary" onClick={confirmDelete} disabled={isDeleting}>{isDeleting ? 'Deleting…' : 'Delete'}</button>
+          </div>
+        </Dialog>
+      )}
     </div>
   );
 }

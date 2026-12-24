@@ -256,7 +256,7 @@ rakesh@theyellow.network,2024-12-30,2024-12-30,OD,Official duty,8`;
                   Upload Method
                 </label>
                 <div className="flex space-x-4">
-                  <label className="flex items-center">
+                  <label className="flex items-center min-h-[44px] cursor-pointer">
                     <input
                       type="radio"
                       value="csv"
@@ -266,7 +266,7 @@ rakesh@theyellow.network,2024-12-30,2024-12-30,OD,Official duty,8`;
                     />
                     CSV Upload
                   </label>
-                  <label className="flex items-center">
+                  <label className="flex items-center min-h-[44px] cursor-pointer">
                     <input
                       type="radio"
                       value="manual"
@@ -295,7 +295,7 @@ rakesh@theyellow.network,2024-12-30,2024-12-30,OD,Official duty,8`;
                     <button
                       type="button"
                       onClick={downloadCSVTemplate}
-                      className="text-sm text-blue-600 hover:text-blue-800 underline"
+                      className="inline-flex items-center min-h-[44px] text-sm text-blue-600 hover:text-blue-800 underline"
                     >
                       Download CSV Template
                     </button>

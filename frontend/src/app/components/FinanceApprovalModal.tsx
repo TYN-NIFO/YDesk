@@ -6,7 +6,9 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { CheckCircle, XCircle, AlertTriangle } from 'lucide-react';
+import { CheckCircle, XCircle, AlertTriangle, FileText } from 'lucide-react';
+import { formatCurrency } from '@/lib/currencyConverter';
+import { claimStatusLabel } from './claimStatus';
 
 const approvalSchema = z.object({
   notes: z.string().optional(),
@@ -76,6 +78,11 @@ export default function FinanceApprovalModal({ claim, onClose, onApprove }: Fina
           {/* Claim Details */}
           <div className="ui-detail-summary bg-gray-50 p-4 rounded-lg mb-4">
             <div className="space-y-2 text-sm">
+              {claim.claimId && (
+                <div>
+                  <span className="font-medium">Claim:</span> {claim.claimId}
+                </div>
+              )}
               <div>
                 <span className="font-medium">Employee:</span> {claim.employeeId?.name || 'Unknown'}
               </div>
@@ -83,14 +90,40 @@ export default function FinanceApprovalModal({ claim, onClose, onApprove }: Fina
                 <span className="font-medium">Category:</span> {claim.category}
               </div>
               <div>
-                <span className="font-medium">Amount:</span> ₹{claim.grandTotal?.toLocaleString() || '0'}
+                <span className="font-medium">Amount:</span> {formatCurrency(claim.grandTotal || 0, 'INR')}
               </div>
               <div>
-                <span className="font-medium">Status:</span> {claim.status?.replace('_', ' ').toUpperCase() || 'N/A'}
+                <span className="font-medium">Status:</span> {claim.status ? claimStatusLabel(claim.status) : 'N/A'}
               </div>
               {claim.lineItems && claim.lineItems.length > 0 && (
                 <div>
                   <span className="font-medium">Line Items:</span> {claim.lineItems.length} item{claim.lineItems.length !== 1 ? 's' : ''}
+                  {/* The reviewer needs each expense and its receipts to decide */}
+                  <ul className="mt-2 space-y-2">
+                    {claim.lineItems.map((item: any, index: number) => (
+                      <li key={item._id || index} className="rounded-md border border-gray-200 bg-white p-2">
+                        <div className="flex flex-wrap justify-between gap-2">
+                          <span>{index + 1}. {item.subCategory || 'Expense'}{item.date ? ` · ${new Date(item.date).toLocaleDateString('en-IN')}` : ''}</span>
+                          <span className="font-medium tabular-nums">{formatCurrency(item.amountInINR ?? item.amount ?? 0, 'INR')}</span>
+                        </div>
+                        {item.description && <p className="mt-1 text-gray-600 break-words">{item.description}</p>}
+                        {item.attachments?.length > 0 ? (
+                          <ul className="mt-1 space-y-1">
+                            {item.attachments.map((file: any, fileIndex: number) => (
+                              <li key={file.fileId || file.url || fileIndex}>
+                                <a href={file.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-blue-700 underline break-all">
+                                  <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                  {file.name || `Receipt ${fileIndex + 1}`}
+                                </a>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="mt-1 text-gray-500">No receipts attached.</p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               )}
               {claim.advances && claim.advances.length > 0 && (

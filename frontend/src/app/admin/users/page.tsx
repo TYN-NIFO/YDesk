@@ -1,14 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { useSelector } from 'react-redux';
-import { useRouter } from 'next/navigation';
+import { useState } from 'react';
 import Link from 'next/link';
-import { RootState } from '@/lib/store';
 import { useGetUsersQuery, useCreateUserMutation, useUpdateUserMutation, useDeactivateUserMutation, useResetUserPasswordMutation, useDeleteUserMutation } from '@/lib/api';
 import { UserPlus, Trash2, Eye, Edit, Key, Menu, X, Users, Settings, FileText, CreditCard, Plus, ArrowLeft, UserX } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Dialog, PageHeading } from '@/app/components/ui/WorkspaceUI';
+import AuthWrapper from '@/app/components/AuthWrapper';
 
 interface User {
   _id: string;
@@ -55,9 +53,11 @@ interface FormErrors {
 
 type DrawerMode = 'create' | 'edit' | 'view' | 'reset-password' | null;
 
-export default function UserManagement() {
-  const { isAuthenticated, user } = useSelector((state: RootState) => state.auth);
-  const router = useRouter();
+export default function UserManagementPage() {
+  return <AuthWrapper allowedRoles={['admin']}><UserManagement /></AuthWrapper>;
+}
+
+function UserManagement() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerMode, setDrawerMode] = useState<DrawerMode>(null);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
@@ -86,21 +86,15 @@ export default function UserManagement() {
   const [formErrors, setFormErrors] = useState<FormErrors>({});
 
   // RTK Query hooks
-  const { data: users = [], isLoading } = useGetUsersQuery({});
+  const { data: users = [], isLoading, error: usersError, refetch: refetchUsers } = useGetUsersQuery({});
   const [createUser] = useCreateUserMutation();
   const [updateUser] = useUpdateUserMutation();
   const [deactivateUser] = useDeactivateUserMutation();
   const [resetPassword] = useResetUserPasswordMutation();
   const [deleteUser] = useDeleteUserMutation();
 
-  useEffect(() => {
-    if (!isAuthenticated || user?.role !== 'admin') {
-      router.push('/');
-      return;
-    }
-  }, [isAuthenticated, user, router]);
-
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pendingAction, setPendingAction] = useState<{ kind: 'deactivate' | 'delete'; user: User } | null>(null);
 
   // Validation function for create form
   const validateCreateForm = (): boolean => {
@@ -121,8 +115,8 @@ export default function UserManagement() {
 
     if (!createForm.password) {
       errors.password = 'Password is required';
-    } else if (createForm.password.length < 6) {
-      errors.password = 'Password must be at least 6 characters';
+    } else if (createForm.password.length < 8) {
+      errors.password = 'Password must be at least 8 characters';
     }
 
     if (!createForm.confirmPassword) {
@@ -178,8 +172,8 @@ export default function UserManagement() {
 
     if (!resetPasswordForm.password) {
       errors.password = 'Password is required';
-    } else if (resetPasswordForm.password.length < 6) {
-      errors.password = 'Password must be at least 6 characters';
+    } else if (resetPasswordForm.password.length < 8) {
+      errors.password = 'Password must be at least 8 characters';
     }
 
     if (!resetPasswordForm.confirmPassword) {
@@ -290,8 +284,6 @@ export default function UserManagement() {
   };
 
   const handleDeactivateUser = async (userId: string) => {
-    if (!confirm('Are you sure you want to deactivate this user? They will no longer be able to log in, but their history will be preserved.')) return;
-
     try {
       await deactivateUser(userId).unwrap();
       toast.success('User deactivated successfully!');
@@ -302,14 +294,24 @@ export default function UserManagement() {
   };
 
   const handleDeleteUser = async (userId: string) => {
-    if (!confirm('Are you sure you want to PERMANENTLY DELETE this user? This action cannot be undone and will only work if the user has no claim or leave records.')) return;
-
     try {
       await deleteUser(userId).unwrap();
       toast.success('User deleted permanently!');
     } catch (error: any) {
       console.error('Error deleting user:', error);
       toast.error(error?.data?.error || 'Error deleting user');
+    }
+  };
+
+  const confirmPendingAction = async () => {
+    if (!pendingAction) return;
+    setIsSubmitting(true);
+    try {
+      if (pendingAction.kind === 'deactivate') await handleDeactivateUser(pendingAction.user._id);
+      else await handleDeleteUser(pendingAction.user._id);
+    } finally {
+      setIsSubmitting(false);
+      setPendingAction(null);
     }
   };
 
@@ -426,7 +428,7 @@ export default function UserManagement() {
                 onChange={(e) => handleInputChange('create', 'password', e.target.value)}
                 className={`ui-control ${`mt-1 block w-full rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 ${formErrors.password ? 'border-red-300' : 'border-gray-300'
                   }`}`}
-                placeholder="Minimum 6 characters"
+                placeholder="Minimum 8 characters"
               />
               {formErrors.password && (
                 <p className="mt-1 text-sm text-red-600">{formErrors.password}</p>
@@ -678,7 +680,7 @@ export default function UserManagement() {
                 onChange={(e) => handleInputChange('reset', 'password', e.target.value)}
                 className={`ui-control ${`mt-1 block w-full rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 ${formErrors.password ? 'border-red-300' : 'border-gray-300'
                   }`}`}
-                placeholder="Minimum 6 characters"
+                placeholder="Minimum 8 characters"
               />
               {formErrors.password && (
                 <p className="mt-1 text-sm text-red-600">{formErrors.password}</p>
@@ -747,8 +749,9 @@ export default function UserManagement() {
             <div className="flex items-center h-16">
               <Link
                 href="/admin"
-                className="p-2 rounded-full text-gray-600 hover:text-blue-600 hover:bg-blue-50 transition-colors"
+                className="ui-icon-button rounded-full text-gray-600 hover:text-blue-600 hover:bg-blue-50 transition-colors"
                 title="Back to Dashboard"
+                aria-label="Back to Dashboard"
               >
                 <ArrowLeft className="h-6 w-6" />
               </Link>
@@ -778,6 +781,13 @@ export default function UserManagement() {
                 Manage system users and their roles
               </p>
             </div>
+            {usersError ? (
+              <div className="border-t border-gray-200 px-4 py-10 sm:px-6 text-center" role="alert">
+                <h3 className="text-base font-semibold text-gray-900">Could not load people</h3>
+                <p className="mt-1 text-sm text-gray-600">Check your connection and try again.</p>
+                <button type="button" className="ui-button ui-button-secondary mt-4" onClick={() => refetchUsers()}>Retry</button>
+              </div>
+            ) : (
             <div className="border-t border-gray-200">
               <div className="overflow-x-auto">
                 <table className="ui-table ui-table-cards min-w-full divide-y divide-gray-200">
@@ -807,6 +817,9 @@ export default function UserManagement() {
                     </tr>
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
+                    {!usersError && users.length === 0 && (
+                      <tr><td colSpan={7} className="ui-table-td px-6 py-10 text-center text-sm text-gray-600">No people yet. Use Add User to invite your first teammate.</td></tr>
+                    )}
                     {users.map((user: User) => (
                       <tr
                         key={user._id}
@@ -845,7 +858,7 @@ export default function UserManagement() {
                           {new Date(user.createdAt).toLocaleDateString()}
                         </td>
                         <td data-label="Actions" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium">
-                          <div className="flex items-center space-x-2">
+                          <div className="flex items-center gap-1">
                             <button
                               onClick={(e) => {
                                 e.preventDefault();
@@ -853,8 +866,9 @@ export default function UserManagement() {
                                 console.log('View button clicked for user:', user._id);
                                 openDrawer('view', user);
                               }}
-                              className="text-green-600 hover:text-green-900"
+                              className="ui-icon-button text-green-600 hover:text-green-900"
                               title="View User"
+                              aria-label="View User"
                             >
                               <Eye className="h-4 w-4" />
                             </button>
@@ -865,8 +879,9 @@ export default function UserManagement() {
                                 console.log('Edit button clicked for user:', user._id);
                                 openDrawer('edit', user);
                               }}
-                              className="text-blue-600 hover:text-blue-900"
+                              className="ui-icon-button text-blue-600 hover:text-blue-900"
                               title="Edit User"
+                              aria-label="Edit User"
                             >
                               <Edit className="h-4 w-4" />
                             </button>
@@ -877,8 +892,9 @@ export default function UserManagement() {
                                 console.log('Reset password button clicked for user:', user._id);
                                 openDrawer('reset-password', user);
                               }}
-                              className="text-yellow-600 hover:text-yellow-900"
+                              className="ui-icon-button text-yellow-600 hover:text-yellow-900"
                               title="Reset Password"
+                              aria-label="Reset Password"
                             >
                               <Key className="h-4 w-4" />
                             </button>
@@ -887,10 +903,11 @@ export default function UserManagement() {
                                   e.preventDefault();
                                   e.stopPropagation();
                                   console.log('Deactivate button clicked for user:', user._id);
-                                  handleDeactivateUser(user._id);
+                                  setPendingAction({ kind: 'deactivate', user });
                                 }}
-                                className="text-orange-600 hover:text-orange-900"
+                                className="ui-icon-button text-orange-600 hover:text-orange-900"
                                 title="Deactivate User"
+                                aria-label="Deactivate User"
                               >
                                 <UserX className="h-4 w-4" />
                               </button>
@@ -899,10 +916,11 @@ export default function UserManagement() {
                                   e.preventDefault();
                                   e.stopPropagation();
                                   console.log('Delete button clicked for user:', user._id);
-                                  handleDeleteUser(user._id);
+                                  setPendingAction({ kind: 'delete', user });
                                 }}
                                 className="ui-icon-button text-red-600 hover:text-red-900"
                                 title="Delete User Permanently"
+                                aria-label="Delete User Permanently"
                               >
                                 <Trash2 className="h-4 w-4" />
                               </button>
@@ -914,11 +932,25 @@ export default function UserManagement() {
                 </table>
               </div>
             </div>
+            )}
           </div>
         </div>
       </div>
 
       {/* Right Side Drawer */}
+      {pendingAction && (
+        <Dialog
+          title={pendingAction.kind === 'delete' ? `Delete ${pendingAction.user.name} permanently?` : `Deactivate ${pendingAction.user.name}?`}
+          description={pendingAction.kind === 'delete' ? 'This cannot be undone. It only works if they have no claim or leave records.' : 'They will no longer be able to sign in, but their history is kept.'}
+          onClose={() => setPendingAction(null)}
+          busy={isSubmitting}
+        >
+          <div className="flex justify-end gap-3">
+            <button type="button" className="ui-button ui-button-secondary" onClick={() => setPendingAction(null)} disabled={isSubmitting}>Cancel</button>
+            <button type="button" className="ui-button ui-button-primary" onClick={confirmPendingAction} disabled={isSubmitting}>{isSubmitting ? 'Working…' : pendingAction.kind === 'delete' ? 'Delete permanently' : 'Deactivate'}</button>
+          </div>
+        </Dialog>
+      )}
       {drawerOpen && <Dialog title={getDrawerTitle()} description="Keep team access and account details up to date." onClose={closeDrawer} busy={isSubmitting}>{renderDrawerContent()}</Dialog>}
     </div>
   );

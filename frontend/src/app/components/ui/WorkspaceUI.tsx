@@ -9,12 +9,15 @@ export function AccountFormShell({ title, description, children }: { title: stri
   return <div className="ui-account-page"><div className="ui-account-card"><Link href="/login" className="desk-brand mb-9"><span className="desk-emblem small">y<span /></span><span>YDesk<small>The Yellow Network</small></span></Link><h1>{title}</h1><p className="ui-account-description">{description}</p>{children}<Link href="/login" className="ui-back-link mt-7 mb-0"><ArrowLeft size={15} />Back to sign in</Link></div><p className="ui-account-footer">Your team workspace, connected.</p></div>;
 }
 
-export function PageHeading({ title, description, icon: Icon, onBack, actions }: {
+export function PageHeading({ title, description, icon: Icon, onBack, actions, level = 1 }: {
   title: string; description?: string; icon?: LucideIcon; onBack?: () => void; actions?: ReactNode;
+  /** Use 2 when the heading sits inside a page that already has its own h1. */
+  level?: 1 | 2;
 }) {
+  const Title = level === 1 ? 'h1' : 'h2';
   return <div className="ui-page-heading">
     <div>{onBack && <button type="button" className="ui-back-link" onClick={onBack}><ArrowLeft size={15} />Back to workspace</button>}
-      <div className="ui-heading-title">{Icon && <span className="ui-heading-icon"><Icon size={24} strokeWidth={1.7} /></span>}<div><h1>{title}</h1>{description && <p>{description}</p>}</div></div>
+      <div className="ui-heading-title">{Icon && <span className="ui-heading-icon"><Icon size={24} strokeWidth={1.7} /></span>}<div><Title>{title}</Title>{description && <p>{description}</p>}</div></div>
     </div>{actions && <div className="ui-heading-actions">{actions}</div>}
   </div>;
 }

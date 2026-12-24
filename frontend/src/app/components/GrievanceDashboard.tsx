@@ -288,7 +288,7 @@ function GrievanceList({ scope, categories, onOpen }: { scope: 'mine' | 'all'; c
               {grievances.map((g: any) => (
                 <tr key={g.grievanceId} onClick={() => onOpen(g.grievanceId)} className="hover:bg-gray-50 cursor-pointer">
                   <td data-label="ID" className="ui-table-td px-4 py-3 font-mono text-xs whitespace-nowrap">
-                    <button onClick={(e) => { e.stopPropagation(); onOpen(g.grievanceId); }} className="text-blue-600 hover:underline">{g.grievanceId}</button>
+                    <button onClick={(e) => { e.stopPropagation(); onOpen(g.grievanceId); }} className="inline-flex items-center min-h-[40px] text-blue-600 hover:underline">{g.grievanceId}</button>
                   </td>
                   {scope === 'all' && <td data-label="Raised by" className="ui-table-td px-4 py-3 whitespace-nowrap">{g.employeeId?.name || '—'}</td>}
                   <td data-label="Type / category" className="ui-table-td px-4 py-3 whitespace-nowrap"><div><span className="block capitalize text-xs text-gray-500 mb-1">{g.feedbackType || "concern"}</span>{g.category}</div></td>
@@ -522,7 +522,7 @@ function GrievanceSummary({ onOpen }: { onOpen?: (id: string) => void }) {
                   {data.open.map((g: any) => (
                     <tr key={g.grievanceId}>
                       <td data-label="ID" className="ui-table-td px-4 py-2 font-mono text-xs whitespace-nowrap">
-                        {onOpen ? <button onClick={() => onOpen(g.grievanceId)} className="text-blue-600 hover:underline">{g.grievanceId}</button> : g.grievanceId}
+                        {onOpen ? <button onClick={() => onOpen(g.grievanceId)} className="inline-flex items-center min-h-[40px] text-blue-600 hover:underline">{g.grievanceId}</button> : g.grievanceId}
                       </td>
                       <td data-label="Category" className="ui-table-td px-4 py-2 whitespace-nowrap">{g.category}</td>
                       <td data-label="Status" className="ui-table-td px-4 py-2"><StatusBadge status={g.status} /></td>

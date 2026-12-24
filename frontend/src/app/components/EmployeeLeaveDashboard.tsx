@@ -9,6 +9,7 @@ import TeamLeaveCalendar from './TeamLeaveCalendar';
 import LoadingSpinner from './LoadingSpinner';
 import { Calendar, List, Plus, Edit, Trash2, Filter, ChevronLeft, ChevronRight } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { Dialog } from './ui/WorkspaceUI';
 
 const toLocalYmd = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -16,11 +17,12 @@ const toLocalYmd = (d: Date) =>
 interface EmployeeLeaveDashboardProps {
   userId?: string;
   forceView?: 'calendar' | 'list';
+  asPage?: boolean;
 }
 
 type ViewMode = 'calendar' | 'list';
 
-export default function EmployeeLeaveDashboard({ userId, forceView }: EmployeeLeaveDashboardProps) {
+export default function EmployeeLeaveDashboard({ userId, forceView, asPage = false }: EmployeeLeaveDashboardProps) {
   const { user } = useSelector((state: RootState) => state.auth);
   const [page, setPage] = useState(1);
   const currentYear = new Date().getFullYear();
@@ -31,6 +33,7 @@ export default function EmployeeLeaveDashboard({ userId, forceView }: EmployeeLe
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
   const [showForm, setShowForm] = useState(false);
   const [editingLeave, setEditingLeave] = useState<any>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
 
   const handlePrevMonth = () => {
     setPage(1);
@@ -79,13 +82,13 @@ export default function EmployeeLeaveDashboard({ userId, forceView }: EmployeeLe
   const calendarLeaves = calendarData?.leaves || [];
   const yearSummary = yearData?.yearSummary;
 
-  const handleDelete = async (leaveId: string) => {
-    if (!window.confirm('Are you sure you want to delete this leave request?')) {
-      return;
-    }
+  const handleDelete = (leaveId: string) => setRemovingId(leaveId);
 
+  const confirmDelete = async () => {
+    if (!removingId) return;
     try {
-      await deleteLeave(leaveId).unwrap();
+      await deleteLeave(removingId).unwrap();
+      setRemovingId(null);
       toast.success('Leave request deleted successfully');
       refetchMonthly();
     } catch (error: any) {
@@ -126,7 +129,7 @@ export default function EmployeeLeaveDashboard({ userId, forceView }: EmployeeLe
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-2xl font-bold text-gray-900">Leave Dashboard</h2>
+          {asPage ? <h1 className="text-2xl font-bold text-gray-900">Leave Dashboard</h1> : <h2 className="text-2xl font-bold text-gray-900">Leave Dashboard</h2>}
           <p className="text-sm text-gray-600 mt-1">
             Manage your leave requests and view your leave calendar
           </p>
@@ -157,7 +160,7 @@ export default function EmployeeLeaveDashboard({ userId, forceView }: EmployeeLe
           <div className="ui-kpi-card">
             <span className="ui-kpi-icon bg-green-100 text-green-600"><Calendar size={18} /></span>
             <div className="ui-kpi-body">
-              <p className="ui-kpi-label">Approved WFH days</p>
+              <p className="ui-kpi-label">Approved WFH days ({selectedYear})</p>
               <p className="ui-kpi-value">{yearSummary.wfhDays}</p>
             </div>
           </div>
@@ -165,7 +168,7 @@ export default function EmployeeLeaveDashboard({ userId, forceView }: EmployeeLe
           <div className="ui-kpi-card">
             <span className="ui-kpi-icon bg-yellow-100 text-yellow-600"><Calendar size={18} /></span>
             <div className="ui-kpi-body">
-              <p className="ui-kpi-label">Permission Hours</p>
+              <p className="ui-kpi-label">Permission hours ({selectedYear})</p>
               <p className="ui-kpi-value">{yearSummary.permissionHours}</p>
             </div>
           </div>
@@ -173,7 +176,7 @@ export default function EmployeeLeaveDashboard({ userId, forceView }: EmployeeLe
           <div className="ui-kpi-card">
             <span className="ui-kpi-icon bg-purple-100 text-purple-600"><List size={18} /></span>
             <div className="ui-kpi-body">
-              <p className="ui-kpi-label">Total Requests</p>
+              <p className="ui-kpi-label">Requests ({new Date(selectedYear, selectedMonth - 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })})</p>
               <p className="ui-kpi-value">{monthlyData?.pagination?.total || 0}</p>
             </div>
           </div>
@@ -207,7 +210,7 @@ export default function EmployeeLeaveDashboard({ userId, forceView }: EmployeeLe
             aria-label="Request month"
             value={selectedMonth}
             onChange={(e) => (setPage(1), setSelectedMonth(parseInt(e.target.value)))}
-            className="ui-control border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+            className="ui-control w-auto min-w-[9.5rem] border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
           >
             {Array.from({ length: 12 }, (_, i) => (
               <option key={i + 1} value={i + 1}>
@@ -220,7 +223,7 @@ export default function EmployeeLeaveDashboard({ userId, forceView }: EmployeeLe
             aria-label="Request year"
             value={selectedYear}
             onChange={(e) => (setPage(1), setSelectedYear(parseInt(e.target.value)))}
-            className="ui-control border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+            className="ui-control w-auto min-w-[6.5rem] border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
           >
             {Array.from({ length: 11 }, (_, i) => currentYear - 5 + i).map(year => (
               <option key={year} value={year}>{year}</option>
@@ -252,6 +255,14 @@ export default function EmployeeLeaveDashboard({ userId, forceView }: EmployeeLe
           onDelete={handleDelete}
           isDeleting={isDeleting}
         />
+      )}
+      {removingId && (
+        <Dialog title="Delete this leave request?" description="This cannot be undone." onClose={() => setRemovingId(null)} busy={isDeleting}>
+          <div className="flex justify-end gap-3">
+            <button type="button" className="ui-button ui-button-secondary" onClick={() => setRemovingId(null)} disabled={isDeleting}>Keep it</button>
+            <button type="button" className="ui-button ui-button-primary" onClick={confirmDelete} disabled={isDeleting}>{isDeleting ? 'Deleting…' : 'Delete'}</button>
+          </div>
+        </Dialog>
       )}
     </div>
   );
@@ -398,9 +409,15 @@ function EmployeeListView({ year, month, leaves, isLoading, onEdit, onDelete, is
                     </p>
                   )}
 
+                  {leave.status === 'rejected' && leave.approval?.rejectionReason && (
+                    <p className="mt-1 text-sm text-gray-600">
+                      Rejection reason: {leave.approval.rejectionReason}
+                    </p>
+                  )}
+
                   {leave.approval?.notes && leave.status !== 'submitted' && (
                     <p className="mt-1 text-sm text-gray-600">
-                      {leave.status === 'approved' ? 'Approval notes' : 'Rejection reason'}: {leave.approval.notes}
+                      {leave.status === 'approved' ? 'Approval notes' : 'Notes'}: {leave.approval.notes}
                     </p>
                   )}
 

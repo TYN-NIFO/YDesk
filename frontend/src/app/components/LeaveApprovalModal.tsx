@@ -66,9 +66,9 @@ export default function LeaveApprovalModal({
 
     const start = new Date(leave.startDate);
     const end = new Date(leave.endDate);
-    const days = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+    const days = leave.durationInDays ?? (leave.isFullDay === false ? 0.5 : Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1);
 
-    return `${days} day${days > 1 ? 's' : ''}`;
+    return `${days} day${days === 1 ? '' : 's'}`;
   };
 
   return (
