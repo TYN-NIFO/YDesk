@@ -1,9 +1,43 @@
-import { calendarDayStart, calendarPeriod, overlapQuery } from '../services/leaveDates.js';
+import mongoose from 'mongoose';
+import { calendarDayStart, calendarPeriod, overlapQuery, indiaDayKey, parseDateInput } from '../services/leaveDates.js';
 import Leave from '../models/Leave.js';
 import User from '../models/User.js';
 import AuditLog from '../models/AuditLog.js';
 import { createAuditLog } from './authController.js';
 import { getNextLeaveSequence } from '../services/counterService.js';
+
+const DAY_MS = 86400000;
+
+// [first India day start, day after the last India day) covered by a request.
+const indiaDayRange = (start, end) => ({
+  start: calendarDayStart(indiaDayKey(start)),
+  end: new Date(calendarDayStart(indiaDayKey(end)).getTime() + DAY_MS)
+});
+
+// Days of a request that fall inside a calendar period, so a request crossing the period edge is split.
+const daysInPeriod = (leave, period) => {
+  if (leave.type === 'Permission') return leave.durationInDays;
+  const range = indiaDayRange(leave.startDate, leave.endDate);
+  const from = Math.max(range.start.getTime(), period.start.getTime());
+  const to = Math.min(range.end.getTime(), period.end.getTime());
+  const days = Math.max(0, Math.round((to - from) / DAY_MS));
+  return leave.isFullDay === false ? days / 2 : days;
+};
+
+// A full-day request may not overlap any pending or approved request of the same person;
+// two partial-day requests (half days, Permission hours) may share a day.
+const findOverlappingLeave = (employeeId, start, end, isFullDay, excludeId) => {
+  const range = indiaDayRange(start, end);
+  return Leave.exists({
+    employeeId,
+    ...(excludeId ? { _id: { $ne: excludeId } } : {}),
+    status: { $in: ['submitted', 'approved'] },
+    ...overlapQuery(range.start, range.end),
+    ...(isFullDay ? {} : { isFullDay: true })
+  });
+};
+
+const invalidId = (res) => res.status(400).json({ error: 'Validation failed', details: 'Invalid leave id' });
 
 // Create a new leave request
 const createLeave = async (req, res) => {
@@ -29,8 +63,8 @@ const createLeave = async (req, res) => {
     }
 
     // Parse dates
-    const start = new Date(startDate);
-    const end = new Date(endDate);
+    const start = parseDateInput(startDate);
+    const end = parseDateInput(endDate);
 
     if (isNaN(start.getTime()) || isNaN(end.getTime())) {
       return res.status(400).json({
@@ -46,9 +80,31 @@ const createLeave = async (req, res) => {
       });
     }
 
+    const isFullDay = type === 'Permission' ? false : (typeof req.body.isFullDay === 'boolean' ? req.body.isFullDay : true);
+    const singleDay = indiaDayKey(start) === indiaDayKey(end);
+    if (type === 'Permission' && !singleDay) {
+      return res.status(400).json({
+        error: 'Validation failed',
+        details: 'A Permission request must be for a single day'
+      });
+    }
+    if (!isFullDay && !singleDay) {
+      return res.status(400).json({
+        error: 'Validation failed',
+        details: 'A half-day request must be for a single day'
+      });
+    }
+
+    if (await findOverlappingLeave(req.user._id, start, end, isFullDay)) {
+      return res.status(409).json({
+        error: 'Overlapping request',
+        details: 'You already have a pending or approved request for some of these days'
+      });
+    }
+
     // Generate unique leave ID using atomic counter
     const seq = await getNextLeaveSequence();
-    const year = new Date().getFullYear();
+    const year = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric' }).format(new Date()));
     const leaveId = `leave_${year}_${String(seq).padStart(5, '0')}`;
 
     // Create leave request
@@ -58,7 +114,7 @@ const createLeave = async (req, res) => {
       type,
       startDate: start,
       endDate: end,
-      isFullDay: type !== 'Permission',
+      isFullDay,
       hours: type === 'Permission' ? hours : null,
       reason: reason || '',
       timezone,
@@ -143,12 +199,11 @@ const getUserLeaves = async (req, res) => {
     // Calculate summary statistics for the year
     let yearSummary = null;
     if (year) {
+      // India calendar year; requests crossing New Year count only their days inside this year.
+      const yearPeriod = calendarPeriod(Number(year));
       const yearQuery = {
         employeeId: userId,
-        startDate: {
-          $gte: new Date(parseInt(year), 0, 1),
-          $lt: new Date(parseInt(year) + 1, 0, 1)
-        },
+        ...overlapQuery(yearPeriod.start, yearPeriod.end),
         status: 'approved'
       };
 
@@ -166,7 +221,7 @@ const getUserLeaves = async (req, res) => {
       };
 
       yearLeaves.forEach(leave => {
-        const days = leave.durationInDays;
+        const days = daysInPeriod(leave, yearPeriod);
 
         switch (leave.type) {
           case 'Planned Leave':
@@ -257,6 +312,15 @@ const approveLeave = async (req, res) => {
       });
     }
 
+    if (action === 'reject' && !String(rejectionReason || '').trim()) {
+      return res.status(400).json({
+        error: 'Validation failed',
+        details: 'A rejection reason is required'
+      });
+    }
+
+    if (!mongoose.isValidObjectId(leaveId)) return invalidId(res);
+
     // Find the leave request
     const leave = await Leave.findById(leaveId).populate('employeeId', 'name email');
 
@@ -287,11 +351,19 @@ const approveLeave = async (req, res) => {
       updateData['approval.rejectionReason'] = rejectionReason;
     }
 
-    const updatedLeave = await Leave.findByIdAndUpdate(
-      leaveId,
+    // Only a still-pending request can be decided, so two simultaneous decisions cannot both win.
+    const updatedLeave = await Leave.findOneAndUpdate(
+      { _id: leaveId, status: 'submitted' },
       updateData,
       { new: true, runValidators: false }
     ).populate('employeeId', 'name email');
+
+    if (!updatedLeave) {
+      return res.status(409).json({
+        error: 'Leave already decided',
+        details: 'This leave request was already approved or rejected'
+      });
+    }
 
     // Create audit log
     await createAuditLog(req.user._id, `LEAVE_${action.toUpperCase()}`, 'LEAVE', {
@@ -323,6 +395,8 @@ const updateLeave = async (req, res) => {
     const { leaveId } = req.params;
     const { type, startDate, endDate, hours, reason, timezone } = req.body;
 
+    if (!mongoose.isValidObjectId(leaveId)) return invalidId(res);
+
     const leave = await Leave.findById(leaveId);
 
     if (!leave) {
@@ -340,9 +414,15 @@ const updateLeave = async (req, res) => {
       });
     }
 
-    // Validate updates
-    if (type === 'Permission') {
-      if (!hours || hours <= 0 || hours > 24) {
+    // Work out the request as it will be after this (possibly partial) edit, then validate it.
+    const wasPermission = leave.type === 'Permission';
+    const nextType = type || leave.type;
+    const nextStart = startDate ? parseDateInput(startDate) : leave.startDate;
+    const nextEnd = endDate ? parseDateInput(endDate) : leave.endDate;
+    const nextHours = nextType === 'Permission' ? (hours ?? (wasPermission ? leave.hours : null)) : null;
+
+    if (nextType === 'Permission') {
+      if (!nextHours || nextHours <= 0 || nextHours > 24) {
         return res.status(400).json({
           error: 'Validation failed',
           details: 'Hours must be between 1 and 24 for Permission type'
@@ -350,19 +430,41 @@ const updateLeave = async (req, res) => {
       }
     }
 
-    // Update fields
-    const wasPermission = leave.type === 'Permission';
-    if (type) leave.type = type;
-    if (startDate) leave.startDate = new Date(startDate);
-    if (endDate) leave.endDate = new Date(endDate);
-    if (hours !== undefined) leave.hours = type === 'Permission' ? hours : null;
-    if (reason !== undefined) leave.reason = reason;
-    if (timezone) leave.timezone = timezone;
+    if (isNaN(nextStart.getTime()) || isNaN(nextEnd.getTime())) {
+      return res.status(400).json({ error: 'Validation failed', details: 'Invalid date format' });
+    }
+    if (nextEnd < nextStart) {
+      return res.status(400).json({ error: 'Validation failed', details: 'End date cannot be before start date' });
+    }
 
     // Keep an existing half-day setting on edit; Permission is hour-based, never a full day.
-    if (leave.type === 'Permission') leave.isFullDay = false;
-    else if (typeof req.body.isFullDay === 'boolean') leave.isFullDay = req.body.isFullDay;
-    else if (wasPermission) leave.isFullDay = true;
+    let nextIsFullDay = leave.isFullDay;
+    if (nextType === 'Permission') nextIsFullDay = false;
+    else if (typeof req.body.isFullDay === 'boolean') nextIsFullDay = req.body.isFullDay;
+    else if (wasPermission) nextIsFullDay = true;
+
+    const singleDay = indiaDayKey(nextStart) === indiaDayKey(nextEnd);
+    if (nextType === 'Permission' && !singleDay) {
+      return res.status(400).json({ error: 'Validation failed', details: 'A Permission request must be for a single day' });
+    }
+    if (!nextIsFullDay && !singleDay) {
+      return res.status(400).json({ error: 'Validation failed', details: 'A half-day request must be for a single day' });
+    }
+
+    if (await findOverlappingLeave(leave.employeeId, nextStart, nextEnd, nextIsFullDay, leave._id)) {
+      return res.status(409).json({
+        error: 'Overlapping request',
+        details: 'You already have a pending or approved request for some of these days'
+      });
+    }
+
+    leave.type = nextType;
+    leave.startDate = nextStart;
+    leave.endDate = nextEnd;
+    leave.hours = nextHours;
+    leave.isFullDay = nextIsFullDay;
+    if (reason !== undefined) leave.reason = reason;
+    if (timezone) leave.timezone = timezone;
 
     await leave.save();
 
@@ -378,6 +480,9 @@ const updateLeave = async (req, res) => {
       leave: leave.toPublicJSON()
     });
   } catch (error) {
+    if (error.name === 'ValidationError' || error.name === 'CastError') {
+      return res.status(400).json({ error: 'Validation failed', details: error.message });
+    }
     console.error('Update leave error:', error);
     res.status(500).json({ error: 'Failed to update leave request' });
   }
@@ -387,6 +492,8 @@ const updateLeave = async (req, res) => {
 const deleteLeave = async (req, res) => {
   try {
     const { leaveId } = req.params;
+
+    if (!mongoose.isValidObjectId(leaveId)) return invalidId(res);
 
     const leave = await Leave.findById(leaveId);
 
@@ -431,22 +538,15 @@ const getLeaveAnalytics = async (req, res) => {
   try {
 
 
-    const { year = new Date().getFullYear(), month } = req.query;
+    const { year = Number(indiaDayKey().slice(0, 4)), month } = req.query;
 
-    // Date range
-    let startDate, endDate;
-    if (month) {
-      startDate = new Date(parseInt(year), parseInt(month) - 1, 1);
-      endDate = new Date(parseInt(year), parseInt(month), 1);
-    } else {
-      startDate = new Date(parseInt(year), 0, 1);
-      endDate = new Date(parseInt(year) + 1, 0, 1);
-    }
+    // India calendar period; requests crossing its edges count only their days inside it.
+    const period = calendarPeriod(parseInt(year), month ? parseInt(month) : undefined);
 
     // Get all approved leaves in the date range
     const leaves = await Leave.find({
       status: 'approved',
-      startDate: { $gte: startDate, $lt: endDate }
+      ...overlapQuery(period.start, period.end)
     }).populate('employeeId', 'name email department');
 
     // Get all active employees
@@ -488,7 +588,7 @@ const getLeaveAnalytics = async (req, res) => {
     // Calculate summaries
     Object.values(employeeLeaves).forEach(({ employee, leaves, summary }) => {
       leaves.forEach(leave => {
-        const days = leave.durationInDays;
+        const days = daysInPeriod(leave, period);
 
         // Update by type
         if (!orgSummary.leavesByType[leave.type]) {
@@ -587,19 +687,18 @@ const getLeaveAnalytics = async (req, res) => {
 // Get today's leave status (who is currently on leave/WFH)
 const getTodayLeaves = async (req, res) => {
   try {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
+    // "Today" is the India calendar day, whatever time zone the server runs in.
+    const todayKey = indiaDayKey();
+    const today = calendarDayStart(todayKey);
+    const tomorrow = new Date(today.getTime() + DAY_MS);
 
     const todayLeaves = await Leave.find({
       status: 'approved',
-      startDate: { $lte: today },
-      endDate: { $gte: today }
+      ...overlapQuery(today, tomorrow)
     }).populate('employeeId', 'name email department');
 
     const response = {
-      date: today.toISOString().split('T')[0],
+      date: todayKey,
       employees: todayLeaves.map(leave => ({
         employee: {
           id: leave.employeeId._id,
@@ -608,7 +707,7 @@ const getTodayLeaves = async (req, res) => {
           department: leave.employeeId.department
         },
         leaveType: leave.type,
-        reason: leave.reason,
+        reason: req.user.role === 'executive' || String(leave.employeeId._id) === String(req.user._id) ? leave.reason : undefined,
         isFullDay: leave.isFullDay,
         hours: leave.hours
       }))
@@ -750,7 +849,7 @@ const createBulkLeaves = async (req, res) => {
 
         // Generate unique leave ID using atomic counter
         const seq = await getNextLeaveSequence();
-        const year = new Date().getFullYear();
+        const year = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric' }).format(new Date()));
         const leaveId = `leave_${year}_${String(seq).padStart(5, '0')}`;
 
         // Create leave record

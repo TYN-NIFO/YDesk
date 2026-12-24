@@ -132,7 +132,7 @@ LeaveSchema.pre('save', async function (next) {
   if (!this.leaveId) {
     try {
       const seq = await getNextLeaveSequence();
-      const year = new Date().getFullYear();
+      const year = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric' }).format(new Date())); // India calendar year
       this.leaveId = `leave_${year}_${String(seq).padStart(5, '0')}`;
     } catch (error) {
       console.error('Error generating leave ID:', error);

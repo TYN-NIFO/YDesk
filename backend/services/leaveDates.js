@@ -13,3 +13,12 @@ export function calendarPeriod(year, month) {
   return { start: calendarDayStart(startKey), end: calendarDayStart(`${nextYear}-${String(nextMonth).padStart(2, '0')}-01`) };
 }
 export const overlapQuery = (start, end) => ({ startDate: { $lt: end }, endDate: { $gte: start } });
+// India calendar day (YYYY-MM-DD) of a stored instant. Leaves saved as UTC midnight and as IST midnight both map to the intended day.
+export const indiaDayKey = (date = new Date()) => new Date(new Date(date).getTime() + 330 * 60000).toISOString().slice(0, 10);
+// Like new Date(value), but refuses impossible calendar days such as 2026-02-30 instead of rolling them over.
+export function parseDateInput(value) {
+  const date = new Date(value);
+  const day = typeof value === 'string' ? value.match(/^(\d{4}-\d{2}-\d{2})(?:$|T)/) : null;
+  if (day && !Number.isFinite(calendarDayStart(day[1]).getTime())) return new Date(NaN);
+  return date;
+}

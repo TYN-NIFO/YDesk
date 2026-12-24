@@ -72,20 +72,13 @@ const createLeaveSchema = {
   }
 };
 
+// Edits may be partial, so drop the "required" (notEmpty) checks from the create schema.
+const withoutRequired = ({ notEmpty, ...rule }) => ({ ...rule, optional: true });
 const updateLeaveSchema = {
   ...createLeaveSchema,
-  type: {
-    ...createLeaveSchema.type,
-    optional: true
-  },
-  startDate: {
-    ...createLeaveSchema.startDate,
-    optional: true
-  },
-  endDate: {
-    ...createLeaveSchema.endDate,
-    optional: true
-  }
+  type: withoutRequired(createLeaveSchema.type),
+  startDate: withoutRequired(createLeaveSchema.startDate),
+  endDate: withoutRequired(createLeaveSchema.endDate)
 };
 
 const approveLeaveSchema = {
