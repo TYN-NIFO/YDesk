@@ -6,6 +6,9 @@ import toast from 'react-hot-toast';
 import { Briefcase, Plus } from 'lucide-react';
 import AuthWrapper from '../../components/AuthWrapper';
 import { Dialog, Field, PageHeading } from '../../components/ui/WorkspaceUI';
+import CategoryChip from '../../components/CategoryChip';
+import CategorySelect from '../../components/CategorySelect';
+import { CATEGORIES, categoryOf } from '@/lib/listCategories';
 import {
   useGetClientsQuery, useCreateClientMutation, useUpdateClientMutation,
   useGetProjectsQuery, useCreateProjectMutation, useUpdateProjectMutation,
@@ -69,9 +72,7 @@ function Editor({ kind, item, clients, projects, onClose }: { kind: Kind; item: 
           </select></Field>
           <Field label="OpenProject project ID" htmlFor="md-op" hint="Optional. One OpenProject project can link to one YDesk project."><input id="md-op" className="ui-control" value={openProjectId} onChange={event => setOpenProjectId(event.target.value)} maxLength={40} /></Field>
         </>}
-        {kind === 'activities' && <Field label="Project" htmlFor="md-project" hint="Leave empty to share this activity with every project."><select id="md-project" className="ui-control" value={projectId} onChange={event => setProjectId(event.target.value)}>
-          <option value="">All projects (shared)</option>{projects.map(project => <option key={project._id} value={project._id}>{project.name}</option>)}
-        </select></Field>}
+        {kind === 'activities' && <Field label="Project" htmlFor="md-project" hint="Leave empty to share this activity with every project."><CategorySelect id="md-project" value={projectId} items={projects} emptyLabel="All projects (shared)" placeholder="All projects (shared)" onChange={setProjectId} /></Field>}
         <div className="flex justify-end gap-3 pt-2">
           <button type="button" className="ui-button ui-button-secondary" onClick={onClose} disabled={busy}>Cancel</button>
           <button type="submit" className="ui-button ui-button-primary" disabled={busy || !name.trim()}>{busy ? 'Saving…' : 'Save'}</button>
@@ -86,6 +87,7 @@ function ProjectsAdmin() {
   const [kind, setKind] = useState<Kind>('projects');
   const [search, setSearch] = useState('');
   const [showInactive, setShowInactive] = useState(false);
+  const [category, setCategory] = useState('');
   const [editing, setEditing] = useState<Item | null>(null);
   const [adding, setAdding] = useState(false);
   const params = { includeInactive: showInactive ? 'true' : 'false', limit: 200 };
@@ -103,7 +105,14 @@ function ProjectsAdmin() {
   const projectName = useMemo(() => new Map(projects.map(project => [project._id, project.name])), [projects]);
   const tab = TABS.find(entry => entry.id === kind)!;
   const query = { clients: clientsQuery, projects: projectsQuery, activities: activitiesQuery }[kind];
-  const rows = ({ clients, projects, activities }[kind] as Item[]).filter(row => !search.trim() || `${row.name} ${row.code || ''}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const all = { clients, projects, activities }[kind] as Item[];
+  // Clients are not categorised; projects and activities are grouped by the start of their name.
+  const categorised = kind !== 'clients';
+  const present = new Set(all.map(row => categoryOf(row).key));
+  const rows = all
+    .filter(row => !search.trim() || `${row.name} ${row.code || ''}`.toLowerCase().includes(search.trim().toLowerCase()))
+    .filter(row => !categorised || !category || categoryOf(row).key === category)
+    .sort((a, b) => categorised ? (CATEGORIES.findIndex(c => c.key === categoryOf(a).key) - CATEGORIES.findIndex(c => c.key === categoryOf(b).key)) || a.name.localeCompare(b.name) : 0);
   const truncated = (query.data?.total || 0) > (query.data?.items?.length || 0);
 
   const toggle = async (row: Item) => {
@@ -122,12 +131,15 @@ function ProjectsAdmin() {
         actions={<button className="ui-button ui-button-primary" onClick={() => setAdding(true)}><Plus size={16} />Add {tab.singular}</button>} />
       <div className="border-b border-gray-200 mb-4">
         <nav className="-mb-px flex gap-6" aria-label="Lists">
-          {TABS.map(entry => <button key={entry.id} onClick={() => { setKind(entry.id); setSearch(''); }} aria-current={kind === entry.id ? 'page' : undefined}
+          {TABS.map(entry => <button key={entry.id} onClick={() => { setKind(entry.id); setSearch(''); setCategory(''); }} aria-current={kind === entry.id ? 'page' : undefined}
             className={`ui-tab flex items-center py-2 px-1 border-b-2 font-medium text-sm ${kind === entry.id ? 'border-purple-500 text-purple-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}`}>{entry.label}</button>)}
         </nav>
       </div>
       <div className="flex flex-wrap items-center gap-4 mb-4">
         <input aria-label={`Search ${tab.label.toLowerCase()}`} className="ui-control max-w-xs" placeholder={`Search ${tab.label.toLowerCase()}`} value={search} onChange={event => setSearch(event.target.value)} />
+        {categorised && <select aria-label="Filter by category" className="ui-control max-w-[11rem]" value={category} onChange={event => setCategory(event.target.value)}>
+          <option value="">All categories</option>{CATEGORIES.filter(entry => present.has(entry.key)).map(entry => <option key={entry.key} value={entry.key}>{entry.label}</option>)}
+        </select>}
         <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={showInactive} onChange={event => setShowInactive(event.target.checked)} />Show inactive</label>
         <span className="text-sm text-gray-500">{rows.length} shown</span>
       </div>
@@ -137,6 +149,7 @@ function ProjectsAdmin() {
           <table className="ui-table min-w-full divide-y divide-gray-200">
             <thead className="ui-table-head bg-gray-50"><tr>
               <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Name</th>
+              {categorised && <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Category</th>}
               <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Code</th>
               {kind === 'projects' && <><th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Client</th><th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">OpenProject</th></>}
               {kind === 'activities' && <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Project</th>}
@@ -146,6 +159,7 @@ function ProjectsAdmin() {
             <tbody className="bg-white divide-y divide-gray-200">{rows.map(row => (
               <tr key={row._id} className={row.active ? '' : 'opacity-60'}>
                 <td className="ui-table-td px-6 py-3 text-sm font-medium text-gray-900">{row.name}</td>
+                {categorised && <td className="ui-table-td px-6 py-3 text-sm"><CategoryChip item={row} /></td>}
                 <td className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.code || '—'}</td>
                 {kind === 'projects' && <><td className="ui-table-td px-6 py-3 text-sm text-gray-600">{(row.clientId && clientName.get(row.clientId)) || '—'}</td><td className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.openProjectId || '—'}</td></>}
                 {kind === 'activities' && <td className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.projectId ? (projectName.get(row.projectId) || '—') : 'All projects'}</td>}
