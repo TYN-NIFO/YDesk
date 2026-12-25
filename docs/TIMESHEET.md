@@ -30,7 +30,7 @@ Run the workflow by hand first: without "send" it only counts who would get an e
 
 ## Importing old hours
 
-In Timesheet admin, Import. Save the export as CSV with a header row. It needs a date, hours, and an email or name. Dates with slashes are read day first. Always check the file first; importing the same file twice adds nothing.
+In Timesheet admin, Import. Save the export as CSV with a header row. It needs a date, hours, and an email or name. Dates with slashes are read day first. Always check the file first; importing the same file twice adds nothing. Your own rows are left out (another administrator can import them), and so are submitted or approved weeks.
 
 ## Claude connector
 

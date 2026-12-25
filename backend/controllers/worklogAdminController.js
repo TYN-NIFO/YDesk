@@ -81,9 +81,10 @@ export const compliance = run('Load the compliance report', async (req) => {
 // Corrections on someone's behalf. They skip the edit limit and the approval lock, so each needs a reason and is recorded.
 const employeeToCorrect = async (req, id) => {
   if (!mongoose.isValidObjectId(id)) throw new HttpError(400, 'Choose an employee');
-  if (String(id) === String(req.user._id)) throw new HttpError(403, 'You cannot correct your own time here. Use your timesheet, or ask another administrator.');
   const employee = await User.findById(id, 'name').lean();
   if (!employee) throw new HttpError(404, 'Employee not found');
+  // Compared with the stored id: the same id can be written in more than one way.
+  if (String(employee._id) === String(req.user._id)) throw new HttpError(403, 'You cannot correct your own time here. Use your timesheet, or ask another administrator.');
   return employee;
 };
 const facts = entry => ({ date: entry.date, hours: entry.hours, projectId: String(entry.projectId), activityId: String(entry.activityId) });
@@ -99,8 +100,8 @@ export const employeeEntries = run('Load the entries', async (req) => {
   return { employee, from, to, entries: await present(await TimesheetEntry.find({ employeeId: employee._id, date: { $gte: from, $lte: to } }).sort({ date: -1, createdAt: 1 }).lean()) };
 });
 export const addCorrection = run('Add the entry', async (req, res) => {
-  const { employeeId, reason: why, ...data } = parse(z.object({ ...entryFields, employeeId: objectId, reason }).strict(), req.body);
-  await employeeToCorrect(req, employeeId);
+  const { employeeId: chosen, reason: why, ...data } = parse(z.object({ ...entryFields, employeeId: objectId, reason }).strict(), req.body);
+  const employeeId = String((await employeeToCorrect(req, chosen))._id);
   const hours = roundHours(data.hours);
   const problem = hoursProblem(data.hours) || await checkLists(employeeId, data.projectId, data.activityId) || await overDay(employeeId, data.date, hours);
   if (problem) throw new HttpError(400, problem);
@@ -174,7 +175,7 @@ export const history = run('Load the history', async (req) => {
 const importSchema = z.object({ csv: z.string().min(1, 'Choose a file').max(5_000_000, 'The file is too large (max 5 MB)'), dryRun: z.boolean().default(true), defaultProjectId: objectId.nullable().default(null), defaultActivityId: objectId.nullable().default(null) }).strict();
 export const importOldHours = run('Import the hours', async (req) => {
   const options = parse(importSchema, req.body);
-  const result = await importHours({ ...options, userId: req.user._id });
-  if (!options.dryRun && result.created) await audit(req, 'IMPORT_TIMESHEET_ENTRIES', 'TIMESHEET', null, { created: result.created, skipped: result.skipped });
+  const { employeeIds, ...result } = await importHours({ ...options, userId: req.user._id });
+  if (!options.dryRun && result.created) await audit(req, 'IMPORT_TIMESHEET_ENTRIES', 'TIMESHEET', null, { created: result.created, skipped: result.skipped, from: result.from, to: result.to, employeeIds });
   return result;
 });

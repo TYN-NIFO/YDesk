@@ -1,10 +1,13 @@
 // Brings old hours (for example a Jibble export saved as CSV) into the timesheet as history.
 // Safe to run again: work that is already there is skipped, never changed.
 import TimesheetEntry from '../models/TimesheetEntry.js';
+import TimesheetWeek from '../models/TimesheetWeek.js';
 import Project from '../models/Project.js';
 import Activity from '../models/Activity.js';
 import User from '../models/User.js';
 import { MAX_DAY_HOURS, isCalendarDay, istToday, roundHours } from './timesheetRules.js';
+import { weekStartOf } from './worklogCalendar.js';
+import { getSettings } from './worklogSettings.js';
 import { HttpError } from './worklogHttp.js';
 
 const MAX_ROWS = 20000;
@@ -94,6 +97,7 @@ export async function importHours({ csv, dryRun = true, defaultProjectId = null,
     const get = field => (at[field] < 0 ? '' : cells[at[field]] || '');
     const person = byEmail.get(get('email').toLowerCase()) || (get('email') ? null : byName.get(plain(get('name'))));
     if (!person) return problem(`No YDesk account for "${get('email') || get('name')}"`, line);
+    if (String(person._id) === String(userId)) return problem('You cannot import your own hours. Ask another administrator', line);
     const date = readDate(get('date'));
     if (!date) return problem(`Date not understood: "${get('date')}"`, line);
     if (date > istToday()) return problem('The date is in the future', line);
@@ -122,6 +126,9 @@ export async function importHours({ csv, dryRun = true, defaultProjectId = null,
   const dates = list.map(entry => entry.date).sort();
   const existing = list.length ? await TimesheetEntry.find({ employeeId: { $in: people }, date: { $gte: dates[0], $lte: dates[dates.length - 1] } }, 'employeeId date projectId activityId taskRef hours').lean() : [];
   const taken = new Set(existing.filter(entry => !entry.taskRef).map(entry => `${entry.employeeId} ${entry.date} ${entry.projectId} ${entry.activityId}`));
+  // A week that is waiting for approval or approved stays as it is.
+  const locked = new Set(list.length && (await getSettings()).weeklyApproval
+    ? (await TimesheetWeek.find({ employeeId: { $in: people }, status: { $in: ['submitted', 'approved'] } }, 'employeeId weekStart').lean()).map(week => `${week.employeeId} ${week.weekStart}`) : []);
   const totals = new Map();
   for (const entry of existing) totals.set(`${entry.employeeId} ${entry.date}`, (totals.get(`${entry.employeeId} ${entry.date}`) || 0) + entry.hours);
 
@@ -130,6 +137,7 @@ export async function importHours({ csv, dryRun = true, defaultProjectId = null,
   for (const entry of list) {
     const day = `${entry.employeeId} ${entry.date}`;
     if (taken.has(`${day} ${entry.projectId} ${entry.activityId}`)) { skipped += 1; continue; }
+    if (locked.has(`${entry.employeeId} ${weekStartOf(entry.date)}`)) { problem('The week is submitted or approved. Return it first', entry.lines[0]); continue; }
     const total = roundHours((totals.get(day) || 0) + entry.hours);
     if (total > MAX_DAY_HOURS) { problem(`More than ${MAX_DAY_HOURS} hours on one day`, entry.lines[0]); continue; }
     totals.set(day, total);
@@ -144,6 +152,7 @@ export async function importHours({ csv, dryRun = true, defaultProjectId = null,
     }
   }
   return {
+    employeeIds: [...new Set(ready.map(entry => String(entry.employeeId)))],
     dryRun, rows: rows.length, created, skipped, people: people.length, hours: roundHours(ready.reduce((sum, entry) => sum + entry.hours, 0)),
     from: dates[0] || null, to: dates[dates.length - 1] || null,
     problemRows: [...problems.values()].reduce((sum, item) => sum + item.count, 0), problems: [...problems.values()].sort((a, b) => b.count - a.count).slice(0, 50)

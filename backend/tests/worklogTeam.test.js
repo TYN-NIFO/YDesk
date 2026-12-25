@@ -193,6 +193,7 @@ test('an administrator corrects locked entries with a reason, and the history sh
   assert.equal((await call(admin, 'PATCH', url, { version: 2, hours: 30, reason: 'Too many' })).status, 400);
   const mine = await log(admin, ago(30));
   assert.equal((await call(admin, 'PATCH', `/api/worklog/admin/entries/${mine._id}`, { version: 1, hours: 6, reason: 'My own' })).status, 403);
+  for (const id of [String(admin._id), String(admin._id).toUpperCase()]) assert.equal((await call(admin, 'POST', '/api/worklog/admin/entries', { ...entryBody({ date: ago(25) }), employeeId: id, reason: 'My own' })).status, 403, 'however the id is written');
   assert.equal((await call(admin, 'POST', '/api/worklog/admin/entries', { ...entryBody({ date: ago(25) }), employeeId: String(asha._id), reason: 'Forgot' })).status, 201);
   assert.equal((await call(admin, 'DELETE', url, { version: 2, reason: 'Duplicate' })).status, 200);
   const { data } = await call(admin, 'GET', `/api/worklog/admin/history?userId=${asha._id}`);
@@ -220,4 +221,17 @@ test('importing old hours previews, merges, skips what exists and is safe to rep
   assert.deepEqual([merged.hours, merged.description, merged.source], [5, 'First\nSecond', 'import']);
   assert.equal((await run({ dryRun: false, defaultActivityId: String(world.meeting._id) })).data.created, 0);
   assert.equal((await call(admin, 'POST', '/api/worklog/admin/import', { csv: 'a,b\n1,2' })).status, 400);
+});
+
+test('an import leaves out the importer and locked weeks, and records whose hours it added', async () => {
+  const { admin, asha, ravi } = world;
+  await approvals(true);
+  await TimesheetWeek.create({ employeeId: asha._id, weekStart: '2026-08-03', status: 'approved', submittedAt: new Date() });
+  const csv = ['Email,Date,Project,Activity,Hours', 'admin@example.test,04/08/2026,Alpha,Build,8', 'asha@example.test,04/08/2026,Alpha,Build,8', 'asha@example.test,11/08/2026,Alpha,Build,8', 'ravi@example.test,04/08/2026,Alpha,Build,8'].join('\n');
+  const { data } = await call(admin, 'POST', '/api/worklog/admin/import', { csv, dryRun: false });
+  assert.deepEqual([data.created, data.problemRows], [2, 2]);
+  const saved = await TimesheetEntry.find().sort({ date: 1 }).lean();
+  assert.deepEqual(saved.map(entry => [String(entry.employeeId), entry.date]), [[String(ravi._id), '2026-08-04'], [String(asha._id), '2026-08-11']]);
+  const { details } = await AuditLog.findOne({ action: 'IMPORT_TIMESHEET_ENTRIES' }).lean();
+  assert.deepEqual([...details.employeeIds].sort(), [String(asha._id), String(ravi._id)].sort());
 });
