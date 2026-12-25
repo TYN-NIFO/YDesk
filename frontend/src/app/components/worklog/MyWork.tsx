@@ -2,16 +2,42 @@
 
 import { useState } from 'react';
 import toast from 'react-hot-toast';
-import { ChevronLeft, ChevronRight, Copy, Download, Pin as PinIcon, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Clock, Copy, Download, Pin as PinIcon, X } from 'lucide-react';
+import { Dialog, Field } from '../ui/WorkspaceUI';
 import CategorySelect from '../CategorySelect';
 import { useGetProjectsQuery } from '@/lib/api';
 import {
-  downloadMonth, useCopyEntriesMutation, useGetMyStatusQuery, useGetMySummaryQuery, useGetPinsQuery,
-  useSaveMyStatusMutation, useSavePinsMutation, type MyStatus,
+  downloadMonth, useCopyEntriesMutation, useGetMyStatusQuery, useGetMySummaryQuery, useGetPinsQuery, useRecallWeekMutation, useRequestLateEntryMutation,
+  useSaveMyStatusMutation, useSavePinsMutation, useSubmitWeekMutation, type Day, type MyStatus, type MyWeek,
 } from '@/lib/worklogApi';
-import { errorText, istToday, showDay } from '@/lib/days';
+import { addDays, errorText, istToday, showDay } from '@/lib/days';
 import { categoryOf } from '@/lib/listCategories';
 import styles from './worklog.module.css';
+
+// Where this week stands: open, waiting, approved or returned.
+export function WeekBar({ data, weekHours }: { data: MyWeek; weekHours: number }) {
+  const [submit, submitting] = useSubmitWeekMutation();
+  const [recall, recalling] = useRecallWeekMutation();
+  const [asking, setAsking] = useState(false);
+  const status = data.week?.status;
+  const missing = data.days.filter(day => day.missing);
+  const ahead = addDays(data.weekStart, 6) > data.today;
+  const send = async () => {
+    try { await submit(data.weekStart).unwrap(); toast.success('Week sent for approval'); } catch (error) { toast.error(errorText(error, 'Could not submit the week')); }
+    setAsking(false);
+  };
+  const takeBack = async () => { try { await recall(data.weekStart).unwrap(); toast.success('You can change this week again'); } catch (error) { toast.error(errorText(error, 'Could not take the week back')); } };
+  return <div className={styles.approval}>
+    {status === 'approved' && <span className={styles.ok}><Check size={16} aria-hidden="true" />Approved{data.week?.decidedBy ? ` by ${data.week.decidedBy}` : ''}</span>}
+    {status === 'submitted' && <><span><Clock size={16} aria-hidden="true" />Waiting for approval</span><button type="button" className="ui-button ui-button-secondary" disabled={recalling.isLoading} onClick={takeBack}>Take back</button></>}
+    {status !== 'approved' && status !== 'submitted' && <button type="button" className="ui-button ui-button-secondary" disabled={!weekHours || submitting.isLoading} onClick={() => setAsking(true)}>{status === 'returned' ? 'Submit again' : 'Submit week'}</button>}
+    {asking && <Dialog title="Submit this week?" description={`${weekHours} h logged. You cannot change it while it waits, unless you take it back.`} onClose={() => setAsking(false)} busy={submitting.isLoading}>
+      {missing.length > 0 && <p className="ui-note mb-4">Nothing is logged on {missing.map(day => showDay(day.date, { weekday: 'long' })).join(', ')}.</p>}
+      {ahead && <p className="ui-note mb-4">This week is not over. You will not be able to add the remaining days unless you take it back.</p>}
+      <div className="flex justify-end gap-3"><button type="button" className="ui-button ui-button-secondary" onClick={() => setAsking(false)}>Not yet</button><button type="button" className="ui-button ui-button-primary" disabled={submitting.isLoading} onClick={send}>Submit week</button></div>
+    </Dialog>}
+  </div>;
+}
 
 // Copy earlier work, or start an entry from a pinned project.
 export function QuickFill({ day, onPick }: { day: string; onPick: (pin: { projectId: string; activityId: string }) => void }) {
@@ -49,12 +75,31 @@ export function PinButton({ projectId, activityId, name }: { projectId: string; 
   }}><PinIcon size={16} /></button>;
 }
 
+export function LateRequest({ day }: { day: Day }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const [send, sending] = useRequestLateEntryMutation();
+  if (day.lateRequest?.status === 'pending') return <span>Your request to open this day is waiting for approval.</span>;
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    try { await send({ date: day.date, reason }).unwrap(); toast.success('Request sent'); setOpen(false); setReason(''); } catch (error) { toast.error(errorText(error, 'Could not send the request')); }
+  };
+  return <>
+    {day.lateRequest?.status === 'refused' && <span>Your last request was refused{day.lateRequest.comment ? `: ${day.lateRequest.comment}` : '.'}</span>}
+    <button type="button" className="ui-button ui-button-secondary" onClick={() => setOpen(true)}>Ask to open this day</button>
+    {open && <Dialog title="Ask to open this day" description={showDay(day.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} onClose={() => setOpen(false)} busy={sending.isLoading}>
+      <form onSubmit={submit} className="space-y-4"><Field label="Why is it late?" htmlFor="late-reason" required hint="If approved, the day opens for 3 days."><textarea id="late-reason" className="ui-control" rows={3} maxLength={500} required value={reason} onChange={event => setReason(event.target.value)} /></Field>
+        <div className="flex justify-end gap-3"><button type="button" className="ui-button ui-button-secondary" onClick={() => setOpen(false)}>Cancel</button><button type="submit" className="ui-button ui-button-primary" disabled={sending.isLoading || !reason.trim()}>Send request</button></div></form>
+    </Dialog>}
+  </>;
+}
+
 function StatusForm({ data }: { data: MyStatus }) {
   const [next, setNext] = useState(data.status?.next || '');
   const [blocker, setBlocker] = useState(data.status?.blocker || '');
   const [project, setProject] = useState(data.status?.blockerProjectId || '');
   const [save, saving] = useSaveMyStatusMutation();
-  const projects = useGetProjectsQuery({ limit: 1000 });
+  const projects = useGetProjectsQuery({ limit: 1000, mine: true });
   const changed = next !== (data.status?.next || '') || blocker !== (data.status?.blocker || '') || project !== (data.status?.blockerProjectId || '');
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -64,7 +109,7 @@ function StatusForm({ data }: { data: MyStatus }) {
   return <form onSubmit={submit} className={styles.form}>
     {data.previous && <p className={styles.planned} style={{ margin: 0 }}><b>Your plan from {showDay(data.previous.date, { weekday: 'long' })}</b>{data.previous.next}</p>}
     <div><label htmlFor="status-next">What is next?</label><textarea id="status-next" className="ui-control" rows={2} maxLength={1000} value={next} onChange={event => setNext(event.target.value)} /></div>
-    <div><label htmlFor="status-blocker">Is anything blocking you?</label><textarea id="status-blocker" className="ui-control" rows={2} maxLength={1000} placeholder="Leave empty if not" value={blocker} onChange={event => setBlocker(event.target.value)} /></div>
+    <div><label htmlFor="status-blocker">Is anything blocking you?</label><textarea id="status-blocker" className="ui-control" rows={2} maxLength={1000} placeholder="Leave empty if not" value={blocker} onChange={event => setBlocker(event.target.value)} />{data.status?.blockerResolvedAt && blocker === data.status.blocker && <p className={styles.source}>Marked as resolved</p>}</div>
     {blocker.trim() && <div><label htmlFor="status-project">Which project?</label><CategorySelect id="status-project" value={project} items={projects.data?.items || []} placeholder="Choose a project" emptyLabel="No particular project" onChange={setProject} /></div>}
     <div className={styles.save}><span role="status">{!changed && data.status ? 'Saved' : ''}</span>{(changed || !data.status) && <button type="submit" className="ui-button ui-button-primary" disabled={!changed || saving.isLoading}>{saving.isLoading ? 'Saving…' : 'Save'}</button>}</div>
   </form>;

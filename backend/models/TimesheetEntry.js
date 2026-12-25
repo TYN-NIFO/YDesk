@@ -11,7 +11,7 @@ const timesheetEntrySchema = new mongoose.Schema({
   taskRef: { type: String, trim: true, maxlength: 40, default: '' },
   hours: { type: Number, required: true, min: 0.01, max: 24 },
   description: { type: String, required: true, trim: true, maxlength: 1000 },
-  source: { type: String, enum: ['web', 'bot'], required: true, default: 'web' },
+  source: { type: String, enum: ['web', 'bot', 'import'], required: true, default: 'web' },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   // Goes up by one on every change. Edits must send the version they read, so two writers

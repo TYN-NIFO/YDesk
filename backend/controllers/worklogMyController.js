@@ -3,38 +3,102 @@ import mongoose from 'mongoose';
 import ExcelJS from 'exceljs';
 import { z } from 'zod';
 import TimesheetEntry from '../models/TimesheetEntry.js';
+import TimesheetWeek from '../models/TimesheetWeek.js';
 import TimesheetPreference from '../models/TimesheetPreference.js';
+import LateEntryRequest from '../models/LateEntryRequest.js';
 import DailyStatus from '../models/DailyStatus.js';
 import Project from '../models/Project.js';
 import Activity from '../models/Activity.js';
 import { checkLists, overDay, present } from './timesheetController.js';
-import { addDays, dayProblem, istToday, roundHours } from '../services/timesheetRules.js';
+import { addDays, istToday, roundHours } from '../services/timesheetRules.js';
+import { entryDayProblem } from '../services/worklogGuards.js';
+import { decidableIds } from '../services/worklogAccess.js';
 import { getSettings } from '../services/worklogSettings.js';
 import { countedDays, daysIn, loadCalendar, weekStartOf } from '../services/worklogCalendar.js';
 import { hoursByProject } from '../services/worklogInsights.js';
 import { HttpError, audit, calendarDay, parse, run } from '../services/worklogHttp.js';
 
 const objectId = z.string().refine(value => mongoose.isValidObjectId(value), 'Invalid id');
+const monday = (value) => {
+  calendarDay(value, 'weekStart');
+  if (weekStartOf(value) !== value) throw new HttpError(400, 'weekStart must be a Monday');
+  return value;
+};
+
 export const myWeek = run('Load your week', async (req) => {
   const today = istToday();
   const weekStart = weekStartOf(calendarDay(req.query.date || today));
   const weekEnd = addDays(weekStart, 6);
   const me = req.user._id;
-  const settings = getSettings();
-  const [calendar, logged] = await Promise.all([
+  const settings = await getSettings();
+  const [calendar, week, requests, logged] = await Promise.all([
     loadCalendar([me], weekStart, weekEnd, settings),
+    TimesheetWeek.findOne({ employeeId: me, weekStart }).populate('decidedBy', 'name').lean(),
+    LateEntryRequest.find({ employeeId: me, date: { $gte: weekStart, $lte: weekEnd } }).sort({ createdAt: 1 }).lean(),
     TimesheetEntry.distinct('date', { employeeId: me, date: { $gte: weekStart, $lte: weekEnd } })
   ]);
+  const requestByDay = new Map(requests.map(request => [request.date, request])); // the newest one wins
   const counted = new Set(settings.exemptRoles.includes(req.user.role) ? [] : countedDays(req.user, weekStart, weekEnd, settings, today));
-  const days = daysIn(weekStart, weekEnd).map(day => {
+  const days = await Promise.all(daysIn(weekStart, weekEnd).map(async day => {
     const { kind, label, expected } = calendar.day(me, day);
-    const problem = dayProblem(day);
+    const problem = await entryDayProblem(me, day);
+    const request = requestByDay.get(day);
     return {
       date: day, kind, label, expected, editable: !problem, problem,
-      missing: counted.has(day) && expected > 0 && !logged.includes(day)
+      missing: counted.has(day) && expected > 0 && !logged.includes(day),
+      lateRequest: request ? { status: request.status, comment: request.comment, openUntil: request.openUntil } : null
     };
-  });
-  return { weekStart, today, expectedDailyHours: settings.expectedDailyHours, editWindowDays: settings.editWindowDays, days };
+  }));
+  return {
+    weekStart, today, expectedDailyHours: settings.expectedDailyHours, editWindowDays: settings.editWindowDays, weeklyApproval: settings.weeklyApproval, days,
+    week: settings.weeklyApproval && week ? { status: week.status, comment: week.comment, submittedAt: week.submittedAt, decidedAt: week.decidedAt, decidedBy: week.decidedBy?.name || null } : null
+  };
+});
+
+const needsApproval = async () => { if (!(await getSettings()).weeklyApproval) throw new HttpError(409, 'Weekly approval is switched off'); };
+export const submitWeek = run('Submit your week', async (req) => {
+  await needsApproval();
+  const weekStart = monday(req.body?.weekStart);
+  if (weekStart > istToday()) throw new HttpError(400, 'A future week cannot be submitted');
+  const key = { employeeId: req.user._id, weekStart };
+  if (!(await TimesheetEntry.exists({ employeeId: req.user._id, date: { $gte: weekStart, $lte: addDays(weekStart, 6) } }))) throw new HttpError(400, 'Nothing is logged in this week yet');
+  const fresh = { status: 'submitted', submittedAt: new Date(), decidedBy: null, decidedAt: null, comment: '' };
+  // Only a returned week can be sent again; one that is waiting or approved is left alone.
+  let week = await TimesheetWeek.findOneAndUpdate({ ...key, status: 'returned' }, { $set: fresh }, { new: true });
+  if (!week) {
+    try { week = await TimesheetWeek.create({ ...key, ...fresh }); } catch (error) {
+      if (error?.code === 11000) throw new HttpError(409, 'This week was already submitted');
+      throw error;
+    }
+  }
+  await audit(req, 'SUBMIT_TIMESHEET_WEEK', 'TIMESHEET_WEEK', week._id, { weekStart });
+  return { status: week.status };
+});
+
+export const recallWeek = run('Take back your week', async (req) => {
+  await needsApproval();
+  const weekStart = monday(req.body?.weekStart);
+  const week = await TimesheetWeek.findOneAndDelete({ employeeId: req.user._id, weekStart, status: 'submitted' });
+  if (!week) throw new HttpError(409, 'Only a week that is still waiting for approval can be taken back');
+  await audit(req, 'RECALL_TIMESHEET_WEEK', 'TIMESHEET_WEEK', week._id, { weekStart });
+  return { status: 'open' };
+});
+
+const requestSchema = z.object({ date: z.string(), reason: z.string().trim().min(1, 'Give a reason').max(500, 'The reason is too long (max 500 characters)') }).strict();
+export const requestLateEntry = run('Send the late entry request', async (req, res) => {
+  const { date, reason } = parse(requestSchema, req.body);
+  calendarDay(date);
+  if (date > istToday()) throw new HttpError(400, 'Future dates are not allowed');
+  if (!(await entryDayProblem(req.user._id, date))) throw new HttpError(400, 'This day is already open, so you can change it now');
+  if (await TimesheetWeek.exists({ employeeId: req.user._id, weekStart: weekStartOf(date), status: { $in: ['submitted', 'approved'] } })) throw new HttpError(400, 'This week was already submitted. Take it back, or ask your approver to return it.');
+  let request;
+  try { request = await LateEntryRequest.create({ employeeId: req.user._id, date, reason }); } catch (error) {
+    if (error?.code === 11000) throw new HttpError(409, 'You already have a request waiting for this day');
+    throw error;
+  }
+  await audit(req, 'REQUEST_LATE_ENTRY', 'LATE_ENTRY_REQUEST', request._id, { date });
+  res.status(201);
+  return { status: request.status };
 });
 
 export const myStatus = run('Load your plan', async (req) => {
@@ -44,7 +108,7 @@ export const myStatus = run('Load your plan', async (req) => {
     TimesheetEntry.find({ employeeId: req.user._id, date }).sort({ createdAt: 1 }).lean(),
     DailyStatus.findOne({ employeeId: req.user._id, date: { $lt: date, $gte: addDays(date, -7) }, next: { $ne: '' } }, 'date next').sort({ date: -1 }).lean()
   ]);
-  const { editWindowDays } = getSettings();
+  const { editWindowDays } = await getSettings();
   return {
     date, status, previous: previous ? { date: previous.date, next: previous.next } : null,
     done: (await present(entries)).map(entry => ({ _id: entry._id, project: entry.project?.name || '', activity: entry.activity?.name || '', hours: entry.hours, description: entry.description })),
@@ -61,7 +125,7 @@ const statusSchema = z.object({
 export const saveStatus = run('Save your plan', async (req) => {
   const { date, next, blocker, blockerProjectId } = parse(statusSchema, req.body);
   calendarDay(date);
-  const { editWindowDays } = getSettings();
+  const { editWindowDays } = await getSettings();
   if (date > istToday() || date < addDays(istToday(), -editWindowDays)) throw new HttpError(400, `A status can only be written for the last ${editWindowDays} days`);
   if (blocker && blockerProjectId && !(await Project.exists({ _id: blockerProjectId }))) throw new HttpError(400, 'Project not found');
   const key = { employeeId: req.user._id, date };
@@ -75,11 +139,20 @@ export const saveStatus = run('Save your plan', async (req) => {
   return { status };
 });
 
+export const resolveBlocker = run('Resolve the blocker', async (req) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw new HttpError(400, 'Invalid id');
+  const allowed = [req.user._id, ...(await decidableIds(req.user))];
+  const status = await DailyStatus.findOneAndUpdate({ _id: req.params.id, employeeId: { $in: allowed }, blocker: { $ne: '' }, blockerResolvedAt: null }, { $set: { blockerResolvedAt: new Date(), blockerResolvedBy: req.user._id } }, { new: true });
+  if (!status) throw new HttpError(404, 'Blocker not found, or already resolved');
+  await audit(req, 'RESOLVE_BLOCKER', 'DAILY_STATUS', status._id, { date: status.date });
+  return { resolved: true };
+});
+
 const pinSchema = z.object({ pins: z.array(z.object({ projectId: objectId, activityId: objectId }).strict()).max(12, 'You can pin at most 12') }).strict();
 const presentPins = async (employeeId, pins) => {
   const [projects, activities] = await Promise.all([Project.find({ _id: { $in: pins.map(pin => pin.projectId) } }, 'name active').lean(), Activity.find({ _id: { $in: pins.map(pin => pin.activityId) } }, 'name active').lean()]);
   const find = (list, id) => list.find(item => String(item._id) === String(id));
-  const shown = await Promise.all(pins.map(async pin => (await checkLists(pin.projectId, pin.activityId)) ? null : ({ projectId: pin.projectId, activityId: pin.activityId, project: find(projects, pin.projectId), activity: find(activities, pin.activityId) })));
+  const shown = await Promise.all(pins.map(async pin => (await checkLists(employeeId, pin.projectId, pin.activityId)) ? null : ({ projectId: pin.projectId, activityId: pin.activityId, project: find(projects, pin.projectId), activity: find(activities, pin.activityId) })));
   return shown.filter(Boolean); // a pin that can no longer be used is not offered
 };
 export const getPins = run('Load your pinned projects', async (req) => {
@@ -105,7 +178,7 @@ export const copyEntries = run('Copy entries', async (req) => {
   const skipped = [];
   let created = 0;
   for (const entry of source) {
-    let problem = dayProblem(to) || await checkLists(entry.projectId, entry.activityId) || await overDay(me, to, entry.hours);
+    let problem = await entryDayProblem(me, to) || await checkLists(me, entry.projectId, entry.activityId) || await overDay(me, to, entry.hours);
     if (!problem) {
       try {
         const copy = await TimesheetEntry.create({ employeeId: me, date: to, projectId: entry.projectId, activityId: entry.activityId, taskRef: entry.taskRef, hours: entry.hours, description: entry.description, source: 'web', createdBy: me, updatedBy: me });

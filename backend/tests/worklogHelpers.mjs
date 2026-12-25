@@ -15,6 +15,7 @@ const { default: User } = await import('../models/User.js');
 const { default: Project } = await import('../models/Project.js');
 const { default: Activity } = await import('../models/Activity.js');
 const { default: TimesheetEntry } = await import('../models/TimesheetEntry.js');
+const { default: TimesheetSettings } = await import('../models/TimesheetSettings.js');
 const rules = await import('../services/timesheetRules.js');
 const { weekStartOf } = await import('../services/worklogCalendar.js');
 
@@ -28,7 +29,7 @@ let server;
 export async function start() {
   database = await MongoMemoryServer.create({ instance: { launchTimeout: 60000 } });
   await mongoose.connect(database.getUri());
-  await Promise.all(['TimesheetEntry', 'DailyStatus', 'TimesheetPreference'].map(name => mongoose.model(name).init())); // the unique indexes must exist before the tests rely on them
+  await Promise.all(['TimesheetEntry', 'TimesheetWeek', 'LateEntryRequest', 'DailyStatus', 'TimesheetEmail', 'ProjectAssignment', 'TimesheetPreference', 'TimesheetSettings'].map(name => mongoose.model(name).init())); // the unique indexes must exist before the tests rely on them
   server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   world.base = `http://127.0.0.1:${server.address().port}`;
@@ -49,7 +50,11 @@ export async function start() {
   world.beta = await Project.create({ name: 'Beta', code: 'BET' });
   world.meeting = await Activity.create({ name: 'Meeting', code: 'MTG' });
   world.build = await Activity.create({ name: 'Build', code: 'BLD' });
+  // Every day is a working day in the tests, so they pass whatever weekday they run on.
+  await TimesheetSettings.create({ key: 'default', workingDays: [0, 1, 2, 3, 4, 5, 6] });
 }
+
+export const approvals = on => TimesheetSettings.updateOne({ key: 'default' }, { weeklyApproval: on });
 
 export async function stop() {
   if (server) await new Promise(resolve => server.close(resolve));

@@ -1,0 +1,37 @@
+name: Timesheet emails
+
+# Asks the backend to send whatever is due: evening reminders and the Friday summary.
+# The backend decides by the reminder time in Timesheet admin and never emails anyone twice,
+# so running it often is safe. Does nothing until the TIMESHEET_EMAILS_ENABLED variable is "true".
+on:
+  schedule:
+    - cron: '0,30 10-17 * * *' # 15:30 to 23:00 in India
+  workflow_dispatch:
+    inputs:
+      send:
+        description: Send real emails (otherwise only counts who would get one)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: timesheet-emails
+  cancel-in-progress: false
+
+jobs:
+  emails:
+    if: github.event_name == 'workflow_dispatch' || vars.TIMESHEET_EMAILS_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ask the backend to send what is due
+        env:
+          URL: ${{ vars.TIMESHEET_EMAILS_API_URL }}
+          TOKEN: ${{ secrets.TIMESHEET_JOB_TOKEN }}
+          DRY_RUN: ${{ (github.event_name == 'schedule' || inputs.send) && 'false' || 'true' }}
+        run: |
+          case "$URL" in https://*) ;; *) echo "TIMESHEET_EMAILS_API_URL must be an https address"; exit 1 ;; esac
+          curl --fail-with-body --silent --show-error --max-time 120 -X POST "$URL" \
+            -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d "{\"dryRun\": $DRY_RUN}"

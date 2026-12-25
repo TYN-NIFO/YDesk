@@ -4,8 +4,11 @@ import TimesheetEntry from '../models/TimesheetEntry.js';
 import Project from '../models/Project.js';
 import Activity from '../models/Activity.js';
 import AuditLog from '../models/AuditLog.js';
+import { MAX_DAY_HOURS, MAX_RANGE_DAYS, addDays, daysBetween, isCalendarDay, istToday, roundHours } from '../services/timesheetRules.js';
+import { entryDayProblem } from '../services/worklogGuards.js';
+import { getSettings } from '../services/worklogSettings.js';
+import { mayUseProject } from '../services/worklogAccess.js';
 import { isInternalMcpRequest } from '../mcp/internal.js';
-import { MAX_DAY_HOURS, MAX_RANGE_DAYS, addDays, dayProblem, daysBetween, editWindowDays, isCalendarDay, istToday, roundHours } from '../services/timesheetRules.js';
 
 // Timesheet entries for the signed-in employee. Everything here works on the caller's own entries only.
 // Work descriptions are never written to logs or the audit trail (BRD FR-80, privacy).
@@ -24,7 +27,7 @@ const updateSchema = z.object({ ...fields, version: z.number().int().min(1, 'ver
 
 const fail = (res, status, error, extra = {}) => res.status(status).json({ error, ...extra });
 const issues = parsed => parsed.error.issues.map(issue => issue.message).join('; ');
-const hoursProblem = (hours) => {
+export const hoursProblem = (hours) => {
   const rounded = roundHours(hours);
   if (!(rounded > 0)) return 'Hours must be greater than 0';
   if (rounded > MAX_DAY_HOURS) return `Hours cannot be more than ${MAX_DAY_HOURS}`;
@@ -52,11 +55,12 @@ const dayTotal = async (employeeId, date, excludeId) => {
 };
 
 // The project and activity must exist, be active (only if they are being newly picked), and fit together.
-export const checkLists = async (projectId, activityId, previous) => {
+export const checkLists = async (employeeId, projectId, activityId, previous) => {
   const [project, activity] = await Promise.all([Project.findById(projectId).lean(), Activity.findById(activityId).lean()]);
   if (!project) return 'Project not found';
   if (!activity) return 'Activity not found';
   if (!project.active && String(previous?.projectId) !== String(projectId)) return 'That project is no longer active';
+  if (String(previous?.projectId) !== String(projectId) && !(await mayUseProject(employeeId, projectId))) return 'That project is not assigned to you';
   if (!activity.active && String(previous?.activityId) !== String(activityId)) return 'That activity is no longer active';
   // An unchanged pair stays valid even if an administrator has since moved the activity to another project.
   const unchanged = String(previous?.projectId) === String(projectId) && String(previous?.activityId) === String(activityId);
@@ -106,7 +110,7 @@ export const listEntries = async (req, res) => {
     const totals = {};
     for (const entry of entries) totals[entry.date] = roundHours((totals[entry.date] || 0) + entry.hours);
     // today and editableFrom tell the screen which days can still be changed, so it never has to guess.
-    res.json({ from, to, today, editableFrom: addDays(today, -editWindowDays()), items: await present(entries), totals });
+    res.json({ from, to, today, editableFrom: addDays(today, -(await getSettings()).editWindowDays), items: await present(entries), totals });
   } catch (error) {
     console.error('List timesheet entries failed:', error.message);
     fail(res, 500, 'Failed to fetch timesheet entries');
@@ -121,13 +125,13 @@ export const saveEntry = async (req, res) => {
   const { date, projectId, activityId, description } = parsed.data;
   const taskRef = parsed.data.taskRef || '';
   const hours = roundHours(parsed.data.hours);
-  const problem = dayProblem(date) || hoursProblem(parsed.data.hours);
-  if (problem) return fail(res, 400, problem);
   try {
+    const problem = (await entryDayProblem(req.user._id, date)) || hoursProblem(parsed.data.hours);
+    if (problem) return fail(res, 400, problem);
     const key = { employeeId: req.user._id, date, projectId, activityId, taskRef };
     const existing = await TimesheetEntry.findOne(key);
     if (existing) return await alreadyLogged(res, existing);
-    const listProblem = await checkLists(projectId, activityId);
+    const listProblem = await checkLists(req.user._id, projectId, activityId);
     if (listProblem) return fail(res, 400, listProblem);
     const totalProblem = await overDay(req.user._id, date, hours);
     if (totalProblem) return fail(res, 400, totalProblem);
@@ -167,7 +171,7 @@ export const updateEntry = async (req, res) => {
     if (!entry) return fail(res, 404, 'Entry not found', { code: 'ENTRY_DELETED' });
     if (entry.version !== version) return await changedElsewhere(req, res, entry._id);
     // Both the day it is on now and the day it is moving to must be inside the edit window.
-    const problem = dayProblem(entry.date) || (changes.date && dayProblem(changes.date)) || ('hours' in changes && hoursProblem(changes.hours));
+    const problem = (await entryDayProblem(req.user._id, entry.date)) || (changes.date && await entryDayProblem(req.user._id, changes.date)) || ('hours' in changes && hoursProblem(changes.hours));
     if (problem) return fail(res, 400, problem);
 
     const next = {
@@ -178,7 +182,7 @@ export const updateEntry = async (req, res) => {
       hours: 'hours' in changes ? roundHours(changes.hours) : entry.hours,
       description: changes.description ?? entry.description
     };
-    const listProblem = await checkLists(next.projectId, next.activityId, entry);
+    const listProblem = await checkLists(req.user._id, next.projectId, next.activityId, entry);
     if (listProblem) return fail(res, 400, listProblem);
     const totalProblem = await overDay(req.user._id, next.date, next.hours, entry._id);
     if (totalProblem) return fail(res, 400, totalProblem);
@@ -211,7 +215,7 @@ export const deleteEntry = async (req, res) => {
   try {
     const entry = await TimesheetEntry.findOne({ _id: req.params.id, employeeId: req.user._id });
     if (!entry) return fail(res, 404, 'Entry not found');
-    const problem = dayProblem(entry.date);
+    const problem = await entryDayProblem(req.user._id, entry.date);
     if (problem) return fail(res, 400, problem);
     await TimesheetEntry.deleteOne({ _id: entry._id });
     await audit(req, 'DELETE_TIMESHEET_ENTRY', entry);
