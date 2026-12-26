@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useDispatch, useSelector } from 'react-redux';
-import { LayoutDashboard, CalendarDays, FilePlus2, ShieldCheck, Clock, Settings, LogOut, Users, UserCheck, BarChart3, Briefcase, ClipboardList, Receipt } from 'lucide-react';
+import { LayoutDashboard, CalendarDays, FilePlus2, ShieldCheck, Clock, Settings, LogOut, Users, UserCheck, BarChart3, Briefcase, ClipboardList, Receipt, AlertTriangle } from 'lucide-react';
 import { RootState } from '@/lib/store';
 import { useGetTimesheetStatusQuery } from '@/lib/api';
 import authService from '@/lib/authService';
@@ -20,8 +20,8 @@ export default function TopNav() {
   const dispatch = useDispatch();
   const pathname = usePathname();
   const router = useRouter();
-  // Finance and admin see every project; anyone else gets the Projects link only when they manage a project.
-  const seesAll = hasRole(user, 'admin', 'finance_manager');
+  // HR, finance and admin see every project; anyone else gets the Projects link only when they manage a project.
+  const seesAll = hasRole(user, 'admin', 'hr', 'finance_manager');
   const managed = useGetProjectProgressListQuery({}, { skip: !user || !isAuthenticated || seesAll });
   const showProjects = seesAll || (managed.data?.items?.length ?? 0) > 0;
   // The timesheet link shows only once the server has switched the timesheet on.
@@ -58,7 +58,10 @@ export default function TopNav() {
     ],
     hr: [
       { href: '/leave-approvals', label: 'Leave approvals', icon: CalendarDays },
-      ...(timesheet?.enabled ? [{ href: '/team', label: 'Team', icon: UserCheck }, { href: '/insights', label: 'Insights', icon: BarChart3 }] : [])
+      { href: '/admin/users', label: 'People', icon: Users },
+      { href: '/admin/holidays', label: 'Holidays', icon: CalendarDays },
+      ...(showProjects ? [{ href: '/admin/projects', label: 'Clients & projects', icon: ClipboardList }, { href: '/projects', label: 'Projects', icon: Briefcase }] : []),
+      ...(timesheet?.enabled ? [{ href: '/timesheet/overview', label: 'Timesheets', icon: Clock }, { href: '/team/reports', label: 'Team reports', icon: ClipboardList }] : [])
     ],
     finance_manager: [
       { href: '/finance', label: 'Claims', icon: Receipt },
@@ -69,6 +72,7 @@ export default function TopNav() {
       { href: '/admin', label: 'Dashboard', icon: LayoutDashboard },
       { href: '/admin/users', label: 'People', icon: Users },
       { href: '/leave-approvals', label: 'Leave', icon: CalendarDays },
+      { href: '/admin/holidays', label: 'Holidays', icon: CalendarDays },
       { href: '/timesheet/overview', label: 'Timesheets', icon: Clock },
       ...(timesheet?.enabled ? [{ href: '/team', label: 'Team', icon: UserCheck }, { href: '/insights', label: 'Insights', icon: BarChart3 }, { href: '/admin/timesheet', label: 'Timesheet admin', icon: Settings }] : []),
       ...(showProjects ? [{ href: '/projects', label: 'Projects', icon: Briefcase }] : [])
@@ -81,18 +85,15 @@ export default function TopNav() {
       <a className="skip-link" href="#main-content">Skip to content</a>
       <div className="workspace-topbar">
         <Link href={homeFor(user)} className="desk-brand" aria-label="YDesk home"><span className="desk-emblem small">y<span /></span><span>YDesk<small>The Yellow Network</small></span></Link>
+        {available.length > 1 && (
+          <div className="workspace-switcher" role="group" aria-label="Workspace">
+            {available.map(space => (
+              <button key={space} type="button" onClick={() => choose(space)} aria-pressed={space === current}>{WORKSPACE_LABELS[space]}</button>
+            ))}
+          </div>
+        )}
         <div className="workspace-account"><div className="account-avatar" aria-hidden="true">{user.name.split(/\s+/).filter(Boolean).map(part => part[0]).slice(0, 2).join('').toUpperCase()}</div><div className="account-name"><span>{user.name}</span><small>{roleLabels(user)}</small></div><Link href="/settings" className="icon-button" aria-label="Account settings"><Settings size={19} /></Link><button className="icon-button" aria-label="Sign out of all sessions" title="Sign out of all sessions" onClick={async () => { await authService.logout(); router.replace('/login'); }}><LogOut size={19} /></button></div>
       </div>
-      {available.length > 1 && (
-        <div className="workspace-switcher flex flex-wrap items-center gap-2 px-4 pb-2" role="group" aria-label="Workspace">
-          {available.map(space => (
-            <button key={space} type="button" onClick={() => choose(space)} aria-pressed={space === current}
-              className={`min-h-10 rounded-full border px-3 py-1 text-sm font-medium transition ${space === current ? 'border-transparent bg-[var(--ui-ink)] text-white' : 'border-[var(--ui-line)] bg-white text-[var(--ui-ink)] hover:bg-gray-50'}`}>
-              {WORKSPACE_LABELS[space]}
-            </button>
-          ))}
-        </div>
-      )}
       <nav className="workspace-navigation" aria-label="Main navigation">{links.map(link => <Link key={link.href} href={link.href} className={isActive(link.href) ? 'active' : ''} aria-current={isActive(link.href) ? 'page' : undefined}><link.icon size={17} strokeWidth={1.8} />{link.label}</Link>)}</nav>
     </header>
   );

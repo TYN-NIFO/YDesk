@@ -16,7 +16,7 @@ import { present } from './timesheetController.js';
 
 // Read-only views of other people's timesheets, and the Excel export. Only employees log time; everyone
 // else (manager, finance manager, admin) looks at it here and cannot change a single entry.
-//   admin, finance manager: all employees      manager (project manager): their team only (see services/teams.js)
+//   admin, HR, finance manager: all employees      manager (project manager): their team only (see services/teams.js)
 
 const MAX_EXPORT_ROWS = 50000;
 const fail = (res, status, error) => res.status(status).json({ error });
@@ -25,8 +25,8 @@ const fail = (res, status, error) => res.status(status).json({ error });
 const visibleEmployeeFilter = async (user) => {
   // Everybody with an account logs their own time (every account holds the employee role).
   const filter = { roles: 'employee', isActive: true };
-  // A manager sees their team only. Someone who is also admin or finance sees everyone.
-  if (hasRole(user, 'manager') && !hasRole(user, 'admin', 'finance_manager')) filter._id = { $in: await teamIdsOf(user) };
+  // A manager sees their team only. Someone who is also admin, HR or finance sees everyone.
+  if (hasRole(user, 'manager') && !hasRole(user, 'admin', 'hr', 'finance_manager')) filter._id = { $in: await teamIdsOf(user) };
   return filter;
 };
 

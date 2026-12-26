@@ -105,7 +105,7 @@ test('the final approver finishes a request the Manager approved', async () => {
   assert.equal(stored.approval.decidedStep, 'final');
   assert.equal(stored.approval.approvedBy.toString(), users.admin._id.toString());
   assert.equal(stored.approval.managerApprovedByName, 'Sue Manager', 'who approved first stays on the record');
-  assert.equal((await decide(users.admin, ann)).status, 403, 'a decided request cannot be decided again');
+  assert.equal((await decide(users.admin, ann)).status, 409, 'a decided request cannot be decided again (LV-001)');
 });
 
 test('a Manager rejecting ends the request and it never reaches the final approver', async () => {
@@ -116,7 +116,7 @@ test('a Manager rejecting ends the request and it never reaches the final approv
   assert.equal(stored.status, 'rejected');
   assert.equal(stored.approval.decidedStep, 'manager');
   assert.deepEqual(await pendingFor(users.admin), []);
-  assert.equal((await decide(users.admin, cat)).status, 403);
+  assert.equal((await decide(users.admin, cat)).status, 409, 'a rejected request cannot be decided again');
 });
 
 test('after the Manager approves, the employee can no longer edit or delete the request', async () => {

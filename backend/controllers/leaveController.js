@@ -376,8 +376,16 @@ const approveLeave = async (req, res) => {
       });
     }
 
+    // A request that is already decided (LV-001). Only approvers reach this route, so saying so reveals nothing new.
+    if (leave.status !== 'submitted') {
+      return res.status(409).json({ error: 'Leave already decided', details: 'This leave request was already approved or rejected' });
+    }
+
     // Check authorization: which step is this person allowed to decide?
     const step = await approvalStep(req.user, leave);
+    if (!step && String(leave.employeeId?._id || leave.employeeId) === String(req.user._id)) {
+      return res.status(403).json({ error: 'You cannot decide your own leave request', errorCode: 'LV-002' });
+    }
     if (!step) {
       return res.status(403).json({
         error: 'Access denied',

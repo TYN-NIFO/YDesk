@@ -12,7 +12,7 @@ Every person has one account with a list of roles (`roles`). **Employee is alway
 | Manager | Manager (`/manager`) | Step 1 of leave for their team, with the hours of the 7 days before each request beside it; team daily reports, team timesheets, team claims (view only), projects they manage |
 | HR | HR | Final approval of leave. HR screens (people, timesheet extract) are a follow-up task; HR is not yet a timesheet viewer |
 | Finance manager | Finance (`/finance`) | Claim review and payment, timesheet view and export, all projects |
-| Administrator | Admin (`/admin`) | People and roles, projects, holidays, analytics; final approval of leave |
+| Administrator | Admin (`/admin`) | People and roles, projects, analytics; final approval of leave |
 
 A person with extra roles sees a workspace switcher under the header ("My workspace" and one button per extra role); a person with only the Employee role sees no switcher. The menu changes with the workspace. Opening a page of another workspace (a link or bookmark) switches the menu to it.
 
@@ -43,9 +43,33 @@ Run it per account first, check the result, then continue with the rest.
 
 The access token is kept in memory only; nothing is written to `localStorage`. The httpOnly refresh cookie restores the session after a reload, and the app shows nothing until that check has finished, so a signed-in person never sees the login page flash up.
 
-The server enforces access independently of navigation. `/leave-approvals` is the approvers' queue, analytics and holidays (admin); `/leave-dashboard` is each person's own time off. Feedback handler/summary capabilities remain explicit account grants, independent of role.
+The server enforces access independently of navigation. `/leave-approvals` is the approvers' queue and analytics (admin); `/admin/holidays` is the holiday list (HR and admin); `/leave-dashboard` is each person's own time off. Feedback handler/summary capabilities remain explicit account grants, independent of role.
 
 Google SSO binds to an existing active account; it preserves the existing roles and capabilities. Additional Google login addresses require explicit alias mapping. Never create a second user just to attach another login email. `frontend/src/lib/roles.ts` is the shared navigation/capability mapping; backend middleware remains authoritative.
+
+## HR screens
+
+HR has its own workspace (the HR button next to My workspace). Everything below is also open to Admin, apart from the limits listed.
+
+- **People** (`/admin/users`): HR onboards a person (name, work email, department, roles, first password), edits their roles, department and team, and deactivates or activates them. A deactivated person cannot sign in and their sessions end; their entries, leave and claims stay. The list can be searched and filtered by status and role.
+- **Limits for HR:** only an Admin gives or removes the Admin role or changes an administrator's account (HR does not see the Admin tick box or those rows' actions). Nobody changes their own roles, and nobody deactivates their own account. Resetting a password and deleting a person permanently stay with Admin.
+- **Clients and projects** (`/admin/projects`): HR creates and changes clients, projects and activities, assigns each project's Manager and team, and sees retired items. **Projects** (`/projects`) shows the progress of every project.
+- **Timesheets** (`/timesheet/overview`) and **Team reports** (`/team/reports`): HR sees every team member (a Manager sees only their team, even when also HR) and can export to Excel. Nobody but the team member changes an entry.
+- **Audit:** every onboarding, change, activation and deactivation records who did it and when. A role change keeps the roles before and after.
+- **Not HR's:** timesheet settings and corrections (`/admin/timesheet`), policies stay with Admin.
+- **Menu:** Leave approvals, People, Holidays, Clients & projects, Projects, Timesheets and Team reports. Team and Insights are Admin only: HR has no menu link, is refused if it types the address, and the server refuses HR too (a Manager who is also HR still has the Team screen as a Manager).
+- **Holidays:** HR (and Admin) add, change or remove holidays on the Holidays screen. There is one holiday list: the time off and team calendars and the timesheet week all read it, so a change shows everywhere, and open screens refresh when the person returns to the tab.
+- **Local test account:** `hr@example.test`, added to `.dev-local/seed-local.mjs`.
+
+## Error codes
+
+Every refusal a person sees under `/api` that matches a known case carries an error code and a plain message, for example `TS-001: A day cannot have more than 24 hours.` The response keeps its old fields and adds `errorCode`, the managed `error` wording, `help` (if HR wrote some) and `reason` (the specific detail, such as "this day already has 24"). Server faults (5xx) and cases with no code are left as they were.
+
+- **Starting list:** AUTH-001, 002, 004 (AUTH-003 is retired), TS-001 to TS-007, LV-001, LV-002, CLM-001, USR-001, and the four queue codes Q-001 to Q-004 (the bot queue is not built yet). TS-006 (same entry twice), TS-007 (day closed for changes) and CLM-001 (own claim) were added during the build and are to be confirmed in the BRD.
+- **No screen:** there is no Error codes screen for any role. The wording is managed in the `ErrorCode` collection through the `/api/error-codes` endpoints (Admin only), which no screen uses now.
+- **Where the wording lives:** the `ErrorCode` collection, seeded on start-up from `backend/services/errorCodes.js` without overwriting anything HR changed. Which refusal is which code is the rules table in the same file; a call site can also name its code (`errorCode`, as TS-005 and LV-002 do).
+- **Privacy:** events hold the code, person, time and route only. Work descriptions never appear in a message, an event or the audit trail. The assistant tools (MCP) read the raw wording and are not touched.
+- **Not built yet:** retry, close and note on queue items (BRD FR-102) wait for the bot queue.
 
 ## Attendance dates
 

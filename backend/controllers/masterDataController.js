@@ -9,7 +9,7 @@ import User from '../models/User.js';
 import { hasRole } from '../lib/roles.js';
 
 // Clients, projects and activities: the lists that timesheet entries are booked against.
-// Everyone signed in can read the active ones; only administrators change them.
+// Everyone signed in can read the active ones; HR and administrators change them.
 // Nothing is ever deleted: an item is deactivated and stays on old entries (BRD FR-03).
 
 const MAX_PAGE_SIZE = 1000; // the screens load whole lists, so keep the number of requests low
@@ -77,8 +77,8 @@ const makeHandlers = (kind, Model, label) => {
       const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
       const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 100, 1), MAX_PAGE_SIZE);
       const filter = {};
-      // Inactive items are only for administrators (to manage them); everyone else sees what can be picked.
-      const includeInactive = req.query.includeInactive === 'true' && hasRole(req.user, 'admin');
+      // Inactive items are only for HR and administrators (to manage them); everyone else sees what can be picked.
+      const includeInactive = req.query.includeInactive === 'true' && hasRole(req.user, 'admin', 'hr');
       if (!includeInactive) filter.active = true;
       if (kind === 'project' && req.query.clientId && mongoose.isValidObjectId(req.query.clientId)) filter.clientId = req.query.clientId;
       // mine=true leaves out projects that are limited to other people (for the timesheet picker).

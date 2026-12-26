@@ -94,34 +94,6 @@ export function LateRequest({ day }: { day: Day }) {
   </>;
 }
 
-function StatusForm({ data }: { data: MyStatus }) {
-  const [next, setNext] = useState(data.status?.next || '');
-  const [blocker, setBlocker] = useState(data.status?.blocker || '');
-  const [project, setProject] = useState(data.status?.blockerProjectId || '');
-  const [save, saving] = useSaveMyStatusMutation();
-  const projects = useGetProjectsQuery({ limit: 1000, mine: true });
-  const changed = next !== (data.status?.next || '') || blocker !== (data.status?.blocker || '') || project !== (data.status?.blockerProjectId || '');
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    try { await save({ date: data.date, next, blocker, blockerProjectId: blocker.trim() && project ? project : null }).unwrap(); toast.success('Plan saved'); } catch (error) { toast.error(errorText(error, 'Could not save your plan')); }
-  };
-  if (!data.editable) return <dl className={styles.read}><div><dt>Next</dt><dd>{next || 'Nothing written'}</dd></div><div><dt>Blocked by</dt><dd>{blocker || 'Nothing'}</dd></div></dl>;
-  return <form onSubmit={submit} className={styles.form}>
-    {data.previous && <p className={styles.planned} style={{ margin: 0 }}><b>Your plan from {showDay(data.previous.date, { weekday: 'long' })}</b>{data.previous.next}</p>}
-    <div><label htmlFor="status-next">What is next?</label><textarea id="status-next" className="ui-control" rows={2} maxLength={1000} value={next} onChange={event => setNext(event.target.value)} /></div>
-    <div><label htmlFor="status-blocker">Is anything blocking you?</label><textarea id="status-blocker" className="ui-control" rows={2} maxLength={1000} placeholder="Leave empty if not" value={blocker} onChange={event => setBlocker(event.target.value)} />{data.status?.blockerResolvedAt && blocker === data.status.blocker && <p className={styles.source}>Marked as resolved</p>}</div>
-    {blocker.trim() && <div><label htmlFor="status-project">Which project?</label><CategorySelect id="status-project" value={project} items={projects.data?.items || []} placeholder="Choose a project" emptyLabel="No particular project" onChange={setProject} /></div>}
-    <div className={styles.save}><span role="status">{!changed && data.status ? 'Saved' : ''}</span>{(changed || !data.status) && <button type="submit" className="ui-button ui-button-primary" disabled={!changed || saving.isLoading}>{saving.isLoading ? 'Saving…' : 'Save'}</button>}</div>
-  </form>;
-}
-export function DailyStatusCard({ day }: { day: string }) {
-  const query = useGetMyStatusQuery(day);
-  const data = query.currentData;
-  return <section className={styles.note}><h2>Plan and blockers</h2>
-    {data ? <StatusForm key={`${data.date}${data.status?._id || ''}`} data={data} /> : query.isError ? <p className={styles.read} role="alert">Could not load your plan. <button type="button" className="underline" onClick={() => query.refetch()}>Try again</button></p> : <p className={styles.read}>Loading…</p>}
-  </section>;
-}
-
 const moveMonth = (month: string, by: number) => { const [year, number] = month.split('-').map(Number); return new Date(Date.UTC(year, number - 1 + by, 1)).toISOString().slice(0, 7); };
 export function MonthCard() {
   const thisMonth = istToday().slice(0, 7);

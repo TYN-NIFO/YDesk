@@ -1,7 +1,9 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CheckCircle, ChevronLeft, ChevronRight, Clock, Users, type LucideIcon } from 'lucide-react';
+import KpiRow, { type KpiTone } from '../ui/KpiRow';
+import { PageHeading } from '../ui/WorkspaceUI';
 import { addDays, showDay, showWeek, weekStartOf } from '@/lib/days';
 import { categoryOf } from '@/lib/listCategories';
 import type { NamedHours } from '@/lib/worklogApi';
@@ -12,8 +14,8 @@ export function Tag({ tone = 'plain', children }: { tone?: keyof typeof TONES; c
   return <span className={styles.tag} style={{ color: TONES[tone] }}>{children}</span>;
 }
 
-export function PageTop({ title, onBack, children }: { title: string; onBack?: () => void; children?: ReactNode }) {
-  return <>{onBack && <button type="button" className={styles.back} onClick={onBack}><ArrowLeft size={15} aria-hidden="true" />Back to workspace</button>}<header className={styles.top}><h1>{title}</h1>{children}</header></>;
+export function PageTop({ title, description, icon, onBack, children }: { title: string; description?: string; icon?: LucideIcon; onBack?: () => void; children?: ReactNode }) {
+  return <PageHeading title={title} description={description} icon={icon} onBack={onBack} actions={children} />;
 }
 
 export function Tabs<Id extends string>({ label, tabs, value, onChange }: { label: string; tabs: { id: Id; label: string; count?: number }[]; value: Id; onChange: (id: Id) => void }) {
@@ -35,8 +37,11 @@ export function Card({ title, note, actions, children }: { title: string; note?:
   return <section className={styles.panel}><div className={styles.panelTop}><div><h2>{title}</h2>{note && <p>{note}</p>}</div>{actions}</div>{children}</section>;
 }
 
+const FIGURE_LOOK: { icon: LucideIcon; tone: KpiTone }[] = [
+  { icon: Clock, tone: 'slate' }, { icon: Users, tone: 'blue' }, { icon: CheckCircle, tone: 'green' }, { icon: AlertTriangle, tone: 'yellow' },
+];
 export function Figures({ items }: { items: { label: string; value: string }[] }) {
-  return <dl className={styles.figures}>{items.map(item => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>;
+  return <KpiRow kpis={items.map((item, index) => ({ label: item.label, value: item.value, ...FIGURE_LOOK[index % FIGURE_LOOK.length] }))} />;
 }
 
 export function Stepper({ value, today, step, onChange }: { value: string; today: string; step: 'day' | 'week'; onChange: (day: string) => void }) {

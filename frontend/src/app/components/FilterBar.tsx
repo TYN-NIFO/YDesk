@@ -64,9 +64,9 @@ export default function FilterBar({
   const hasActiveFilters = Object.values(filters).some(value => value !== '');
 
   return (
-    <div className={`bg-white border border-gray-200 rounded-lg shadow-sm ${className}`}>
+    <div className={`ui-filterbar ${className}`}>
       {/* Filter Header */}
-      <div className="flex items-center justify-between p-4 border-b border-gray-200">
+      <div className="ui-filterbar-head flex items-center justify-between px-4 py-2.5">
         <div className="flex items-center space-x-2">
           <Filter className="w-5 h-5 text-gray-500" />
           <h3 className="text-sm font-medium text-gray-900">Filters</h3>

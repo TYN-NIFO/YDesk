@@ -1,5 +1,6 @@
 'use client';
 
+import { format } from 'date-fns';
 import { PageHeading } from './ui/WorkspaceUI';
 
 import { useState } from 'react';
@@ -33,6 +34,9 @@ import CategoryManager from './CategoryManager';
 import TravelGuidelines from './TravelGuidelines';
 import ClaimAmountBreakdown from './ClaimAmountBreakdown';
 import { parseClaimStats } from '@/lib/claimStats';
+import { formatCurrency } from '@/lib/currencyConverter';
+import { claimStatusClasses, claimStatusLabel } from './claimStatus';
+import KpiRow from './ui/KpiRow';
 
 export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState('overview');
@@ -78,61 +82,33 @@ export default function AdminDashboard() {
       case 'overview':
         return (
           <div className="space-y-6">
-            {/* Statistics Cards */}
-            <div className="ui-kpi-grid">
-              <div className="ui-kpi-card">
-                <span className="ui-kpi-icon bg-blue-100 text-blue-600"><FileText size={18} /></span>
-                <div className="ui-kpi-body">
-                  <p className="ui-kpi-label">Total Claims</p>
-                  <p className="ui-kpi-value">{stats.total}</p>
-                </div>
-              </div>
-
-              <div className="ui-kpi-card">
-                <span className="ui-kpi-icon bg-yellow-100 text-yellow-600"><Clock size={18} /></span>
-                <div className="ui-kpi-body">
-                  <p className="ui-kpi-label">Pending</p>
-                  <p className="ui-kpi-value">{stats.pending}</p>
-                </div>
-              </div>
-
-              <div className="ui-kpi-card">
-                <span className="ui-kpi-icon bg-green-100 text-green-600"><CheckCircle size={18} /></span>
-                <div className="ui-kpi-body">
-                  <p className="ui-kpi-label">Approved</p>
-                  <p className="ui-kpi-value">{stats.approved}</p>
-                </div>
-              </div>
-
-              <div className="ui-kpi-card">
-                <span className="ui-kpi-icon bg-red-100 text-red-600"><AlertCircle size={18} /></span>
-                <div className="ui-kpi-body">
-                  <p className="ui-kpi-label">Rejected</p>
-                  <p className="ui-kpi-value">{stats.rejected}</p>
-                </div>
-              </div>
-            </div>
+            {/* Summary: four counts, then the four amounts */}
+            <KpiRow
+              kpis={[
+                { label: 'Total claims', value: stats.total, icon: FileText, tone: 'slate' },
+                { label: 'Awaiting review', value: stats.pending, icon: Clock, tone: 'yellow' },
+                { label: 'Approved', value: stats.approved, icon: CheckCircle, tone: 'green' },
+                { label: 'Rejected', value: stats.rejected, icon: AlertCircle, tone: 'red' },
+              ]}
+            />
 
             {/* Amount Breakdown */}
-            <ClaimAmountBreakdown stats={stats} includeTotal totalLabel="Total Claimed" />
+            <ClaimAmountBreakdown includeTotal stats={stats} />
 
             {/* Recent Claims */}
-            <div className="ui-panel bg-white rounded-lg shadow">
-              <div className="px-6 py-4 border-b border-gray-200">
-                <h2 className="text-lg font-medium text-gray-900">Recent Claims</h2>
+            <section className="ui-form-section">
+              <div className="ui-section-heading">
+                <div className="ui-section-title">
+                  <span className="ui-section-icon"><FileText size={18} /></span>
+                  <div><h2>Recent claims</h2><p>The latest claims from everyone</p></div>
+                </div>
               </div>
 
-              <div className="p-6">
+              <div>
                 {claimsLoading ? (
-                  <div className="flex items-center justify-center py-8">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-                    <span className="ml-2">Loading claims...</span>
-                  </div>
+                  <div className="ui-section-content text-center text-sm text-[var(--ui-muted)]" role="status">Loading claims…</div>
                 ) : claimsError ? (
-                  <div className="text-center py-8">
-                    <AlertCircle className="h-12 w-12 text-red-500 mx-auto mb-4" />
-                    <p className="text-red-600">Failed to load claims</p>
-                  </div>
+                  <div className="ui-section-content"><div className="ui-empty" role="alert"><span className="ui-empty-icon"><AlertCircle size={22} /></span><h3>Could not load claims</h3><p>Refresh the page in a few seconds.</p></div></div>
                 ) : claims && claims.length > 0 ? (
                   <div className="overflow-x-auto">
                     <table className="ui-table ui-table-cards min-w-full divide-y divide-gray-200">
@@ -144,7 +120,7 @@ export default function AdminDashboard() {
                           <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                             Category
                           </th>
-                          <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          <th className="ui-table-th px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
                             Amount
                           </th>
                           <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
@@ -154,7 +130,7 @@ export default function AdminDashboard() {
                             Date
                           </th>
                           <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                            Actions
+                            <span className="sr-only">Actions</span>
                           </th>
                         </tr>
                       </thead>
@@ -167,22 +143,14 @@ export default function AdminDashboard() {
                             <td data-label="Category" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                               {claim.category}
                             </td>
-                            <td data-label="Amount" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                              ₹{claim.grandTotal?.toLocaleString() || '0'}
+                            <td data-label="Amount" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right tabular-nums">
+                              {formatCurrency(claim.grandTotal || 0, 'INR')}
                             </td>
                             <td data-label="Status" className="ui-table-td px-6 py-4 whitespace-nowrap">
-                              <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${claim.status === 'submitted' ? 'bg-yellow-100 text-yellow-800' :
-                                claim.status === 'approved' ? 'bg-green-100 text-green-800' :
-                                  claim.status === 'rejected' ? 'bg-red-100 text-red-800' :
-                                    claim.status === 'finance_approved' ? 'bg-blue-100 text-blue-800' :
-                                      claim.status === 'paid' ? 'bg-purple-100 text-purple-800' :
-                                        'bg-gray-100 text-gray-800'
-                                }`}>
-                                {claim.status.replace('_', ' ').toUpperCase()}
-                              </span>
+                              <span className={`status-badge ${claimStatusClasses[claim.status] || 'bg-gray-100 text-gray-700'}`}>{claimStatusLabel(claim.status)}</span>
                             </td>
                             <td data-label="Date" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                              {new Date(claim.createdAt).toLocaleDateString()}
+                              {format(new Date(claim.createdAt), 'dd MMM yyyy')}
                             </td>
                             <td data-label="Actions" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium">
                               <button
@@ -201,13 +169,10 @@ export default function AdminDashboard() {
                     </table>
                   </div>
                 ) : (
-                  <div className="text-center py-8">
-                    <FileText className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                    <p className="text-gray-500">No claims found</p>
-                  </div>
+                  <div className="ui-section-content"><div className="ui-empty"><span className="ui-empty-icon"><FileText size={22} /></span><h3>No claims yet</h3><p>Claims will appear here as people submit them.</p></div></div>
                 )}
               </div>
-            </div>
+            </section>
           </div>
         );
 
@@ -334,7 +299,7 @@ export default function AdminDashboard() {
       <div className="ui-page !pb-0"><PageHeading title="Administration" description="Manage people, expense policies and workspace settings." icon={Shield} actions={<><button className="ui-button ui-button-secondary" onClick={() => router.push('/admin/projects')}>Projects &amp; activities</button><button className="ui-button ui-button-secondary" onClick={() => router.push('/admin/timesheet')}>Timesheet admin</button><button className="ui-button ui-button-secondary" onClick={() => router.push('/projects')}>Project progress</button></>} /></div>
 
       {/* Main Content */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="ui-page !pt-0">
         {/* Tabs */}
         <div className="border-b border-gray-200 mb-6">
           <nav className="ui-tabs -mb-px flex flex-wrap md:flex-nowrap gap-6 md:overflow-x-auto whitespace-nowrap" aria-label="Administration sections">

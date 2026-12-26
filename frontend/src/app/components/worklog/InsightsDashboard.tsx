@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, BarChart3 } from 'lucide-react';
 import { useGetCapacityQuery, useGetInsightsQuery } from '@/lib/worklogApi';
 import { addDays, istToday, showDay } from '@/lib/days';
 import { Card, Figures, HourBars, PageTop, RangePicker, State, TD, TH, Tabs, WeekTrend } from './shared';
@@ -49,7 +49,7 @@ function CapacityView() {
 type TabId = 'company' | 'risk' | 'capacity';
 export default function InsightsDashboard() {
   const [tab, setTab] = useState<TabId>('company');
-  return <div className={styles.page}><PageTop title="Insights" />
+  return <div className={styles.page}><PageTop title="Insights" icon={BarChart3} description="Hours, reporting and workload across the company." />
     <Tabs label="Insight views" value={tab} onChange={setTab} tabs={[{ id: 'company', label: 'Company' }, { id: 'risk', label: 'Projects at risk' }, { id: 'capacity', label: 'Capacity' }]} />
     {tab === 'company' ? <Company /> : tab === 'risk' ? <AtRisk /> : <CapacityView />}
   </div>;

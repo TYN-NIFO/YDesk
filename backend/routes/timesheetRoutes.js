@@ -20,8 +20,8 @@ router.use((req, res, next) => (isEnabled() ? next() : res.status(404).json({ er
 // Everybody logs their own time: every account holds the employee role, whatever else it can do.
 const loggers = ['employee'];
 // Who can look at employees' timesheets (a manager only sees their own team), and who can export them.
-const viewers = ['manager', 'finance_manager', 'admin'];
-const exporters = ['finance_manager', 'admin'];
+const viewers = ['manager', 'hr', 'finance_manager', 'admin'];
+const exporters = ['hr', 'finance_manager', 'admin'];
 
 router.get('/', auth, rbac(loggers), listEntries);
 router.post('/', auth, rbac(loggers), saveEntry);

@@ -29,7 +29,7 @@ export default function Pager({ page, pages, total, pageSize, onPage, onPageSize
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(total, page * pageSize);
   return (
-    <nav aria-label="Pagination" className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm text-gray-600">
+    <nav aria-label="Pagination" className="ui-pager flex flex-wrap items-center justify-between gap-3 py-3 text-sm text-gray-600">
       <span aria-live="polite">Showing {from}–{to} of {total} {label}</span>
       <div className="flex flex-wrap items-center gap-3">
         {onPageSize && (

@@ -5,10 +5,10 @@ import { hasRole } from '../lib/roles.js';
 import { teamIdsOf } from './teams.js';
 
 const PERSON = 'name email role roles department assignedSupervisor1 assignedSupervisor2 createdAt isActive';
-export const TEAM_ROLES = ['manager', 'hr', 'admin'];
-export const COMPANY_ROLES = ['hr', 'admin'];
+export const TEAM_ROLES = ['manager', 'admin'];
+export const COMPANY_ROLES = ['admin'];
 
-// Whose timesheets this person may look at: a manager sees their team (same definition as leave and claims), HR and administrators see everyone.
+// Whose timesheets this person may look at: a manager sees their team (same definition as leave and claims), administrators see everyone (HR does not use the team and insights screens).
 const scopeFilter = async (viewer) => {
   if (hasRole(viewer, COMPANY_ROLES)) return {};
   if (hasRole(viewer, 'manager')) return { _id: { $in: await teamIdsOf(viewer) } };

@@ -208,7 +208,7 @@ test('finance and admin never approve or pay their own claim; another approver d
   const paid = await claim(u.fin, { status: 'finance_approved' });
   const pay = await request(`/api/claims/${paid}/mark-paid`, { user: u.fin, method: 'POST', headers: {}, body: { channel: 'Bank Transfer' } });
   assert.equal(pay.status, 403);
-  assert.match((await json(pay)).error, /Another person/);
+  assert.match((await json(pay)).error, /own claim/);
   assert.equal((await act(u.fin2, own, 'finance-approve', { action: 'approve' })).status, 200, 'another finance manager can');
   const adminOwn = await claim(u.a1);
   assert.equal((await act(u.a1, adminOwn, 'finance-approve', { action: 'approve' })).status, 403, 'an admin cannot approve their own claim either');

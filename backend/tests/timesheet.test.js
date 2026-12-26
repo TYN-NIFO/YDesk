@@ -129,7 +129,8 @@ test('bad hours, dates and details are refused', withWindow(7, async () => {
   const refused = async (over, pattern) => {
     const response = await add(over);
     assert.equal(response.status, 400, JSON.stringify(over));
-    assert.match((await json(response)).error, pattern);
+    const body = await json(response);
+    assert.match(`${body.error} ${body.reason || ''}`, pattern); // the managed message, with the specific reason beside it
   };
   await refused({ hours: 0 }, /greater than 0/);
   await refused({ hours: -1 }, /greater than 0/);
@@ -160,7 +161,9 @@ test('a day can never go over 24 hours', async () => {
   assert.equal((await add({ activityId: String(ownActivity._id), hours: 4 })).status, 201);
   const over = await add({ activityId: String(ownActivity._id), taskRef: 'OP-1', hours: 0.5 });
   assert.equal(over.status, 400);
-  assert.match((await json(over)).error, /more than 24 hours \(this day already has 24\)/);
+  const overBody = await json(over);
+  assert.equal(overBody.errorCode, 'TS-001');
+  assert.match(overBody.reason, /more than 24 hours \(this day already has 24\)/);
   // Raising an existing entry past the limit is refused too.
   const entry = await TimesheetEntry.findOne({ hours: 4 });
   const raise = await request(`/api/timesheets/${entry._id}`, { user: employee, method: 'PATCH', body: { version: entry.version, hours: 5 } });
@@ -294,7 +297,7 @@ test('past days of any age can be filled in unless a limit is set; future days a
   assert.equal((await request(`/api/timesheets/${(await json(edited)).entry._id}`, { user: employee, method: 'DELETE' })).status, 200);
   const list = await json(await request(`/api/timesheets`, { user: employee }));
   assert.equal(list.editableFrom, '2020-01-01');
-  const refused = async (date, pattern) => { const response = await add({ date }); assert.equal(response.status, 400); assert.match((await json(response)).error, pattern); };
+  const refused = async (date, pattern) => { const response = await add({ date }); assert.equal(response.status, 400); const body = await json(response); assert.match(`${body.error} ${body.reason || ''}`, pattern); };
   await refused('2019-12-31', /before 2020-01-01/);
   await refused(rules.addDays(today(), 1), /Future/);
   // A limit can be switched on later.

@@ -8,10 +8,10 @@ import { hasRole } from '../lib/roles.js';
 import { MAX_EXPORT_DAYS, addDays, daysBetween, isCalendarDay, istToday, roundHours } from '../services/timesheetRules.js';
 
 // Project progress: who logged time on a project and how much. Read-only, built from the timesheets.
-//   admin, finance manager: every project      anyone else: only the projects they manage
+//   admin, HR, finance manager: every project      anyone else: only the projects they manage
 // Work descriptions are never part of these answers, only people, hours, activities and dates.
 
-const SEE_ALL = ['admin', 'finance_manager'];
+const SEE_ALL = ['admin', 'hr', 'finance_manager'];
 const fail = (res, status, error) => res.status(status).json({ error });
 
 const readRange = (query) => {
