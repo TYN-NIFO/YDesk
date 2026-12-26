@@ -11,7 +11,7 @@ const create = MongoMemoryServer.create.bind(MongoMemoryServer);
 MongoMemoryServer.create = () => create({ instance: { launchTimeout: 60000 } });
 await import('./dev-local.js');
 const model = async name => (await import(`../models/${name}.js`)).default;
-const [User, Client, Project, Activity, Entry, Status, Leave, Holiday] = await Promise.all(['User', 'Client', 'Project', 'Activity', 'TimesheetEntry', 'DailyStatus', 'Leave', 'Holiday'].map(model));
+const [User, Client, Project, Activity, Entry, Status, Week, Late, Leave, Holiday] = await Promise.all(['User', 'Client', 'Project', 'Activity', 'TimesheetEntry', 'DailyStatus', 'TimesheetWeek', 'LateEntryRequest', 'Leave', 'Holiday'].map(model));
 const { addDays, istToday } = await import('../services/timesheetRules.js');
 const { weekStartOf, weekdayOf, daysIn } = await import('../services/worklogCalendar.js');
 const { calendarDayStart } = await import('../services/leaveDates.js');
@@ -50,6 +50,9 @@ await Status.create([
   { employeeId: people[2]._id, date: today, next: 'Write the tests' },
   { employeeId: people[4]._id, date: addDays(today, -2), blocker: 'Client has not approved the designs', blockerProjectId: projects[0]._id }
 ]);
+const lastWeek = addDays(weekStartOf(today), -7);
+await Week.create(people.slice(1, 4).map(person => ({ employeeId: person._id, weekStart: lastWeek, status: 'submitted', submittedAt: new Date() })));
+await Late.create({ employeeId: people[2]._id, date: addDays(today, -15), reason: 'Was at the client site without a laptop' });
 await Leave.create({ leaveId: 'preview_1', employeeId: people[3]._id, createdBy: people[3]._id, type: 'Planned Leave', startDate: calendarDayStart(today), endDate: calendarDayStart(addDays(today, 5)), status: 'approved' });
 await Holiday.create({ name: 'Demo holiday', date: calendarDayStart(addDays(weekStartOf(today), 9)), year: Number(addDays(weekStartOf(today), 9).slice(0, 4)), createdBy: admin._id });
 console.log(`Timesheet preview ready: ${rows.length} made-up entries for ${people.length + 3} people.`);

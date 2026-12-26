@@ -192,6 +192,8 @@ select.ui-control { padding-right: 32px; }
 @media (max-width: 760px) {
  /* Main menu: every item stays visible, icon above label. */
  .workspace-navigation { padding: 0 8px; gap: 0; overflow: visible; }
+ .workspace-navigation:has(a:nth-child(7)) { flex-wrap: wrap; }
+ .workspace-navigation:has(a:nth-child(7)) a { flex-basis: 25%; }
  .workspace-navigation a { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 4px; padding: 8px 2px; font-size: 11px; line-height: 1.25; text-align: center; white-space: normal; }
 
  /* Section tabs wrap instead of hiding off the edge. */

@@ -5,7 +5,7 @@ import toast from 'react-hot-toast';
 import { ChevronLeft, ChevronRight, Clock, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Dialog, Field, PageHeading } from './ui/WorkspaceUI';
 import CategorySelect from './CategorySelect';
-import { DailyStatusCard, MonthCard, PinButton, QuickFill } from './worklog/MyWork';
+import { DailyStatusCard, LateRequest, MonthCard, PinButton, QuickFill, WeekBar } from './worklog/MyWork';
 import { CATEGORIES, categoryOf } from '@/lib/listCategories';
 import { useGetMyWeekQuery } from '@/lib/worklogApi';
 import styles from './worklog/worklog.module.css';
@@ -17,7 +17,7 @@ import {
 type Named = { _id: string; name: string; code?: string | null; active: boolean; projectId?: string | null };
 type Entry = {
   _id: string; date: string; projectId: string; activityId: string; taskRef: string; hours: number;
-  description: string; source: 'web' | 'bot'; version: number; project: Named | null; activity: Named | null;
+  description: string; source: 'web' | 'bot' | 'import'; version: number; employeeId: string; updatedBy: string; project: Named | null; activity: Named | null;
 };
 
 const MAX_DAY_HOURS = 24;
@@ -45,7 +45,7 @@ function EntryDialog({ day, entry, preset, dayHours, onClose, onConflict }: { da
   const [hours, setHours] = useState(entry ? hoursText(entry.hours) : '');
   const [description, setDescription] = useState(entry?.description || '');
   const [problem, setProblem] = useState('');
-  const projects = useGetProjectsQuery({ limit: LIST_LIMIT });
+  const projects = useGetProjectsQuery({ limit: LIST_LIMIT, mine: true });
   const activities = useGetActivitiesQuery({ limit: LIST_LIMIT });
   const [save, saving] = useSaveTimesheetEntryMutation();
   const [update, updating] = useUpdateTimesheetEntryMutation();
@@ -182,6 +182,7 @@ export default function TimesheetDashboard() {
   const weekCategories = new Map<string, number>();
   for (const entry of items) { const key = categoryOf(entry.project).key; weekCategories.set(key, (weekCategories.get(key) || 0) + entry.hours); }
   const isFuture = selected > today;
+  // The server also knows about approved weeks and days that were opened again.
   const canChange = dayInfo ? dayInfo.editable : !isFuture && selected >= editableFrom;
 
   useEffect(() => { setAdding(false); setEditing(null); }, [selected]);
@@ -239,7 +240,9 @@ export default function TimesheetDashboard() {
             <span><strong>{hoursText(weekHours)} h</strong>{expected > 0 && ` of ${hoursText(expected)} h`}</span>
             {CATEGORIES.filter(category => weekCategories.has(category.key)).map(category => <span key={category.key} className={styles.key}><i className={styles.dot} style={{ background: category.solid }} aria-hidden="true" />{category.label} {hoursText(weekCategories.get(category.key)!)} h</span>)}
           </div>
+          {work?.weeklyApproval && <WeekBar data={work} weekHours={roundHours(weekHours)} />}
         </div>
+        {work?.week?.status === 'returned' && <p className={styles.returned}><strong>{work.week.decidedBy || 'Your approver'} returned this week:</strong> {work.week.comment}</p>}
       </section>
 
       <div className={styles.body}>
@@ -260,7 +263,7 @@ export default function TimesheetDashboard() {
                   <div>
                     <h3>{label(entry.project)} <span>{label(entry.activity)}{entry.taskRef && `, task ${entry.taskRef}`}</span></h3>
                     <p className={styles.text}>{entry.description}</p>
-                    {entry.source === 'bot' && <p className={styles.source}>Added from Chat</p>}
+                    {(entry.source !== 'web' || entry.updatedBy !== entry.employeeId) && <p className={styles.source}>{entry.source === 'import' ? 'Imported' : entry.source === 'bot' && entry.updatedBy === entry.employeeId ? 'Added from Chat' : 'Corrected by an administrator'}</p>}
                   </div>
                   {canChange && <div className={styles.tools}>
                     <PinButton projectId={entry.projectId} activityId={entry.activityId} name={entry.project?.name || 'project'} />
@@ -271,7 +274,8 @@ export default function TimesheetDashboard() {
             </ul>)}
           {canChange && currentData && <QuickFill day={selected} onPick={openAdd} />}
           {!canChange && !isFuture && (
-            <div className={styles.locked}><span>{dayInfo?.problem ? `${dayInfo.problem.replace(/[.]$/, '')}.` : 'This day can no longer be changed.'}</span></div>)}
+            <div className={styles.locked}><span>{dayInfo?.problem ? `${dayInfo.problem.replace(/[.]$/, '')}.` : 'This day can no longer be changed.'}</span>
+              {dayInfo && work?.week?.status !== 'submitted' && work?.week?.status !== 'approved' && <LateRequest day={dayInfo} />}</div>)}
         </section>
 
         <aside className={styles.side}>

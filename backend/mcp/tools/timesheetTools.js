@@ -14,7 +14,7 @@ function pick(items, text, kind) {
 }
 
 export function registerTimesheetTools(server, { api }) {
-  const projects = async () => (await api.request('/api/projects?limit=1000')).items;
+  const projects = async () => (await api.request('/api/projects?mine=true&limit=1000')).items;
   const activities = async (projectId) => (await api.request(`/api/activities?limit=1000&projectId=${projectId}`)).items;
 
   server.registerTool('list_timesheet_projects', {

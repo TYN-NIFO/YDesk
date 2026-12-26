@@ -1,4 +1,4 @@
-/* Timesheet. Colour belongs to the work itself; everything else stays quiet. */
+/* Timesheet, Team, Insights and Timesheet admin. Colour belongs to the work itself; everything else stays quiet. */
 .page { width: min(1160px, 100%); margin: 0 auto; padding: 36px 28px 72px; color: #16243d; }
 .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 20px; }
 .top h1 { font-size: 28px; font-weight: 700; line-height: 1.2; color: #0f2347; }
@@ -32,6 +32,10 @@
 .sums strong { font-size: 16px; color: #0f2347; font-variant-numeric: tabular-nums; }
 .key { display: inline-flex; align-items: center; gap: 6px; }
 .dot { display: inline-block; flex-shrink: 0; width: 9px; height: 9px; border-radius: 3px; }
+.approval { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 14px; color: #40526e; }
+.approval > span { display: inline-flex; align-items: center; gap: 6px; }
+.ok { color: #176b3c; font-weight: 600; }
+.returned { padding: 14px 20px; background: #fff4ec; border-top: 1px solid #fbdcc5; font-size: 14px; line-height: 1.55; color: #6b3410; }
 
 /* The day, and what sits beside it */
 .body { display: grid; grid-template-columns: minmax(0, 1fr) 336px; gap: 40px; margin-top: 36px; align-items: start; }
@@ -85,6 +89,60 @@
 .projects span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .projects b { font-weight: 600; font-variant-numeric: tabular-nums; }
 
+/* Shared by Team, Insights and Timesheet admin */
+.back { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin-bottom: 4px; font-size: 14px; color: #40526e; }
+.back:hover { color: #0f2347; text-decoration: underline; }
+.panel { margin-bottom: 28px; background: #fff; border: 1px solid #e1e7f0; border-radius: 16px; }
+.panelTop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 20px 24px 14px; }
+.panelTop h2 { font-size: 18px; font-weight: 650; color: #0f2347; }
+.panelTop p { margin-top: 3px; font-size: 14px; line-height: 1.5; color: #5a6a82; }
+.tag { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 550; white-space: nowrap; }
+.tag::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.figures { display: flex; flex-wrap: wrap; gap: 20px 56px; margin: 0 0 32px; }
+.figures dt { font-size: 14px; color: #5a6a82; }
+.figures dd { margin-top: 2px; font-size: 32px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; color: #0f2347; font-variant-numeric: tabular-nums; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 18px; }
+.bar .nav { margin-left: -12px; }
+.bar .nav span { min-width: 0; padding: 0 6px; font-size: 18px; font-weight: 650; color: #0f2347; }
+.filters { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 14px; }
+.filters button { min-height: 40px; padding: 0 12px; border-radius: 20px; font-size: 14px; font-weight: 550; color: #40526e; }
+.filters button b { margin-left: 5px; font-weight: 700; color: #0f2347; font-variant-numeric: tabular-nums; }
+.filters button:hover { background: #e8edf5; }
+.filters button[aria-pressed='true'] { background: #0f2347; color: #fff; }
+.filters button[aria-pressed='true'] b { color: #fff; }
+.people { padding: 0 24px; }
+.person { display: grid; grid-template-columns: 180px minmax(0, 1.5fr) minmax(0, 1fr); gap: 12px 32px; padding: 22px 0; }
+.person + .person { border-top: 1px solid #e6ebf3; }
+.person h3 { font-size: 16px; font-weight: 650; line-height: 1.4; letter-spacing: 0; color: #0f2347; overflow-wrap: anywhere; }
+.who { display: grid; gap: 3px; align-content: start; justify-items: start; font-size: 14px; color: #5a6a82; }
+.quiet { font-size: 14px; color: #5a6a82; }
+.plan { display: grid; gap: 14px; align-content: start; font-size: 15px; line-height: 1.55; color: #31445f; }
+.plan p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.plan b { display: block; font-size: 13px; font-weight: 500; color: #5a6a82; }
+.blocked { padding: 10px 14px 6px; border-radius: 10px; background: #fff4ec; color: #6b3410; }
+.blocked b { color: #8a4a1c; }
+.blocked .link { margin-left: -10px; color: #6b3410; }
+.blocked .link:hover { background: #fde4d2; }
+.done { display: grid; gap: 12px; }
+.done li { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; font-size: 15px; line-height: 1.5; }
+.done i { align-self: start; padding-left: 9px; border-left: 4px solid; border-radius: 2px; font-style: normal; font-weight: 650; color: #0f2347; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.done strong { font-weight: 600; color: #0f2347; }
+.done span { color: #5a6a82; }
+.done p { color: #31445f; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@media (min-width: 761px) { .panel th:first-child, .panel td:first-child { padding-left: 24px; } }
+@media (max-width: 760px) {
+  /* A person's days sit side by side instead of one line each. */
+  .panel .grid tr { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: 12px 6px; padding: 16px 18px; }
+  .panel .grid td { display: block; padding: 0; font-size: 15px; text-align: left; }
+  .panel .grid td::before { display: block; margin-bottom: 2px; }
+  .panel .grid td:first-child { grid-column: 1 / -1; font-size: 16px; }
+  .panel .grid td:first-child::before { content: none; }
+  .panel .grid td[data-label='Total'] { grid-column: span 4; }
+  .panel .grid td[data-label='Load'] { grid-column: span 3; }
+  .panel .grid td[data-label='Department'], .panel .grid td[data-label='Recent load'] { grid-column: span 2; }
+}
+@media (max-width: 900px) { .person { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 900px) { .body { grid-template-columns: minmax(0, 1fr); gap: 36px; } }
 @media (max-width: 640px) {
   .page { padding: 22px 16px 56px; }
@@ -99,4 +157,8 @@
   .body { margin-top: 28px; }
   .entry { grid-template-columns: 54px minmax(0, 1fr); column-gap: 14px; }
   .tools { grid-column: 2; margin: 4px 0 -8px -12px; }
+  .panelTop { padding: 18px 18px 12px; }
+  .people { padding: 0 18px; }
+  .figures { gap: 18px 36px; }
+  .figures dd { font-size: 27px; }
 }
