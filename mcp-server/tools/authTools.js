@@ -15,7 +15,7 @@ export function registerAuthTools(server, apiClient) {
         const user = result.user;
         const roleDesc = {
           employee: 'Can submit, view, and track own claims; view company expense policies.',
-          supervisor: 'Can submit claims and review/approve claims for assigned team members.',
+          supervisor: 'Can submit claims and view claims for assigned team members.',
           finance_manager: 'Can approve claims, settle/mark claims as paid, view all claims, and view analytics.',
           admin: 'Full system access (all claims, users, policies, audit logs).'
         }[user.role] || user.role;

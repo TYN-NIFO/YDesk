@@ -1,3 +1,5 @@
+import mongoose from 'mongoose';
+
 const rbac = (allowedRoles) => {
   return (req, res, next) => {
     if (!req.user) {
@@ -22,6 +24,7 @@ const requireEmployee = rbac(['employee', 'supervisor', 'finance_manager', 'admi
 const canAccessClaim = async (req, res, next) => {
   const claimId = req.params.id;
   const user = req.user;
+  if (!mongoose.isValidObjectId(claimId)) return res.status(404).json({ error: 'Claim not found' });
 
   try {
     const Claim = (await import('../models/Claim.js')).default;

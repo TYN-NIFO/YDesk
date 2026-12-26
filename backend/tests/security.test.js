@@ -78,9 +78,10 @@ const data = () => ({ businessUnit: 'General', category: validCategories[0], lin
 async function claim(user = employee, status = 'submitted') {
   return Claim.create({ ...data(), employeeId: user._id, createdBy: user._id, grandTotal: 118, netPayable: 118, status });
 }
-async function submit(payload, files = []) {
+async function submit(payload, files = [], fileMapping) {
   const form = new FormData();
   form.set('claimData', JSON.stringify(payload));
+  if (fileMapping) form.set('fileMapping', JSON.stringify(fileMapping));
   for (const file of files) form.append('files', new Blob(['receipt'], { type: 'application/pdf' }), file);
   return fetch(`${base}/api/claims`, { method: 'POST', headers: { Authorization: `Bearer ${generateAccessToken(await User.findById(employee._id))}` }, body: form });
 }
@@ -125,7 +126,9 @@ test('receipts with non-English names land on the line they were added to', asyn
 
 test('a full claim of 15 lines with 3 receipts each is accepted', async () => {
   const files = Array.from({ length: 45 }, (_, index) => `receipt-${index}.pdf`);
-  assert.equal((await submit({ ...data(), lineItems: Array.from({ length: 15 }, item) }, files)).status, 201);
+  // Three receipts per line: unmapped receipts would all land on line 1, which is over the per-line limit.
+  const mapping = Object.fromEntries(files.map((file, index) => [file, { lineItemIndex: Math.floor(index / 3), label: 'supporting_doc' }]));
+  assert.equal((await submit({ ...data(), lineItems: Array.from({ length: 15 }, item) }, files, mapping)).status, 201);
 });
 
 test('the old business unit name is accepted and stored under the new one', async () => {

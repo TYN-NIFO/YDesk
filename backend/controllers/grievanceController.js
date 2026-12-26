@@ -9,6 +9,7 @@ import { pipeline } from 'node:stream/promises';
 import { createAuditLog } from './authController.js';
 import { notifyGrievanceCreated, notifyGrievanceStatusChanged } from '../services/grievanceNotifications.js';
 
+const LIST_LIMIT = 500;
 const GRIEVANCE_ID_PATTERN = /^(?:grievance|feedback)_\d{4}_\d{5,}$/;
 
 const isHandler = (user) => user.grievanceAccess === 'handler';
@@ -60,21 +61,31 @@ const createGrievance = async (req, res) => {
     if (subject.length < 5 || subject.length > 150) errors.push('Subject must be 5 to 150 characters');
     if (description.length < 20 || description.length > 5000) errors.push('Description must be 20 to 5000 characters');
     if (incidentDate && Number.isNaN(Date.parse(incidentDate))) errors.push('Incident date must be a valid date');
-    if (incidentDate && new Date(incidentDate) > new Date()) errors.push('Incident date cannot be in the future');
+    // Compare calendar days in IST: the form offers the user's local today, which is ahead of UTC until 05:30.
+    const todayIst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    if (incidentDate && !Number.isNaN(Date.parse(incidentDate)) && new Date(incidentDate) > new Date(`${todayIst}T23:59:59.999Z`)) {
+      errors.push('Incident date cannot be in the future');
+    }
     if (errors.length > 0) {
       return res.status(400).json({ error: 'Validation failed', details: errors.join('; ') });
     }
 
-    for (const file of req.files || []) {
-      const saved = await storageService.save(file);
-      uploaded.push({
-        fileId: saved.fileId,
-        name: saved.name,
-        size: saved.size,
-        mime: saved.mime,
-        storageKey: saved.storageKey,
-        privateStorage: true
-      });
+    try {
+      for (const file of req.files || []) {
+        const saved = await storageService.save(file);
+        uploaded.push({
+          fileId: saved.fileId,
+          name: saved.name,
+          size: saved.size,
+          mime: saved.mime,
+          storageKey: saved.storageKey,
+          privateStorage: true
+        });
+      }
+    } catch (error) {
+      console.error('Grievance attachment upload error:', error);
+      await Promise.all(uploaded.map((file) => storageService.remove(file.storageKey).catch(() => {})));
+      return res.status(503).json({ error: 'Attachments cannot be uploaded right now. Remove them and submit, or try again later.' });
     }
 
     const grievance = new Grievance({
@@ -123,13 +134,16 @@ const listGrievances = async (req, res) => {
     if (GRIEVANCE_STATUSES.includes(status)) filter.status = status;
     if (GRIEVANCE_CATEGORIES.includes(category)) filter.category = category;
 
-    const grievances = await Grievance.find(filter)
-      .select('-description -statusHistory')
-      .populate('employeeId', 'name email department')
-      .sort({ createdAt: -1 })
-      .limit(500);
+    const [grievances, total] = await Promise.all([
+      Grievance.find(filter)
+        .select('-description -statusHistory')
+        .populate('employeeId', 'name email department')
+        .sort({ createdAt: -1 })
+        .limit(LIST_LIMIT),
+      Grievance.countDocuments(filter)
+    ]);
 
-    res.json({ grievances });
+    res.json({ grievances, total, hasMore: total > grievances.length });
   } catch (error) {
     console.error('List grievances error:', error);
     res.status(500).json({ error: 'Failed to load feedback' });
@@ -217,23 +231,36 @@ const updateGrievanceStatus = async (req, res) => {
       return res.status(400).json({ error: 'Validation failed', details: 'Note must be at most 2000 characters' });
     }
 
-    grievance.status = status;
-    grievance.statusHistory.push({ status, note, changedBy: req.user._id });
-    if (status === 'resolved') grievance.resolvedAt = new Date();
-    if (status === 'under_review') grievance.resolvedAt = undefined;
-    await grievance.save();
-    await grievance.populate('statusHistory.changedBy', 'name');
+    // Only apply the move if nobody changed the status since we read it, so two
+    // handlers acting at once cannot chain an illegal transition (e.g. closed -> resolved).
+    const update = {
+      $set: { status },
+      $push: { statusHistory: { status, note, changedBy: req.user._id, changedAt: new Date() } }
+    };
+    if (status === 'resolved') update.$set.resolvedAt = new Date();
+    if (status === 'under_review') update.$unset = { resolvedAt: 1 };
+    const updated = await Grievance.findOneAndUpdate(
+      { _id: grievance._id, status: grievance.status },
+      update,
+      { new: true, runValidators: true }
+    )
+      .populate('employeeId', 'name email department')
+      .populate('statusHistory.changedBy', 'name');
+    if (!updated) {
+      return res.status(409).json({ error: 'This feedback was just updated by someone else. Reload it and try again.' });
+    }
 
     await createAuditLog(req.user._id, 'UPDATE_GRIEVANCE_STATUS', 'GRIEVANCE', {
-      grievanceId: grievance.grievanceId,
+      grievanceId: updated.grievanceId,
       status,
       ipAddress: req.ip,
       userAgent: req.get('User-Agent')
     });
 
-    await notifyGrievanceStatusChanged(grievance, grievance.employeeId, note);
+    await notifyGrievanceStatusChanged(updated, updated.employeeId, note)
+      .catch(error => console.error('Grievance notification failed:', error.message));
 
-    res.json({ message: 'Feedback updated', grievance });
+    res.json({ message: 'Feedback updated', grievance: updated });
   } catch (error) {
     console.error('Update grievance status error:', error);
     res.status(500).json({ error: 'Failed to update feedback' });
@@ -255,7 +282,7 @@ const downloadGrievanceAttachment = async (req, res) => {
     const file = await storageService.get(attachment.storageKey);
     const safeName = attachment.name.replace(/[^\w. -]/g, '_');
     res.setHeader('Content-Type', attachment.mime || file.contentType || 'application/octet-stream');
-    res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+    res.setHeader('Content-Disposition', `attachment; filename="${safeName}"; filename*=UTF-8''${encodeURIComponent(attachment.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`);
     res.setHeader('Cache-Control', 'private, no-store');
     await pipeline(file.body, res);
   } catch (error) {

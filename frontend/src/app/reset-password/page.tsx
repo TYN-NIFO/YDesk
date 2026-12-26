@@ -80,8 +80,8 @@ function ResetPasswordForm() {
 
     if (!formData.newPassword) {
       newErrors.newPassword = 'Password is required';
-    } else if (formData.newPassword.length < 6) {
-      newErrors.newPassword = 'Password must be at least 6 characters long';
+    } else if (formData.newPassword.length < 8) {
+      newErrors.newPassword = 'Password must be at least 8 characters long';
     }
 
     if (!formData.confirmPassword) {
@@ -134,7 +134,7 @@ function ResetPasswordForm() {
 
   return <AccountFormShell title={errors.token ? 'This link is unavailable' : isSuccess ? 'Password updated' : 'Choose a new password'} description={errors.token ? 'Reset links expire after one hour. Request a new link to continue.' : isSuccess ? 'You can now sign in with your new password.' : 'Set a password you haven’t used before to secure your workspace.'}>
     {errors.token ? <Link href="/forgot-password" className="ui-button ui-button-primary w-full">Request a new link</Link> : isSuccess ? <div role="status" className="ui-note flex items-center gap-3"><CheckCircle size={20} />Your password has been saved. Opening sign in…</div> : <form onSubmit={handleSubmit} className="space-y-5">
-      <Field label="New password" htmlFor="new-password" required error={errors.newPassword} hint="Use at least 6 characters. A longer, unique password is stronger."><input id="new-password" type="password" autoComplete="new-password" className="ui-control" value={formData.newPassword} onChange={event => setFormData(previous => ({ ...previous, newPassword: event.target.value }))} disabled={isLoading} aria-invalid={!!errors.newPassword} required /></Field>
+      <Field label="New password" htmlFor="new-password" required error={errors.newPassword} hint="Use at least 8 characters. A longer, unique password is stronger."><input id="new-password" type="password" autoComplete="new-password" className="ui-control" value={formData.newPassword} onChange={event => setFormData(previous => ({ ...previous, newPassword: event.target.value }))} disabled={isLoading} aria-invalid={!!errors.newPassword} required /></Field>
       {passwordStrength.label && <div><div className="h-1 rounded-full bg-gray-100 overflow-hidden"><div className={`h-full ${passwordStrength.color}`} style={{ width: `${passwordStrength.score * 20}%` }} /></div><p className="ui-field-hint mt-2" role="status">Password strength: {passwordStrength.label}</p></div>}
       <Field label="Confirm password" htmlFor="confirm-password" required error={errors.confirmPassword}><input id="confirm-password" type="password" autoComplete="new-password" className="ui-control" value={formData.confirmPassword} onChange={event => setFormData(previous => ({ ...previous, confirmPassword: event.target.value }))} disabled={isLoading} aria-invalid={!!errors.confirmPassword} required /></Field>
       {errors.general && <p role="alert" className="ui-field-error">{errors.general}</p>}

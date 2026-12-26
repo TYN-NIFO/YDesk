@@ -54,20 +54,20 @@ export default function LoginPage() {
       <section className="sign-in-story" aria-label="Welcome to YDesk">
         <div className="story-topline"><span className="network-wordmark">the yellow<span>network.</span></span><span className="staff-pill">Your team workspace</span></div>
         <div className="story-content">
-          <h1>Less paperwork.<br />More possibilities.</h1>
+          <h2>Less paperwork.<br />More possibilities.</h2>
           <p>Good work deserves a simpler workday. Bring your expenses, time off, and feedback together in YDesk.</p>
           <div className="story-features">
-            {[{ icon: FileText, title: 'Expenses, without the chase', text: 'Submit receipts and follow every approval.' }, { icon: CalendarDays, title: 'Make room for your time', text: 'Plan leave and stay in sync with your team.' }, { icon: ShieldCheck, title: 'A place to be heard', text: 'Share feedback, ideas, and appreciation.' }].map(feature => <div key={feature.title} className="story-feature"><span><feature.icon size={20} strokeWidth={1.6} /></span><div><h2>{feature.title}</h2><p>{feature.text}</p></div></div>)}
+            {[{ icon: FileText, title: 'Expenses, without the chase', text: 'Submit receipts and follow every approval.' }, { icon: CalendarDays, title: 'Make room for your time', text: 'Plan leave and stay in sync with your team.' }, { icon: ShieldCheck, title: 'A place to be heard', text: 'Share feedback, ideas, and appreciation.' }].map(feature => <div key={feature.title} className="story-feature"><span><feature.icon size={20} strokeWidth={1.6} /></span><div><h3>{feature.title}</h3><p>{feature.text}</p></div></div>)}
           </div>
         </div>
-        <div className="story-footer"><span>Connected people. Better outcomes.</span><a href="https://theyellow.network" target="_blank" rel="noreferrer">Discover TYN <ArrowRight size={15} /></a></div>
+        <div className="story-footer"><span>Connected people. Better outcomes.</span><a href="https://theyellow.network" target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-1">Discover TYN <ArrowRight size={15} /></a></div>
         <svg className="network-art" viewBox="0 0 560 560" fill="none" aria-hidden="true"><circle cx="280" cy="280" r="240" /><circle cx="280" cy="280" r="160" /><circle cx="280" cy="280" r="80" /><path d="M40 280h480M280 40v480M110 110l340 340M110 450l340-340" /><circle className="network-node" cx="280" cy="40" r="9" /><circle className="network-node" cx="450" cy="450" r="9" /><circle className="network-node" cx="120" cy="280" r="9" /></svg>
       </section>
       <section className="sign-in-panel">
         <div className="sign-in-form">
           <div className="desk-emblem" aria-hidden="true">y<span /></div>
           <p className="login-eyebrow">Welcome to YDesk</p>
-          <h2 className="login-title">Your workday, connected.</h2>
+          <h1 className="login-title">Your workday, connected.</h1>
           <p className="login-description">Sign in with your company account to get started.</p>
           {googleEnabled && <div className="login-google">
             <button type="button" data-testid="google-sign-in" disabled={busy} onClick={googleSignIn} className="w-full min-h-[44px] flex items-center justify-center gap-3 rounded-md border border-gray-300 bg-white px-4 py-3 font-medium text-gray-800 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 disabled:opacity-60">
@@ -78,7 +78,7 @@ export default function LoginPage() {
           </div>}
           <form onSubmit={signIn} className="login-fields">
             <div><label htmlFor="email" className="block text-sm font-semibold mb-2">Work email</label><input id="email" name="email" className="input" type="email" autoComplete="username" placeholder="you@company.com" required value={email} onChange={event => { setEmail(event.target.value); setError(''); }} disabled={busy} /></div>
-            <div><div className="flex justify-between gap-3 mb-2"><label htmlFor="password" className="text-sm font-semibold">Password</label><Link href="/forgot-password" className="text-sm font-medium text-blue-600 hover:underline">Forgot password?</Link></div><div className="relative"><input id="password" name="password" className="input pr-12" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="Enter your password" required value={password} onChange={event => { setPassword(event.target.value); setError(''); }} disabled={busy} /><button type="button" className="absolute right-0.5 top-0.5 grid h-11 w-11 place-items-center text-gray-500" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button></div></div>
+            <div><div className="flex justify-between gap-3 mb-2"><label htmlFor="password" className="text-sm font-semibold">Password</label><Link href="/forgot-password" className="inline-flex min-h-[40px] items-center -my-3 text-sm font-medium text-blue-600 hover:underline">Forgot password?</Link></div><div className="relative"><input id="password" name="password" className="input pr-12" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="Enter your password" required value={password} onChange={event => { setPassword(event.target.value); setError(''); }} disabled={busy} /><button type="button" className="absolute right-0.5 top-0.5 grid h-11 w-11 place-items-center text-gray-500" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button></div></div>
             {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 text-red-800 text-sm p-3">{error}</div>}
             <button className="btn btn-primary w-full flex justify-between items-center py-3.5" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in to your workspace'}{busy ? <Loader2 size={18} className="animate-spin" /> : <ArrowRight size={18} />}</button>
           </form>

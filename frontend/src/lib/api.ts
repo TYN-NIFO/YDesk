@@ -73,13 +73,6 @@ export const api = createApi({
         };
       },
     }),
-    checkUsername: builder.mutation({
-      query: (email) => ({
-        url: '/auth/check-username/',
-        method: 'POST',
-        body: { email },
-      }),
-    }),
     changePassword: builder.mutation({
       query: (passwords) => ({
         url: '/auth/change-password/',
@@ -236,31 +229,9 @@ export const api = createApi({
         'Claims',
       ],
     }),
-    approveClaim: builder.mutation({
-      query: ({ id, action, reason, notes }) => ({
-        url: `/claims/${id}/approve`,
-        method: 'POST',
-        body: { action, reason, notes },
-      }),
-      invalidatesTags: (result, error, { id }) => [
-        { type: 'Claims', id },
-        'Claims',
-      ],
-    }),
     financeApprove: builder.mutation({
       query: ({ id, action, reason, notes }) => ({
         url: `/claims/${id}/finance-approve`,
-        method: 'POST',
-        body: { action, notes, reason },
-      }),
-      invalidatesTags: (result, error, { id }) => [
-        { type: 'Claims', id },
-        'Claims',
-      ],
-    }),
-    executiveApprove: builder.mutation({
-      query: ({ id, action, reason, notes }) => ({
-        url: `/claims/${id}/executive-approve`,
         method: 'POST',
         body: { action, notes, reason },
       }),
@@ -594,7 +565,6 @@ export const {
   useGetProfileQuery,
   useUpdateProfileMutation,
   useUploadAvatarMutation,
-  useCheckUsernameMutation,
   useChangePasswordMutation,
   useForgotPasswordMutation,
   useResetPasswordMutation,
@@ -610,9 +580,7 @@ export const {
   useGetClaimsQuery,
   useGetClaimQuery,
   useUpdateClaimMutation,
-  useApproveClaimMutation,
   useFinanceApproveMutation,
-  useExecutiveApproveMutation,
   useMarkPaidMutation,
   useDeleteClaimMutation,
   useGetClaimStatsQuery,

@@ -94,6 +94,12 @@ class AuthService {
         signal: AbortSignal.timeout(8000),
       });
 
+      // 401/403 just means there is no valid session (e.g. a signed-out visit): not an error.
+      if (response.status === 401 || response.status === 403) {
+        store.dispatch(logout());
+        return null;
+      }
+
       if (!response.ok) {
         throw new Error('Token refresh failed');
       }

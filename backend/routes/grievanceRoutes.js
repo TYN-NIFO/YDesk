@@ -1,3 +1,4 @@
+import path from 'node:path';
 import express from 'express';
 import multer from 'multer';
 import { auth } from '../middleware/auth.js';
@@ -15,13 +16,23 @@ import { decodeFileName } from '../services/uploadNames.js';
 const MAX_FILES = 3;
 const MAX_FILE_SIZE = 4 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'];
+// The declared type comes from the client, so the file name must agree with it too.
+// Storage keys take their extension from the name, so this also keeps e.g. .exe out of the bucket.
+const EXTENSIONS_BY_MIME = {
+  'application/pdf': ['.pdf'],
+  'image/jpeg': ['.jpg', '.jpeg'],
+  'image/jpg': ['.jpg', '.jpeg'],
+  'image/png': ['.png']
+};
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_FILE_SIZE, files: MAX_FILES },
+  // busboy rejects a file that reaches the limit, so +1 lets exactly 4MB through.
+  limits: { fileSize: MAX_FILE_SIZE + 1, files: MAX_FILES },
   fileFilter: (req, file, cb) => {
     file.originalname = decodeFileName(file.originalname);
-    if (ALLOWED_MIME_TYPES.includes(file.mimetype)) {
+    const extension = path.extname(file.originalname).toLowerCase();
+    if (ALLOWED_MIME_TYPES.includes(file.mimetype) && EXTENSIONS_BY_MIME[file.mimetype].includes(extension)) {
       cb(null, true);
     } else {
       cb(new Error('Only PDF, JPEG and PNG files are allowed'), false);

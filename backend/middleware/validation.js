@@ -143,6 +143,13 @@ export const validateId = [
   handleValidationErrors
 ];
 
+export const validateUserIdParam = [
+  param('userId')
+    .isMongoId()
+    .withMessage('Invalid ID format'),
+  handleValidationErrors
+];
+
 // Pagination validation
 export const validatePagination = [
   query('page')

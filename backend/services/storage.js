@@ -1,6 +1,8 @@
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
+export const STORAGE_UNAVAILABLE_MESSAGE = 'Receipt storage is unavailable, please try again later';
+
 export class StorageService {
   constructor({ privateFiles = false } = {}) {
     this.privateFiles = privateFiles;
@@ -11,7 +13,8 @@ export class StorageService {
     if (!this.initialization) {
       this.initialization = this.initializeS3().catch(error => {
         this.initialization = null;
-        throw error;
+        // The message names configuration settings: routes show STORAGE_UNAVAILABLE_MESSAGE to users instead.
+        throw Object.assign(error, { status: 503, code: 'STORAGE_UNAVAILABLE' });
       });
     }
     await this.initialization;

@@ -5,7 +5,7 @@ import "./workspace.css";
 import TopNav from "./components/TopNav";
 
 export const metadata: Metadata = {
-  title: "YDesk",
+  title: { default: "YDesk", template: "%s · YDesk" },
   description: "Your team workspace for expenses, time off and feedback",
   icons: { icon: "/icon.svg", shortcut: "/icon.svg" },
 };

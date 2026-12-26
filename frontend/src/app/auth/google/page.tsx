@@ -44,7 +44,7 @@ export default function GoogleLoginCallback() {
     return () => { active = false; };
   }, [router]);
   return <main className="min-h-screen grid place-items-center bg-gray-50 px-5"><section className="w-full max-w-md rounded-xl border border-gray-200 bg-white p-8 text-center shadow-sm">
-    <p className="text-lg font-bold text-gray-900 mb-5">YDesk</p>
+    <div className="desk-brand justify-center mb-5"><span className="desk-emblem small" aria-hidden="true">y<span /></span><span>YDesk<small>The Yellow Network</small></span></div>
     {error ? <><h1 className="text-xl font-semibold mb-3">Sign-in needs another try</h1><p role="alert" className="text-sm leading-relaxed text-gray-600 mb-6">{error}</p><Link href="/login" className="btn btn-primary inline-flex">Back to sign in</Link></> : <><Loader2 className="mx-auto mb-4 animate-spin text-blue-600" aria-hidden="true"/><h1 className="text-xl font-semibold" role="status">Signing you in</h1><p className="mt-3 text-sm text-gray-600">Opening your workspace.</p></>}
   </section></main>;
 }

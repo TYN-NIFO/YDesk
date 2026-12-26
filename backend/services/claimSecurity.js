@@ -1,3 +1,5 @@
+import { businessUnitLabel } from '../lib/categoryMaster.js';
+
 const editableFields = ['businessUnit', 'category', 'lineItems', 'advances'];
 const protectedFields = ['employeeId', 'createdBy', 'claimId', 'financeApproval', 'supervisorApproval', 'payment', 'attachments', 'policyVersion', 'violations'];
 
@@ -13,18 +15,20 @@ export function prepareClaimUpdate(input, claim) {
   }
   const update = Object.fromEntries(editableFields.filter(field => Object.hasOwn(input, field)).map(field => [field, input[field]]));
   if (!Object.keys(update).length) throw Object.assign(new Error('No editable fields provided'), { status: 400 });
+  if (Object.hasOwn(update, 'businessUnit')) update.businessUnit = businessUnitLabel(update.businessUnit);
   const existingAttachments = new Map((claim.lineItems || []).flatMap(item => item.attachments || []).map(file => [file.fileId, file]));
   if (Array.isArray(update.lineItems)) {
     update.lineItems = update.lineItems.map(item => ({
       ...item,
-      attachments: (item.attachments || []).map(file => {
-        const existing = existingAttachments.get(file.fileId);
+      attachments: (Array.isArray(item?.attachments) ? item.attachments : []).map(file => {
+        const existing = existingAttachments.get(file?.fileId);
         if (!existing) throw Object.assign(new Error('Unknown attachment reference'), { status: 400 });
         return existing.toObject ? existing.toObject() : existing;
       })
     }));
   }
-  if (input.status === 'submitted' || ['approved', 'finance_approved'].includes(claim.status)) {
+  // Saving a rejected claim is a resubmission: the edit form does not send a status.
+  if (input.status === 'submitted' || ['approved', 'finance_approved', 'rejected'].includes(claim.status)) {
     update.status = 'submitted';
     update.financeApproval = { status: 'pending' };
     update.supervisorApproval = { status: 'pending' };
@@ -41,8 +45,8 @@ export function assertCanAttach(user, claim) {
 }
 
 export function fileAssignment(mapping, file, count) {
-  const entry = mapping[file.originalname] ?? 0;
-  const index = typeof entry === 'object' ? entry.lineItemIndex : entry;
+  const entry = Object.hasOwn(mapping, file.originalname) ? mapping[file.originalname] : 0;
+  const index = entry && typeof entry === 'object' ? entry.lineItemIndex : entry;
   if (!Number.isInteger(index) || index < 0 || index >= count) {
     throw Object.assign(new Error('Invalid receipt line item'), { status: 400 });
   }

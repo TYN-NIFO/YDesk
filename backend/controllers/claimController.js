@@ -22,10 +22,17 @@ const createAuditLog = async (userId, action, resource, details = {}) => {
   }
 };
 
+// Clamp list paging so bad values never reach Mongo (negative skip) or return an unbounded list.
+export const pageParams = query => ({
+  page: Math.max(1, parseInt(query.page, 10) || 1),
+  limit: Math.min(1000, Math.max(1, parseInt(query.limit, 10) || 10)) // the dashboards load up to 1,000 claims
+});
+
 // Get claims based on user role
 const getClaims = async (req, res) => {
   try {
-    const { status, category, page = 1, limit = 10 } = req.query;
+    const { status, category } = req.query;
+    const { page, limit } = pageParams(req.query);
     const user = req.user;
     const filter = {};
 
@@ -52,7 +59,7 @@ const getClaims = async (req, res) => {
       .populate('financeApproval.approvedBy', 'name email')
       .populate('payment.paidBy', 'name email')
       .sort({ createdAt: -1 })
-      .limit(limit * 1)
+      .limit(limit)
       .skip((page - 1) * limit);
 
     const count = await Claim.countDocuments(filter);
@@ -66,7 +73,7 @@ const getClaims = async (req, res) => {
     res.json({
       claims,
       totalPages: Math.ceil(count / limit),
-      currentPage: parseInt(page),
+      currentPage: page,
       totalClaims: count
     });
   } catch (error) {
@@ -215,6 +222,7 @@ const createClaim = async (req, res) => {
     res.status(201).json(claim);
   } catch (error) {
     console.error('Create claim error:', error);
+    if (['ValidationError', 'CastError'].includes(error.name)) return res.status(400).json({ error: 'Validation failed', details: error.message });
     res.status(500).json({ error: 'Failed to create claim' });
   }
 };
@@ -228,7 +236,9 @@ const financeApprove = async (req, res) => {
     const { user, claim } = req;
     if (!['finance_manager', 'admin'].includes(user.role)) return res.status(403).json({ error: 'Finance or administrator access required' });
     if (!['approve', 'reject'].includes(action)) return res.status(400).json({ error: 'Invalid approval action' });
+    if ([notes, reason].some(value => value !== undefined && value !== null && typeof value !== 'string')) return res.status(400).json({ error: 'Notes and reason must be text' });
     if (claim.employeeId.toString() === user._id.toString()) return res.status(403).json({ error: 'Another approver must review your claim' });
+    if (action === 'approve' && claim.amountsChangedBy?.toString() === user._id.toString()) return res.status(403).json({ error: 'You changed the amounts on this claim, so another approver must approve it' });
     if (claim.status !== 'submitted') return res.status(400).json({ error: 'Claim is not ready for finance approval' });
     const saved = await Claim.findOneAndUpdate(
       { _id: claim._id, status: 'submitted', updatedAt: claim.updatedAt },
@@ -252,6 +262,8 @@ const markAsPaid = async (req, res) => {
     const { channel, reference } = req.body;
     const { user, claim } = req;
     if (!['finance_manager', 'admin'].includes(user.role)) return res.status(403).json({ error: 'Finance or administrator access required' });
+    if (claim.employeeId.toString() === user._id.toString()) return res.status(403).json({ error: 'Another approver must record payment for your claim' });
+    if (typeof channel !== 'string' || (reference !== undefined && reference !== null && typeof reference !== 'string')) return res.status(400).json({ error: 'Choose a payout channel; the reference must be text' });
     if (claim.status !== 'finance_approved') return res.status(400).json({ error: 'Claim must be finance approved before marking as paid' });
     const policy = await Policy.findOne().sort({ createdAt: -1 });
     if (!policy) return res.status(500).json({ error: 'System policy not configured' });
@@ -366,7 +378,8 @@ const downloadProxy = async (req, res) => {
     if (!url) return res.status(400).json({ error: 'url param required' });
     const S3_BUCKET = process.env.AWS_S3_BUCKET_NAME || 'tyn-claims-app-storage-prod';
     const S3_REGION = process.env.AWS_REGION || 'us-east-1';
-    const parsedUrl = new URL(url);
+    let parsedUrl;
+    try { parsedUrl = new URL(url); } catch { return res.status(400).json({ error: 'Invalid url' }); }
     if (parsedUrl.hostname !== `${S3_BUCKET}.s3.${S3_REGION}.amazonaws.com`) {
       return res.status(403).json({ error: 'URL not allowed' });
     }
@@ -380,9 +393,12 @@ const downloadProxy = async (req, res) => {
     await canAccessClaim({ ...req, params: { id: claim._id }, user: req.user }, res, () => { allowed = true; });
     if (!allowed) return;
     const file = await storageService.get(storageKey);
-    const safe = String(filename || 'download').replace(/[^\\w. -]/g, '_');
+    const name = String(filename || 'download');
+    const safe = name.replace(/[^\w. -]/g, '_');
     res.setHeader('Content-Type', file.contentType || 'application/octet-stream');
-    res.setHeader('Content-Disposition', `attachment; filename="${safe}"`);
+    // filename* keeps names with other characters (e.g. non-Latin) intact in browsers that support it.
+    const encoded = encodeURIComponent(name).replace(/['()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+    res.setHeader('Content-Disposition', `attachment; filename="${safe}"${safe === name ? '' : `; filename*=UTF-8''${encoded}`}`);
     res.setHeader('Cache-Control', 'private, no-store');
     await pipeline(file.body, res);
   } catch (error) {

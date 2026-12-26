@@ -29,6 +29,7 @@ import PaymentModal from './PaymentModal';
 import FilterBar, { FilterState } from './FilterBar';
 import { categoryMaster } from '@/lib/categoryMaster';
 import { parseClaimStats } from '@/lib/claimStats';
+import { formatCurrency } from '@/lib/currencyConverter';
 import ClaimAmountBreakdown from './ClaimAmountBreakdown';
 import TravelGuidelines from './TravelGuidelines';
 
@@ -60,13 +61,14 @@ export default function FinanceDashboard() {
   const filteredClaims = useMemo(() => {
     if (!claims || claims.length === 0) return [];
     return claims.filter((claim: any) => {
-      // Search across employee name, category, and claim id suffix
+      // Search across claim number, employee name, category, and claim id suffix
       if (filters.search) {
         const needle = filters.search.toLowerCase();
         const idPart = (claim._id || '').toLowerCase();
+        const claimNumber = (claim.claimId || '').toLowerCase();
         const employeeName = (claim.employeeId?.name || '').toLowerCase();
         const category = (claim.category || '').toLowerCase();
-        if (!idPart.includes(needle) && !employeeName.includes(needle) && !category.includes(needle)) {
+        if (!idPart.includes(needle) && !claimNumber.includes(needle) && !employeeName.includes(needle) && !category.includes(needle)) {
           return false;
         }
       }
@@ -211,7 +213,7 @@ export default function FinanceDashboard() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Navigation Tabs */}
         <div className="bg-white border-b border-gray-200 mb-8">
-          <nav className="ui-tabs -mb-px flex gap-6 overflow-x-auto whitespace-nowrap">
+          <nav className="ui-tabs -mb-px flex flex-wrap md:flex-nowrap gap-6 md:overflow-x-auto" aria-label="Finance sections">
             {[
               { key: 'claims' as const, label: 'Claims', icon: FileText },
               { key: 'travel-guidelines' as const, label: 'Travel Guidelines', icon: Plane },
@@ -219,7 +221,9 @@ export default function FinanceDashboard() {
             ].map((tab) => (
               <button
                 key={tab.key}
+                type="button"
                 onClick={() => setCurrentView(tab.key)}
+                aria-current={currentView === tab.key ? 'page' : undefined}
                 className={`ui-tab ${`flex items-center space-x-2 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors ${currentView === tab.key
                   ? 'border-blue-500 text-blue-600'
                   : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
@@ -248,7 +252,7 @@ export default function FinanceDashboard() {
                   <span className="ui-kpi-icon bg-purple-100 text-purple-600"><DollarSign size={18} /></span>
                   <div className="ui-kpi-body">
                     <p className="ui-kpi-label">Total Amount</p>
-                    <p className="ui-kpi-value">₹{stats.totalAmount?.toLocaleString() || 0}</p>
+                    <p className="ui-kpi-value">{formatCurrency(stats.totalAmount || 0, 'INR')}</p>
                   </div>
                 </div>
                 <div className="ui-kpi-card">
@@ -278,7 +282,7 @@ export default function FinanceDashboard() {
                 <div>
                   <h2 className="text-lg font-medium text-gray-900">Claims Requiring Financial Review</h2>
                   <p className="mt-1 text-sm text-gray-500">
-                    Review and approve claims for first approval, or mark executive-approved claims as paid
+                    Review and approve claims for first approval, or mark finance-approved claims as paid
                   </p>
                 </div>
                 <FilterBar

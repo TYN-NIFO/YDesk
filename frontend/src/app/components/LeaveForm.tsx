@@ -104,7 +104,7 @@ export default function LeaveForm({
       }
 
       // Show success message and set success state
-      toast.success('Leave request submitted successfully!');
+      toast.success(mode === 'create' ? 'Leave request submitted' : 'Leave request updated');
       setIsSuccess(true);
 
       if (onSuccess) {

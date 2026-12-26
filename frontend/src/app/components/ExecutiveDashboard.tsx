@@ -38,6 +38,8 @@ import { categoryMaster } from '@/lib/categoryMaster';
 import { parseClaimStats } from '@/lib/claimStats';
 import ClaimAmountBreakdown from './ClaimAmountBreakdown';
 import TravelGuidelines from './TravelGuidelines';
+import { claimStatusClasses, claimStatusLabel } from './claimStatus';
+import { formatCurrency } from '@/lib/currencyConverter';
 
 
 export default function ExecutiveDashboard() {
@@ -49,6 +51,10 @@ export default function ExecutiveDashboard() {
   const { data: organizationClaimStats } = useGetClaimStatsQuery({});
   const { data: leavesData, isLoading: leavesLoading } = useGetLeavesQuery({});
   const claims = useMemo(() => claimsData?.claims || [], [claimsData]);
+  const myClaims = useMemo(
+    () => claims.filter((claim: any) => claim.employeeId?._id === user?._id),
+    [claims, user?._id]
+  );
   const leaves = leavesData?.leaves || [];
   const [logoutMutation] = useLogoutMutation();
 
@@ -94,9 +100,10 @@ export default function ExecutiveDashboard() {
       if (orgFilters.search) {
         const needle = orgFilters.search.toLowerCase();
         const idPart = (claim._id || '').toLowerCase();
+        const claimNumber = (claim.claimId || '').toLowerCase();
         const employeeName = (claim.employeeId?.name || '').toLowerCase();
         const category = (claim.category || '').toLowerCase();
-        if (!idPart.includes(needle) && !employeeName.includes(needle) && !category.includes(needle)) {
+        if (!idPart.includes(needle) && !claimNumber.includes(needle) && !employeeName.includes(needle) && !category.includes(needle)) {
           return false;
         }
       }
@@ -145,9 +152,11 @@ export default function ExecutiveDashboard() {
             {/* Tab Navigation */}
             <div className="mb-8">
               <div className="border-b border-gray-200">
-                <nav className="ui-tabs -mb-px flex gap-6 overflow-x-auto whitespace-nowrap">
+                <nav className="ui-tabs -mb-px flex flex-wrap md:flex-nowrap gap-6 md:overflow-x-auto whitespace-nowrap" aria-label="Executive sections">
                   <button
+                    type="button"
                     onClick={() => setActiveTab('personal')}
+                    aria-current={activeTab === 'personal' ? 'page' : undefined}
                     className={`ui-tab ${`py-2 px-1 border-b-2 font-medium text-sm ${activeTab === 'personal'
                       ? 'border-blue-500 text-blue-600'
                       : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
@@ -156,25 +165,31 @@ export default function ExecutiveDashboard() {
                     Personal View
                   </button>
                   <button
+                    type="button"
                     onClick={() => setActiveTab('organization')}
+                    aria-current={activeTab === 'organization' ? 'page' : undefined}
                     className={`ui-tab ${`py-2 px-1 border-b-2 font-medium text-sm ${activeTab === 'organization'
-                      ? 'border-purple-500 text-purple-600'
+                      ? 'border-blue-500 text-blue-600'
                       : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                       }`}`}
                   >
                     Organization View
                   </button>
                   <button
+                    type="button"
                     onClick={() => setActiveTab('leave-dashboard')}
+                    aria-current={activeTab === 'leave-dashboard' ? 'page' : undefined}
                     className={`ui-tab ${`py-2 px-1 border-b-2 font-medium text-sm ${activeTab === 'leave-dashboard'
-                      ? 'border-green-500 text-green-600'
+                      ? 'border-blue-500 text-blue-600'
                       : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                       }`}`}
                   >
                     Leave Dashboard
                   </button>
                   <button
+                    type="button"
                     onClick={() => setActiveTab('travel-guidelines')}
+                    aria-current={activeTab === 'travel-guidelines' ? 'page' : undefined}
                     className={`ui-tab ${`py-2 px-1 border-b-2 font-medium text-sm ${activeTab === 'travel-guidelines'
                       ? 'border-blue-500 text-blue-600'
                       : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
@@ -186,9 +201,11 @@ export default function ExecutiveDashboard() {
                     </span>
                   </button>
                   <button
+                    type="button"
                     onClick={() => setActiveTab('holidays')}
+                    aria-current={activeTab === 'holidays' ? 'page' : undefined}
                     className={`ui-tab ${`py-2 px-1 border-b-2 font-medium text-sm ${activeTab === 'holidays'
-                      ? 'border-red-500 text-red-600'
+                      ? 'border-blue-500 text-blue-600'
                       : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                       }`}`}
                   >
@@ -261,7 +278,7 @@ export default function ExecutiveDashboard() {
                         <AlertCircle className="h-12 w-12 text-red-500 mx-auto mb-4" />
                         <p className="text-red-600">Failed to load claims</p>
                       </div>
-                    ) : claims && claims.length > 0 ? (
+                    ) : myClaims.length > 0 ? (
                       <div className="overflow-x-auto">
                         <table className="ui-table ui-table-cards min-w-full divide-y divide-gray-200">
                           <thead className="ui-table-head bg-gray-50">
@@ -287,26 +304,20 @@ export default function ExecutiveDashboard() {
                             </tr>
                           </thead>
                           <tbody className="bg-white divide-y divide-gray-200">
-                            {claims.filter((claim: any) => claim.employeeId?._id === user?._id).map((claim: any) => (
+                            {myClaims.map((claim: any) => (
                               <tr key={claim._id} className="hover:bg-gray-50">
                                 <td data-label="Claim ID" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                                  {claim._id.slice(-8)}
+                                  {claim.claimId || claim._id.slice(-8)}
                                 </td>
                                 <td data-label="Category" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                                   {claim.category}
                                 </td>
                                 <td data-label="Amount" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                                  ₹{claim.grandTotal?.toLocaleString() || '0'}
+                                  {formatCurrency(claim.grandTotal || 0, 'INR')}
                                 </td>
                                 <td data-label="Status" className="ui-table-td px-6 py-4 whitespace-nowrap">
-                                  <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${claim.status === 'submitted' ? 'bg-yellow-100 text-yellow-800' :
-                                    claim.status === 'approved' ? 'bg-green-100 text-green-800' :
-                                      claim.status === 'rejected' ? 'bg-red-100 text-red-800' :
-                                        claim.status === 'finance_approved' ? 'bg-blue-100 text-blue-800' :
-                                          claim.status === 'paid' ? 'bg-purple-100 text-purple-800' :
-                                            'bg-gray-100 text-gray-800'
-                                    }`}>
-                                    {claim.status.replace('_', ' ').toUpperCase()}
+                                  <span className={`status-badge ${claimStatusClasses[claim.status] || 'bg-gray-100 text-gray-700'}`}>
+                                    {claimStatusLabel(claim.status)}
                                   </span>
                                 </td>
                                 <td data-label="Date" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
@@ -315,16 +326,20 @@ export default function ExecutiveDashboard() {
                                 <td data-label="Actions" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium">
                                   <div className="flex space-x-2">
                                     <button
+                                      type="button"
                                       onClick={() => router.push(`/claims/${claim._id}`)}
-                                      className="text-blue-600 hover:text-blue-900"
+                                      className="ui-icon-button text-blue-600 hover:text-blue-900"
+                                      aria-label={`View ${claim.claimId || 'claim'}`}
                                       title="View Details"
                                     >
                                       <Eye className="h-4 w-4" />
                                     </button>
                                     {['submitted', 'rejected'].includes(claim.status) && (
                                       <button
+                                        type="button"
                                         onClick={() => router.push(`/claims/${claim._id}/edit`)}
-                                        className="text-green-600 hover:text-green-900"
+                                        className="ui-icon-button text-green-600 hover:text-green-900"
+                                        aria-label={`Edit ${claim.claimId || 'claim'}`}
                                         title="Edit Claim"
                                       >
                                         <Edit className="h-4 w-4" />
@@ -338,10 +353,14 @@ export default function ExecutiveDashboard() {
                         </table>
                       </div>
                     ) : (
-                      <div className="text-center py-8">
-                        <FileText className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                        <p className="text-gray-500">No claims found</p>
-                        <p className="text-sm text-gray-400 mt-1">Create your first claim to get started</p>
+                      <div className="ui-empty">
+                        <span className="ui-empty-icon"><FileText size={22} /></span>
+                        <h3>No claims yet</h3>
+                        <p>Create your first expense claim to get started.</p>
+                        <button type="button" onClick={() => setShowClaimForm(true)} className="ui-button ui-button-primary mt-5">
+                          <Plus size={16} />
+                          New expense
+                        </button>
                       </div>
                     )}
                   </div>
@@ -427,7 +446,7 @@ export default function ExecutiveDashboard() {
                     <div className="flex justify-between items-center">
                       <div>
                         <h2 className="text-lg font-medium text-gray-900">Executive Claims Overview</h2>
-                        <p className="text-sm text-gray-600">Review claims ready for executive approval and view past successful claims</p>
+                        <p className="text-sm text-gray-600">View organisation claims and their status</p>
                       </div>
                     </div>
                     <FilterBar

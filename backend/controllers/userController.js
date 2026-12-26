@@ -17,6 +17,13 @@ const createAuditLog = async (userId, action, resource, details = {}) => {
   }
 };
 
+const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const PRIVATE_FIELDS = '-passwordHash -resetPasswordToken -resetPasswordExpires -tokenVersion';
+// Two requests for the same email can both pass the findOne check; the unique index stops the second.
+const isDuplicateEmail = error => error?.code === 11000;
+// Never echo a submitted password back in a validation error.
+const withoutValues = errors => errors.array().map(({ value, ...error }) => error);
+
 // Get all users (with filters)
 const getUsers = async (req, res) => {
   try {
@@ -25,10 +32,10 @@ const getUsers = async (req, res) => {
 
     if (role) filter.role = role;
     if (status !== undefined) filter.isActive = status === 'active';
-    if (department) filter.department = new RegExp(department, 'i');
+    if (typeof department === 'string' && department) filter.department = new RegExp(escapeRegex(department), 'i');
 
     const users = await User.find(filter)
-      .select('-passwordHash')
+      .select(PRIVATE_FIELDS)
       .populate('assignedSupervisor1', 'name email')
       .populate('assignedSupervisor2', 'name email')
       .sort({ createdAt: -1 });
@@ -44,7 +51,7 @@ const getUsers = async (req, res) => {
 const getUserById = async (req, res) => {
   try {
     const user = await User.findById(req.params.id)
-      .select('-passwordHash')
+      .select(PRIVATE_FIELDS)
       .populate('assignedSupervisor1', 'name email')
       .populate('assignedSupervisor2', 'name email');
 
@@ -64,7 +71,7 @@ const createUser = async (req, res) => {
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
-      return res.status(400).json({ errors: errors.array() });
+      return res.status(400).json({ errors: withoutValues(errors) });
     }
 
     const {
@@ -119,6 +126,7 @@ const createUser = async (req, res) => {
 
     res.status(201).json(user.toPublicJSON());
   } catch (error) {
+    if (isDuplicateEmail(error)) return res.status(409).json({ error: 'Email already exists' });
     console.error('Create user error:', error);
     res.status(500).json({ error: 'Failed to create user' });
   }
@@ -190,6 +198,7 @@ const updateUser = async (req, res) => {
 
     res.json(user.toPublicJSON());
   } catch (error) {
+    if (isDuplicateEmail(error)) return res.status(409).json({ error: 'Email already exists' });
     console.error('Update user error:', error);
     res.status(500).json({ error: 'Failed to update user' });
   }
@@ -198,6 +207,10 @@ const updateUser = async (req, res) => {
 // Deactivate user
 const deactivateUser = async (req, res) => {
   try {
+    if (req.params.id === req.user._id.toString()) {
+      return res.status(400).json({ error: 'You cannot deactivate your own account' });
+    }
+
     const user = await User.findById(req.params.id);
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
@@ -222,6 +235,11 @@ const deactivateUser = async (req, res) => {
 // Reset password
 const resetPassword = async (req, res) => {
   try {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ errors: withoutValues(errors) });
+    }
+
     const { password } = req.body;
     
     if (!password) {

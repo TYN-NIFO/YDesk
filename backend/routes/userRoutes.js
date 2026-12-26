@@ -15,6 +15,7 @@ import {
 import { auth } from "../middleware/auth.js";
 import { requireAdmin, canAccessUser } from "../middleware/rbac.js";
 import { body } from "express-validator";
+import { validateId } from "../middleware/validation.js";
 
 // Rate limiter for user creation - DISABLED FOR NOW
 // const createUserLimiter = rateLimit({
@@ -52,10 +53,12 @@ const userValidation = [
     .withMessage("Department must not be empty"),
 ];
 
+// Same minimum as self-service change and reset password
 const passwordValidation = [
   body("password")
-    .isLength({ min: 6 })
-    .withMessage("Password must be at least 6 characters"),
+    .isString()
+    .isLength({ min: 8 })
+    .withMessage("Password must be at least 8 characters"),
 ];
 
 /**
@@ -242,7 +245,7 @@ router.get('/employee-names', auth, getEmployeeNames);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-router.get("/:id", auth, canAccessUser, getUserById);
+router.get("/:id", auth, validateId, canAccessUser, getUserById);
 
 /**
  * @swagger
@@ -294,7 +297,7 @@ router.get("/:id", auth, canAccessUser, getUserById);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-router.post("/", auth, requireAdmin, userValidation, createUser);
+router.post("/", auth, requireAdmin, userValidation, passwordValidation, createUser);
 
 /**
  * @swagger
@@ -381,7 +384,7 @@ router.post("/", auth, requireAdmin, userValidation, createUser);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-router.patch("/:id", auth, requireAdmin, userValidation, updateUser);
+router.patch("/:id", auth, requireAdmin, validateId, userValidation, updateUser);
 
 /**
  * @swagger
@@ -433,7 +436,7 @@ router.patch("/:id", auth, requireAdmin, userValidation, updateUser);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-router.patch("/:id/deactivate", auth, requireAdmin, deactivateUser);
+router.patch("/:id/deactivate", auth, requireAdmin, validateId, deactivateUser);
 
 /**
  * @swagger
@@ -462,7 +465,7 @@ router.patch("/:id/deactivate", auth, requireAdmin, deactivateUser);
  *             properties:
  *               newPassword:
  *                 type: string
- *                 minLength: 6
+ *                 minLength: 8
  *                 description: New password for the user
  *                 example: "newpassword123"
  *     responses:
@@ -508,6 +511,7 @@ router.patch(
   "/:id/reset-password",
   auth,
   requireAdmin,
+  validateId,
   passwordValidation,
   resetPassword
 );
@@ -536,7 +540,7 @@ router.patch(
  *       404:
  *         description: User not found
  */
-router.delete("/:id", auth, requireAdmin, deleteUser);
+router.delete("/:id", auth, requireAdmin, validateId, deleteUser);
 
 export default router;
 

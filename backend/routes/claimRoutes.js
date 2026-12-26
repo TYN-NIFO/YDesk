@@ -1,4 +1,5 @@
 import express from "express";
+import mongoose from "mongoose";
 import multer from "multer";
 import fs from "fs";
 import path from "path";
@@ -11,8 +12,9 @@ import {
   validateAgainstPolicy,
   computeClaimTotals,
   getCurrentPolicy,
+  validateFileUpload,
 } from "../services/policyValidation.js";
-import storageService from "../services/storage.js";
+import storageService, { STORAGE_UNAVAILABLE_MESSAGE } from "../services/storage.js";
 import { decodeFileName } from "../services/uploadNames.js";
 import { businessUnitLabel } from "../lib/categoryMaster.js";
 import { prepareClaimUpdate, assertCanAttach, fileAssignment } from "../services/claimSecurity.js";
@@ -21,7 +23,8 @@ import {
   createClaim,
   financeApprove,
   markAsPaid,
-  getClaimById
+  getClaimById,
+  pageParams
 } from "../controllers/claimController.js";
 const debug = (...args) => { if (process.env.DEBUG_CLAIMS === 'true') console.log(...args); };
 
@@ -58,13 +61,52 @@ const upload = multer({
       "image/png",
     ];
 
-    if (allowedMimeTypes.includes(file.mimetype)) {
+    const extension = path.extname(file.originalname).slice(1).toLowerCase();
+    if (allowedMimeTypes.includes(file.mimetype) && ["pdf", "jpg", "jpeg", "png"].includes(extension)) {
       cb(null, true);
     } else {
-      cb(new Error("Only PDF, JPEG, JPG, and PNG files are allowed"), false);
+      cb(Object.assign(new Error("Only PDF, JPEG, JPG, and PNG files are allowed"), { status: 400 }), false);
     }
   },
 });
+
+const MAX_RECEIPTS_PER_LINE = 3; // the claim form allows three receipts per expense
+
+// Caps are judged in the final validation, on the INR amounts the server computes, not on the client's estimate.
+const isFirstPassError = violation => violation.level === "error" && violation.code !== "CAP_EXCEEDED";
+
+const badRequest = message => Object.assign(new Error(message), { status: 400 });
+
+function parseJsonObject(value, description) {
+  let parsed;
+  try {
+    parsed = JSON.parse(value || "{}");
+  } catch {
+    parsed = null;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw badRequest(`Invalid ${description}`);
+  return parsed;
+}
+
+// Applies the policy file rules (type, size) and the per-line limit before anything is stored.
+function assignReceipts(files, fileMapping, lineItems, policy) {
+  const counts = (lineItems || []).map(item => (Array.isArray(item?.attachments) ? item.attachments.length : 0));
+  return files.map(file => {
+    const check = validateFileUpload(file, policy);
+    if (!check.isValid) throw badRequest(`${file.originalname}: ${check.violations.map(v => v.message).join("; ")}`);
+    const assignment = fileAssignment(fileMapping, file, lineItems?.length || 0);
+    counts[assignment.index] += 1;
+    if (counts[assignment.index] > MAX_RECEIPTS_PER_LINE) throw badRequest(`Attach at most ${MAX_RECEIPTS_PER_LINE} receipts to each expense line`);
+    return assignment;
+  });
+}
+
+// Client mistakes keep their 4xx; unexpected failures never expose internal messages.
+function sendClaimError(res, error, fallback) {
+  if (error.code === "STORAGE_UNAVAILABLE") return res.status(503).json({ error: STORAGE_UNAVAILABLE_MESSAGE });
+  const status = error.status || (["ValidationError", "CastError"].includes(error.name) ? 400 : 500);
+  res.status(status).json({ error: status >= 500 && !error.status ? fallback : error.message });
+}
 
 /**
  * @swagger
@@ -133,9 +175,9 @@ const upload = multer({
  */
 router.post("/", auth, upload.array("files", 50), async (req, res) => {
   try {
-    const claimData = JSON.parse(req.body.claimData || "{}");
+    const claimData = parseJsonObject(req.body.claimData, "claim data");
     if (Array.isArray(claimData.lineItems)) claimData.lineItems = claimData.lineItems.map(item => ({ ...item, attachments: [] }));
-    const fileMapping = JSON.parse(req.body.fileMapping || "{}");
+    const fileMapping = parseJsonObject(req.body.fileMapping, "receipt mapping");
     claimData.employeeId = req.user._id;
     claimData.createdBy = req.user._id;
     claimData.businessUnit = businessUnitLabel(claimData.businessUnit); // older clients may still send the old name
@@ -164,7 +206,7 @@ router.post("/", auth, upload.array("files", 50), async (req, res) => {
 
     // Validate claim against policy
     const validation = await validateAgainstPolicy(claimData, policy, { checkDocuments: false });
-    const hardErrors = validation.violations.filter((v) => v.level === "error");
+    const hardErrors = validation.violations.filter(isFirstPassError);
 
     debug("Validation result:", {
       violations: validation.violations,
@@ -202,8 +244,9 @@ router.post("/", auth, upload.array("files", 50), async (req, res) => {
     // Process uploaded files and attach to line items
     if (req.files && req.files.length > 0) {
       debug("Processing uploaded files:", req.files.length);
+      const assignments = assignReceipts(req.files, fileMapping, claimData.lineItems, policy);
 
-      for (const file of req.files) {
+      for (const [fileIndex, file] of req.files.entries()) {
         try {
           // Store file using storage service (returns public URL)
           const result = await storageService.save(file);
@@ -219,7 +262,7 @@ router.post("/", auth, upload.array("files", 50), async (req, res) => {
           };
 
           // Find which line item this file belongs to based on file mapping
-          const assignment = fileAssignment(fileMapping, file, claimData.lineItems?.length || 0);
+          const assignment = assignments[fileIndex];
           attachment.label = assignment.label;
           const lineItemIndex = assignment.index;
           if (claimData.lineItems && claimData.lineItems[lineItemIndex]) {
@@ -246,10 +289,7 @@ router.post("/", auth, upload.array("files", 50), async (req, res) => {
     return createClaim(req, res);
   } catch (error) {
     console.error("Create claim error:", error);
-    console.error("Error in claim creation route:", error);
-    res
-      .status(500)
-      .json({ error: "Failed to create claim", details: error.message });
+    sendClaimError(res, error, "Failed to create claim");
   }
 });
 
@@ -331,7 +371,8 @@ router.post("/", auth, upload.array("files", 50), async (req, res) => {
  */
 router.get("/", auth, async (req, res) => {
   try {
-    const { status, category, page = 1, limit = 10 } = req.query;
+    const { status, category } = req.query;
+    const { page, limit } = pageParams(req.query);
     const user = req.user;
     const filter = {};
 
@@ -377,7 +418,7 @@ router.get("/", auth, async (req, res) => {
       .populate("financeApproval.approvedBy", "name email")
       .populate("payment.paidBy", "name email")
       .sort({ createdAt: -1 })
-      .limit(limit * 1)
+      .limit(limit)
       .skip((page - 1) * limit);
 
     debug("Claims found:", claims.length);
@@ -394,8 +435,8 @@ router.get("/", auth, async (req, res) => {
     res.json({
       claims,
       total: count,
-      page: parseInt(page),
-      limit: parseInt(limit),
+      page,
+      limit,
       totalPages: Math.ceil(count / limit),
     });
   } catch (error) {
@@ -449,7 +490,6 @@ router.get("/export", auth, async (req, res) => {
       { header: "Department", key: "department", width: 20 },
       { header: "Category", key: "category", width: 20 },
       { header: "Business Unit", key: "businessUnit", width: 20 },
-      { header: "Purpose", key: "purpose", width: 30 },
       { header: "Status", key: "status", width: 20 },
       { header: "Line Items", key: "lineItems", width: 12 },
       { header: "Total Amount", key: "grandTotal", width: 15 },
@@ -466,7 +506,6 @@ router.get("/export", auth, async (req, res) => {
         department: claim.employeeId?.department || "Unknown",
         category: claim.category,
         businessUnit: businessUnitLabel(claim.businessUnit),
-        purpose: claim.purpose || "",
         status: claim.status,
         lineItems: claim.lineItems?.length || 0,
         grandTotal: claim.grandTotal || 0,
@@ -783,8 +822,8 @@ router.patch(
 
       if (req.files && req.files.length > 0) {
         // Handle multipart/form-data (with files)
-        updateData = JSON.parse(req.body.claimData || "{}");
-        fileMapping = JSON.parse(req.body.fileMapping || "{}");
+        updateData = parseJsonObject(req.body.claimData, "claim data");
+        fileMapping = parseJsonObject(req.body.fileMapping, "receipt mapping");
       } else if (req.is("application/json")) {
         // Handle JSON body
         updateData = req.body;
@@ -795,7 +834,7 @@ router.patch(
         // Handle form data without files
         updateData = req.body;
         if (typeof updateData.claimData === "string") {
-          updateData = JSON.parse(updateData.claimData);
+          updateData = parseJsonObject(updateData.claimData, "claim data");
         }
       } else {
         return res.status(400).json({ error: "Invalid content type" });
@@ -808,7 +847,7 @@ router.patch(
       });
 
       // Ensure required fields are present
-      if (!updateData || Object.keys(updateData).length === 0) {
+      if (!updateData || typeof updateData !== "object" || Array.isArray(updateData) || Object.keys(updateData).length === 0) {
         return res.status(400).json({ error: "No update data provided" });
       }
 
@@ -848,9 +887,7 @@ router.patch(
 
       // Validate updated claim against policy
       const validation = await validateAgainstPolicy(mergedData, policy, { checkDocuments: false });
-      const hardErrors = validation.violations.filter(
-        (v) => v.level === "error"
-      );
+      const hardErrors = validation.violations.filter(isFirstPassError);
 
       if (hardErrors.length > 0) {
         return res.status(400).json({
@@ -870,7 +907,8 @@ router.patch(
 
       // Process uploaded files and attach to line items
       if (req.files && req.files.length > 0) {
-        for (const file of req.files) {
+        const assignments = assignReceipts(req.files, fileMapping, mergedData.lineItems, policy);
+        for (const [fileIndex, file] of req.files.entries()) {
           try {
             // Store file using storage service
             const result = await storageService.save(file);
@@ -885,7 +923,7 @@ router.patch(
             };
 
             // Find which line item this file belongs to based on file mapping
-            const assignment = fileAssignment(fileMapping, file, mergedData.lineItems?.length || 0);
+            const assignment = assignments[fileIndex];
             attachment.label = assignment.label;
             const lineItemIndex = assignment.index;
 
@@ -928,6 +966,15 @@ router.patch(
       updateData.policyVersion = policy.version;
       updateData.violations = finalValidation.violations;
 
+      // Remember a reviewer who changed the money so they cannot also approve it (segregation of duties).
+      const isOwner = existingClaim.employeeId.toString() === user._id.toString();
+      const amountsOf = claim => JSON.stringify({
+        lines: (claim.lineItems || []).map(item => [item.amount, item.gstTotal || 0, item.currency || "INR"]),
+        advances: (claim.advances || []).map(advance => advance.amount),
+      });
+      const amountsChanged = amountsOf({ ...mergedData, ...updateData }) !== amountsOf(existingClaim);
+      if (amountsChanged) updateData.amountsChangedBy = isOwner ? null : user._id;
+
       // Update the claim
       const updatedClaim = await Claim.findOneAndUpdate(
         { _id: claimId, status: existingClaim.status, updatedAt: existingClaim.updatedAt },
@@ -945,12 +992,15 @@ router.patch(
         changes: Object.keys(updateData),
         filesUploaded: req.files ? req.files.length : 0,
         statusChanged: existingClaim.status !== updatedClaim.status,
+        amountsChanged,
+        previousGrandTotal: existingClaim.grandTotal,
+        grandTotal: updatedClaim.grandTotal,
       });
 
       res.json(updatedClaim);
     } catch (error) {
       console.error("Update claim error:", error);
-      res.status(error.status || 500).json({ error: error.message || "Failed to update claim" });
+      sendClaimError(res, error, "Failed to update claim");
     }
   }
 );
@@ -1243,6 +1293,7 @@ router.post(
   async (req, res) => {
     try {
       // Set the claim in req object for the controller
+      if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ error: "Claim not found" });
       req.claim = await Claim.findById(req.params.id);
       if (!req.claim) {
         return res.status(404).json({ error: "Claim not found" });
@@ -1272,7 +1323,7 @@ router.post(
       await markAsPaid(req, res);
     } catch (error) {
       console.error("Mark paid error:", error);
-      res.status(500).json({ error: "Failed to mark claim as paid" });
+      sendClaimError(res, error, "Failed to mark claim as paid");
     }
   }
 );
@@ -1416,6 +1467,7 @@ router.delete("/:id", auth, async (req, res) => {
   try {
     const claimId = req.params.id;
     const user = req.user;
+    if (!mongoose.isValidObjectId(claimId)) return res.status(404).json({ error: "Claim not found" });
 
     // Find the claim
     const claim = await Claim.findById(claimId);

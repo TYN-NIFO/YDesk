@@ -16,6 +16,6 @@ export default function LeaveDashboard() {
     {canManage && <nav className="ui-toolbar mb-6 flex flex-wrap gap-2" aria-label="Time off sections">
       {[['personal', 'Team calendar & my requests'], ['approvals', 'Pending approvals'], ['analytics', 'Organisation analytics']].map(([key, label]) => <button type="button" key={key} aria-pressed={view === key} className={`ui-button ${view === key ? 'ui-button-primary' : 'ui-button-secondary'}`} onClick={() => setView(key)}>{label}</button>)}
     </nav>}
-    {canManage && view === 'approvals' ? <PendingLeaveApprovals /> : canManage && view === 'analytics' ? <LeaveAnalyticsDashboard userRole={user!.role} userEmail={user!.email} /> : <EmployeeLeaveDashboard />}
+    {canManage && view === 'approvals' ? <PendingLeaveApprovals asPage /> : canManage && view === 'analytics' ? <LeaveAnalyticsDashboard userRole={user!.role} userEmail={user!.email} /> : <EmployeeLeaveDashboard asPage />}
   </div></AuthWrapper>;
 }

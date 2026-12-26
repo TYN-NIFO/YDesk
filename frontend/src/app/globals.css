@@ -124,7 +124,7 @@
 .icon-button { padding: 9px; color: #6a7589; border-radius: 8px; }
 .icon-button:hover { background: #f0f3f8; color: #0f2347; }
 .workspace-navigation { max-width: 1280px; margin: auto; padding: 0 32px; display: flex; gap: 28px; overflow-x: auto; }
-.workspace-navigation a { white-space: nowrap; display: flex; align-items: center; gap: 8px; padding: 14px 0; font-size: 13px; font-weight: 550; color: #738095; border-bottom: 3px solid transparent; }
+.workspace-navigation a { white-space: nowrap; display: flex; align-items: center; gap: 8px; padding: 14px 0; font-size: 13px; font-weight: 550; color: #5a6779; border-bottom: 3px solid transparent; }
 .workspace-navigation a:hover { color: #0f2347; }
 .workspace-navigation a.active { color: #0f2347; border-bottom-color: #ffcc00; }
 .sign-in-layout { min-height: 100vh; display: grid; grid-template-columns: 1fr 1fr; }
@@ -134,12 +134,12 @@
 .network-wordmark span { display: block; color: #ffcc00; }
 .staff-pill { font-size: 11px; border: 1px solid #ffffff30; border-radius: 30px; padding: 8px 13px; height: fit-content; color: #cbd4e5; }
 .story-content { position: relative; z-index: 1; margin: auto 0; padding: 68px 0; max-width: 510px; }
-.story-content > h1 { font-size: clamp(35px, 3.5vw, 56px); line-height: 1.12; font-weight: 700; letter-spacing: -2px; }
+.story-content > h2 { font-size: clamp(35px, 3.5vw, 56px); line-height: 1.12; font-weight: 700; letter-spacing: -2px; }
 .story-content > p { color: #bdc9df; margin-top: 24px; font-size: 15px; line-height: 1.8; max-width: 400px; }
 .story-features { display: grid; gap: 26px; margin-top: 44px; }
 .story-feature { display: flex; gap: 16px; align-items: center; }
 .story-feature > span { width: 42px; height: 42px; flex-shrink: 0; display: grid; place-items: center; border: 1px solid #ffffff23; color: #ffcc00; border-radius: 12px; background: #14294e; }
-.story-feature h2 { font-size: 14px; font-weight: 600; letter-spacing: 0; }
+.story-feature h3 { font-size: 14px; font-weight: 600; letter-spacing: 0; }
 .story-feature p { font-size: 12px; color: #a9bad5; margin-top: 4px; }
 .story-footer { font-size: 11px; color: #a9bad5; align-items: center; }
 .story-footer a { display: flex; align-items: center; gap: 8px; color: #ffcc00; }
@@ -147,19 +147,19 @@
 .network-art .network-node { fill: #ffcc00; stroke: none; }
 .sign-in-panel { display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 56px 48px 24px; background: #fff; }
 .sign-in-form { width: 100%; max-width: 400px; margin: auto; padding: 30px 0; }
-.sign-in-help { font-size: 12px; color: #7b8597; border-top: 1px solid #edf0f5; margin-top: 30px; padding-top: 24px; text-align: center; }
-.sign-in-copyright { font-size: 11px; color: #8a94a6; padding-top: 25px; }
+.sign-in-help { font-size: 12px; color: #5a6779; border-top: 1px solid #edf0f5; margin-top: 30px; padding-top: 24px; text-align: center; }
+.sign-in-copyright { font-size: 11px; color: #5a6779; padding-top: 25px; }
 @media (max-width: 900px) {
   .sign-in-story { padding: 32px; }
   .staff-pill { display: none; }
-  .story-content > h1 { font-size: 38px; }
+  .story-content > h2 { font-size: 38px; }
   .story-footer { flex-direction: column; align-items: flex-start; gap: 10px; }
 }
 @media (max-width: 640px) {
   .sign-in-layout { display: flex; flex-direction: column; }
   .sign-in-story { padding: 26px 24px; }
   .story-content { padding: 32px 0 6px; }
-  .story-content > h1 { font-size: 34px; letter-spacing: -1px; }
+  .story-content > h2 { font-size: 34px; letter-spacing: -1px; }
   .story-content > p { margin-top: 14px; font-size: 13px; }
   .story-features, .story-footer { display: none; }
   .sign-in-panel { padding: 16px 24px 24px; }
@@ -192,7 +192,7 @@
 .sign-in-copyright { padding-top: 12px; }
 @media (max-height: 760px) and (min-width: 761px) {
  .sign-in-form > .desk-emblem { width: 42px; height: 42px; font-size: 35px; line-height: 32px; border-radius: 12px; }
- .story-content > h1 { font-size: 40px; }
+ .story-content > h2 { font-size: 40px; }
  .story-content > p { margin-top: 16px; }
  .story-features { gap: 16px; margin-top: 24px; }
 }

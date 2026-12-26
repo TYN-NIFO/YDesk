@@ -107,6 +107,9 @@ export default function ImprovedClaimForm({
     {}
   );
   const [fileLabels, setFileLabels] = useState<{ [key: number]: string[] }>({});
+  // Saving a rejected claim sends it back to finance for review
+  const isResubmitting = isEditing && existingClaim?.status === "rejected";
+  const rejectionReason = existingClaim?.financeApproval?.reason || existingClaim?.supervisorApproval?.reason;
 
   const [createClaim, { isLoading: isCreatingClaim }] =
     useCreateClaimMutation();
@@ -493,7 +496,7 @@ export default function ImprovedClaimForm({
       const newFileCount = newFiles.length;
       const existingFileCount = allFiles.length - newFileCount;
       const successMessage = isEditing
-        ? `Claim updated successfully!${newFileCount > 0 ? ` ${newFileCount} file(s) replaced.` : ""
+        ? `${isResubmitting ? "Claim resubmitted for approval." : "Claim updated successfully!"}${newFileCount > 0 ? ` ${newFileCount} file(s) replaced.` : ""
         }${existingFileCount > 0 && newFileCount === 0
           ? ` ${existingFileCount} existing file(s) preserved.`
           : ""
@@ -546,6 +549,7 @@ export default function ImprovedClaimForm({
       <PageHeading title={isEditing ? "Edit expense claim" : "New expense claim"} description="Add your expenses and receipts. We’ll take care of the approval trail." icon={Receipt} onBack={onClose} />
       <form onSubmit={handleSubmit(onSubmit)} className="ui-form-layout">
         <div className="ui-form-main">
+          {isResubmitting && <div role="note" className="ui-note"><strong className="block">This claim was sent back for changes.</strong>{rejectionReason ? <>Reason: {rejectionReason}</> : "No reason was given."} Fix the claim, then resubmit it for approval.</div>}
           <FormSection title="Claim details" description="Choose where these expenses belong." icon={Building2}>
             <div className="grid sm:grid-cols-2 gap-5">
               <Field label="Business unit" htmlFor="claim-business-unit" required error={errors.businessUnit?.message}>
@@ -564,7 +568,7 @@ export default function ImprovedClaimForm({
           </FormSection>
           {Object.keys(errors).length > 0 && <div role="alert" className="ui-note">Check the highlighted fields before submitting. Each expense needs a date, a description of at least 10 characters, and a valid amount.</div>}
           {!employeeId && <p role="alert" className="ui-field-error">Your session could not be loaded. Sign in again to continue.</p>}
-          <div className="ui-form-actions"><button type="button" onClick={onClose} disabled={busy} className="ui-button ui-button-secondary">Cancel</button><button type="submit" disabled={busy || !lineItemFields.length || !employeeId} className="ui-button ui-button-primary">{busy ? <Loader2 size={16} className="animate-spin" /> : <FileText size={16} />}{busy ? "Saving claim…" : isEditing ? "Save claim changes" : "Submit for approval"}</button></div>
+          <div className="ui-form-actions"><button type="button" onClick={onClose} disabled={busy} className="ui-button ui-button-secondary">Cancel</button><button type="submit" disabled={busy || !lineItemFields.length || !employeeId} className="ui-button ui-button-primary">{busy ? <Loader2 size={16} className="animate-spin" /> : <FileText size={16} />}{busy ? "Saving claim…" : isResubmitting ? "Resubmit for approval" : isEditing ? "Save claim changes" : "Submit for approval"}</button></div>
         </div>
         <aside className="ui-summary" aria-label="Claim summary">
           <h2 className="ui-summary-heading">Your claim at a glance</h2>
@@ -661,7 +665,7 @@ function LineItemForm({
     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
       <Field label="Currency" htmlFor={`${prefix}-currency`}><Controller name={`lineItems.${index}.currency`} control={control} render={({ field }) => <select {...field} id={`${prefix}-currency`} className="ui-control">{currencies.map(currency => <option key={currency}>{currency}</option>)}</select>} /></Field>
       <Field label="Amount before tax" htmlFor={`${prefix}-amount`} required error={errorFor('amount')}><Controller name={`lineItems.${index}.amount`} control={control} render={({ field }) => <input {...field} id={`${prefix}-amount`} type="number" min="0.01" step="0.01" placeholder="0.00" className="ui-control" aria-invalid={!!errorFor('amount')} />} /></Field>
-      <Field label="GST / tax" htmlFor={`${prefix}-gst`} hint={/flight/i.test(subcategory) ? "Required for flight expenses." : "Enter 0 when no tax applies."} error={errorFor('gstTotal')}><Controller name={`lineItems.${index}.gstTotal`} control={control} render={({ field }) => <input {...field} id={`${prefix}-gst`} type="number" min="0" step="0.01" placeholder="0.00" className="ui-control" />} /></Field>
+      <Field label="GST / tax" htmlFor={`${prefix}-gst`} hint={/(flight|airfare|air ?ticket)/i.test(subcategory) && !/international/i.test(subcategory) ? "Required for domestic flights." : "Enter 0 when no tax applies."} error={errorFor('gstTotal')}><Controller name={`lineItems.${index}.gstTotal`} control={control} render={({ field }) => <input {...field} id={`${prefix}-gst`} type="number" min="0" step="0.01" placeholder="0.00" className="ui-control" />} /></Field>
       <Field label="City class" htmlFor={`${prefix}-city`}><Controller name={`lineItems.${index}.cityClass`} control={control} render={({ field }) => <select {...field} id={`${prefix}-city`} className="ui-control">{['A', 'B', 'C'].map(city => <option key={city}>{city}</option>)}</select>} /></Field>
       {/meal|breakfast|lunch|dinner|snack/i.test(subcategory) && <Field label="Meal" htmlFor={`${prefix}-meal`}><Controller name={`lineItems.${index}.mealType`} control={control} render={({ field }) => <select {...field} id={`${prefix}-meal`} className="ui-control capitalize">{['breakfast', 'lunch', 'dinner', 'snack'].map(meal => <option key={meal}>{meal}</option>)}</select>} /></Field>}
       {/hotel|lodging/i.test(subcategory) && <Field label="Number of nights" htmlFor={`${prefix}-nights`} error={errorFor('nights')}><Controller name={`lineItems.${index}.nights`} control={control} render={({ field }) => <input {...field} id={`${prefix}-nights`} className="ui-control" type="number" min="1" max="365" onChange={event => field.onChange(Number(event.target.value))} />} /></Field>}

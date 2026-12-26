@@ -1,9 +1,16 @@
 import Policy from "../models/Policy.js";
-import { validCategories, acceptedBusinessUnits } from "../lib/categoryMaster.js";
+import { categoryMaster, validCategories, acceptedBusinessUnits } from "../lib/categoryMaster.js";
 import { exchangeRates } from "./exchangeRates.js";
 
 const money = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const round = value => Math.round((value + Number.EPSILON) * 100) / 100;
+const DAY = 86400000;
+const todayInIndia = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+const lineType = (sub, item) => /flight|airfare|air ?ticket/.test(sub) ? 'flight'
+  : /\b(train|rail|bus)\b/.test(sub) ? 'train'
+  : /hotel|lodging/.test(sub) ? 'lodging'
+  : /meal|breakfast|lunch|dinner|snack/.test(sub) ? 'meal'
+  : item.type || 'default';
 
 export const computeClaimTotals = async (claimData, policy) => {
   const items = claimData.lineItems || [];
@@ -23,6 +30,7 @@ export const computeClaimTotals = async (claimData, policy) => {
     if (!money(advance.amount)) throw Object.assign(new Error('Advances must be non-negative numbers'), { status: 400 });
     advancesTotal = round(advancesTotal + advance.amount);
   }
+  if (advancesTotal > grandTotal) throw Object.assign(new Error('Advances cannot exceed the expense total'), { status: 400 });
   return { grandTotal, advancesTotal, netPayable: round(grandTotal - advancesTotal), totalsByHead };
 };
 
@@ -35,20 +43,28 @@ export const validateAgainstPolicy = async (data, policy, { checkDocuments = tru
   if (!Array.isArray(data.lineItems) || !data.lineItems.length || data.lineItems.length > 15) {
     add('INVALID_ITEMS', 'Provide between 1 and 15 expense line items');
   } else {
+    // One day of tolerance so a late-evening expense is never refused because of time zones.
+    const latestDate = Date.parse(todayInIndia()) + 2 * DAY;
     for (const [index, item] of data.lineItems.entries()) {
       const prefix = `Line ${index + 1}: `;
       if (!money(item.amount) || item.amount <= 0) add('INVALID_AMOUNT', prefix + 'amount must be a positive number');
       if (item.amountInINR !== undefined && (!money(item.amountInINR) || item.amountInINR <= 0)) add('INVALID_INR', prefix + 'INR amount must be positive');
-      if (!['INR', 'USD', 'EUR'].includes(item.currency || 'INR')) add('INVALID_CURRENCY', prefix + 'unsupported currency');
+      if (!['INR', 'USD', 'EUR'].includes(item.currency === undefined ? 'INR' : item.currency)) add('INVALID_CURRENCY', prefix + 'unsupported currency');
       if (!item.date || Number.isNaN(Date.parse(item.date))) add('INVALID_DATE', prefix + 'provide a valid expense date');
+      else if (Date.parse(item.date) >= latestDate) add('INVALID_DATE', prefix + 'the expense date cannot be in the future');
       const definition = policy.categoryDefinitions?.find(category => category.name === data.category);
       if (definition && !definition.subCategories.some(subcategory => subcategory.name === item.subCategory)) add('INVALID_SUBCATEGORY', prefix + 'choose a subcategory in this category');
+      // Without custom definitions, free-text subcategories stay allowed, but a built-in one must sit under its own category.
+      const masterCategory = definition ? null : categoryMaster.find(category => category.subCategories.some(subcategory => subcategory.name === item.subCategory));
+      if (masterCategory && masterCategory.name !== data.category) add('INVALID_SUBCATEGORY', prefix + 'choose a subcategory in this category');
       if (typeof item.subCategory !== 'string' || !item.subCategory.trim()) add('INVALID_SUBCATEGORY', prefix + 'choose a subcategory');
       if (typeof item.description !== 'string' || item.description.trim().length < 10) add('INVALID_DESCRIPTION', prefix + 'description must contain at least 10 characters');
+      else if (item.description.length > 1000) add('INVALID_DESCRIPTION', prefix + 'description must be at most 1000 characters');
       if (item.gstTotal !== undefined && !money(item.gstTotal)) add('INVALID_GST', prefix + 'GST must be non-negative');
       const sub = String(item.subCategory || '').toLowerCase();
-      const type = sub.includes('flight') ? 'flight' : sub.includes('train') ? 'train' : /hotel|lodging/.test(sub) ? 'lodging' : /meal|breakfast|lunch|dinner|snack/.test(sub) ? 'meal' : item.type || 'default';
-      if (type === 'flight' && !(item.gstTotal > 0)) add('GST_REQUIRED', prefix + 'GST is required for flights');
+      const type = lineType(sub, item);
+      // International tickets from foreign carriers carry no Indian GST, so only domestic flights need it.
+      if (type === 'flight' && !sub.includes('international') && !(item.gstTotal > 0)) add('GST_REQUIRED', prefix + 'GST is required for flights');
       const required = policy.requiredDocuments?.[type] || policy.requiredDocuments?.default || [];
       if (checkDocuments && required.length) {
         const labels = new Set((item.attachments || []).map(file => file.label));
@@ -64,7 +80,10 @@ export const validateAgainstPolicy = async (data, policy, { checkDocuments = tru
     }
   }
   if (data.advances !== undefined && !Array.isArray(data.advances)) add('INVALID_ADVANCES', 'Advances must be a list');
-  else for (const advance of data.advances || []) if (!money(advance.amount)) add('INVALID_ADVANCE', 'Advances must be non-negative numbers');
+  else for (const advance of data.advances || []) {
+    if (!money(advance?.amount)) add('INVALID_ADVANCE', 'Advances must be non-negative numbers');
+    else if (advance.date !== undefined && advance.date !== null && advance.date !== '' && Number.isNaN(Date.parse(advance.date))) add('INVALID_ADVANCE', 'Advances need a valid date');
+  }
   return { isValid: !violations.some(item => item.level === 'error'), violations };
 };
 

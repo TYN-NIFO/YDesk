@@ -117,11 +117,12 @@ export default function HolidaysManager() {
                         Configure normal and flexible holidays.
                     </p>
                 </div>
-                <div className="flex items-center gap-4">
+                <div className="flex flex-wrap items-center gap-3">
                     <select
+                        aria-label="Holiday year"
                         value={selectedYear}
                         onChange={(e) => setSelectedYear(parseInt(e.target.value))}
-                        className="ui-control !w-auto border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm p-2 bg-gray-50 border"
+                        className="ui-control !w-auto min-w-[6.5rem] shrink-0 border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm p-2 bg-gray-50 border"
                     >
                         {Array.from({ length: 11 }, (_, i) => currentYear - 5 + i).map((year) => (
                             <option key={year} value={year}>
@@ -245,19 +246,27 @@ export default function HolidaysManager() {
 
                             <div className="ui-detail-summary flex items-center justify-between bg-gray-50 p-4 rounded-lg border border-gray-200">
                                 <div className="flex flex-col">
-                                    <span className="text-sm font-medium text-gray-900">Flexi Holiday</span>
+                                    <span id="flexi-label" className="text-sm font-medium text-gray-900">Flexi Holiday</span>
                                     <span className="text-xs text-gray-500">Toggle if this is an optional holiday.</span>
                                 </div>
                                 <button
                                     type="button"
+                                    role="switch"
+                                    aria-checked={isFlexi}
+                                    aria-labelledby="flexi-label"
                                     onClick={() => setIsFlexi(!isFlexi)}
-                                    className={`relative inline-flex flex-shrink-0 h-6 w-11 border-2 border-transparent rounded-full cursor-pointer transition-colors ease-in-out duration-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 ${isFlexi ? 'bg-purple-600' : 'bg-gray-200'
-                                        }`}
+                                    className="inline-flex flex-shrink-0 items-center justify-center h-11 w-14 rounded-full cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                                 >
                                     <span
-                                        className={`pointer-events-none display-inline-block h-5 w-5 rounded-full bg-white shadow transform ring-0 transition ease-in-out duration-200 ${isFlexi ? 'translate-x-5' : 'translate-x-0'
+                                        aria-hidden="true"
+                                        className={`relative inline-flex h-6 w-11 border-2 border-transparent rounded-full transition-colors ease-in-out duration-200 ${isFlexi ? 'bg-purple-600' : 'bg-gray-200'
                                             }`}
-                                    />
+                                    >
+                                        <span
+                                            className={`pointer-events-none display-inline-block h-5 w-5 rounded-full bg-white shadow transform ring-0 transition ease-in-out duration-200 ${isFlexi ? 'translate-x-5' : 'translate-x-0'
+                                                }`}
+                                        />
+                                    </span>
                                 </button>
                             </div>
 

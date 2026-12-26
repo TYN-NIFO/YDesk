@@ -11,7 +11,8 @@ import { ArrowLeft, Edit, DollarSign, Trash2 } from 'lucide-react';
 import PaymentModal from '@/app/components/PaymentModal';
 import toast from 'react-hot-toast';
 import authService from '@/lib/authService';
-import { PageHeading, FormSection } from '@/app/components/ui/WorkspaceUI';
+import { PageHeading, FormSection, Dialog } from '@/app/components/ui/WorkspaceUI';
+import { claimStatusLabels } from '@/app/components/claimStatus';
 import { Receipt, FileText, Download, Eye, Wallet, CheckCircle } from 'lucide-react';
 import { formatCurrency } from '@/lib/currencyConverter';
 
@@ -25,6 +26,7 @@ export default function ClaimViewPage() {
 
   const [isPaymentOpen, setIsPaymentOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [markPaid, { isLoading: isMarkingPaid }] = useMarkPaidMutation();
   const [deleteClaim] = useDeleteClaimMutation();
 
@@ -68,7 +70,7 @@ export default function ClaimViewPage() {
 
   const canMarkAsPaid = (claim: any): boolean => {
     if (!user || !claim) return false;
-    return user.role === 'finance_manager' && claim.status === 'finance_approved';
+    return user.role === 'finance_manager' && claim.status === 'finance_approved' && claim.employeeId?._id !== user._id;
   };
 
   const canDeleteClaim = (claim: any): boolean => {
@@ -88,10 +90,6 @@ export default function ClaimViewPage() {
 
   const handleDeleteClaim = async () => {
     if (!claim) return;
-
-    if (!confirm('Are you sure you want to delete this claim? This action cannot be undone.')) {
-      return;
-    }
 
     try {
       setIsDeleting(true);
@@ -128,26 +126,33 @@ export default function ClaimViewPage() {
   }
 
   if (error || !claim) {
+    const status = (error as { status?: number | string } | undefined)?.status;
+    // A missing or forbidden claim will never load on retry; only offer "try again" for server or network errors
+    const notFound = !error || status === 404 || status === 403 || status === 400;
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center">
-          <p className="text-red-600">Error loading claim. Please try again.</p>
+          <h1 className="text-lg font-semibold text-[var(--ui-ink)]">{notFound ? 'Claim not found' : 'Could not load this claim'}</h1>
+          <p className={notFound ? 'mt-2 text-gray-600' : 'mt-2 text-red-600'}>
+            {notFound ? 'This claim was not found or you no longer have access to it.' : 'Error loading claim. Please try again.'}
+          </p>
           <button
-            onClick={() => router.back()}
+            type="button"
+            onClick={() => router.push('/')}
             className="ui-button ui-button-primary mt-4 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
           >
-            Go Back
+            Back to workspace
           </button>
         </div>
       </div>
     );
   }
 
-  const statusLabels: Record<string, string> = { submitted: 'Awaiting review', finance_approved: 'Approved by finance', approved: 'Approved', paid: 'Paid', done: 'Completed', rejected: 'Needs attention' };
+  const statusLabels = claimStatusLabels;
   const displayDate = (date?: string) => date ? format(new Date(date), 'dd MMM yyyy') : '—';
   const receiptButtons = (files: any[]) => files?.length ? <div className="space-y-2">{files.map(file => <div key={file.fileId || file.name} className="ui-receipt"><span className="ui-receipt-name"><FileText size={15} /><span>{file.name}</span></span><button type="button" className="ui-icon-button" aria-label={`View ${file.name}`} onClick={() => handleFileAccess(file.url, file.name)}><Eye size={15} /></button><button type="button" className="ui-icon-button" aria-label={`Download ${file.name}`} onClick={() => handleFileAccess(file.url, file.name, true)}><Download size={15} /></button></div>)}</div> : <p className="ui-field-hint">No receipts attached.</p>;
   return <div className="ui-page">
-    <PageHeading title={claim.claimId || 'Expense claim'} description={`Submitted by ${claim.employeeId?.name || 'employee'} on ${displayDate(claim.createdAt)}`} icon={Receipt} onBack={() => router.back()} actions={<>{canEditClaim(claim) && <button type="button" onClick={() => router.push(`/claims/${claimId}/edit`)} className="ui-button ui-button-secondary"><Edit size={15} />Edit claim</button>}{canMarkAsPaid(claim) && <button type="button" onClick={() => setIsPaymentOpen(true)} disabled={isMarkingPaid} className="ui-button ui-button-primary"><DollarSign size={15} />Record payment</button>}{canDeleteClaim(claim) && <button type="button" onClick={handleDeleteClaim} disabled={isDeleting} className="ui-button ui-button-danger"><Trash2 size={15} />{isDeleting ? 'Deleting…' : 'Delete claim'}</button>}</>} />
+    <PageHeading title={claim.claimId || 'Expense claim'} description={`Submitted by ${claim.employeeId?.name || 'employee'} on ${displayDate(claim.createdAt)}`} icon={Receipt} onBack={() => router.back()} actions={<>{canEditClaim(claim) && <button type="button" onClick={() => router.push(`/claims/${claimId}/edit`)} className="ui-button ui-button-secondary"><Edit size={15} />Edit claim</button>}{canMarkAsPaid(claim) && <button type="button" onClick={() => setIsPaymentOpen(true)} disabled={isMarkingPaid} className="ui-button ui-button-primary"><DollarSign size={15} />Record payment</button>}{canDeleteClaim(claim) && <button type="button" onClick={() => setConfirmingDelete(true)} disabled={isDeleting} className="ui-button ui-button-danger"><Trash2 size={15} />{isDeleting ? 'Deleting…' : 'Delete claim'}</button>}</>} />
     <div className="ui-form-layout">
       <div className="ui-form-main">
         <FormSection title="Claim details" icon={FileText}><dl className="grid sm:grid-cols-2 gap-5">{[['Category', claim.category], ['Business unit', businessUnitLabel(claim.businessUnit)], ['Employee', claim.employeeId?.name], ['Email', claim.employeeId?.email]].map(([label, value]) => <div key={label}><dt className="ui-field-hint">{label}</dt><dd className="text-sm font-medium text-blue-900 mt-1 break-words">{value || '—'}</dd></div>)}</dl></FormSection>
@@ -158,6 +163,7 @@ export default function ClaimViewPage() {
       </div>
       <aside className="ui-summary"><h2 className="ui-summary-heading">Claim summary</h2><div className="ui-summary-content"><span className={`status-badge status-${claim.status.replaceAll('_', '-')}`}>{statusLabels[claim.status] || claim.status}</span><div className="ui-summary-row mt-4"><span>Expense total</span><strong>{formatCurrency(claim.grandTotal || 0, 'INR')}</strong></div><div className="ui-summary-row"><span>Advances</span><strong>{formatCurrency(claim.advances?.reduce((sum: number, advance: any) => sum + (advance.amount || 0), 0) || 0, 'INR')}</strong></div></div><div className="ui-summary-total"><p>Net payable</p><strong>{formatCurrency(claim.netPayable ?? claim.grandTotal ?? 0, 'INR')}</strong><small>{claim.status === 'paid' ? 'This claim has been settled.' : 'Follow the review status here as your claim progresses.'}</small></div></aside>
     </div>
+    {confirmingDelete && <Dialog title="Delete this claim?" description={`${claim.claimId || 'This claim'} · ${formatCurrency(claim.grandTotal || 0, 'INR')}. This cannot be undone.`} onClose={() => setConfirmingDelete(false)} busy={isDeleting}><div className="flex justify-end gap-3"><button type="button" className="ui-button ui-button-secondary" onClick={() => setConfirmingDelete(false)} disabled={isDeleting}>Keep it</button><button type="button" className="ui-button ui-button-danger" onClick={handleDeleteClaim} disabled={isDeleting}>{isDeleting ? 'Deleting…' : 'Delete claim'}</button></div></Dialog>}
     {isPaymentOpen && <PaymentModal claim={claim} onClose={() => setIsPaymentOpen(false)} onPay={handleMarkAsPaid} />}
   </div>;
 }
