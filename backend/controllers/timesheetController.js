@@ -4,6 +4,7 @@ import TimesheetEntry from '../models/TimesheetEntry.js';
 import Project from '../models/Project.js';
 import Activity from '../models/Activity.js';
 import AuditLog from '../models/AuditLog.js';
+import { isInternalMcpRequest } from '../mcp/internal.js';
 import { MAX_DAY_HOURS, MAX_RANGE_DAYS, addDays, dayProblem, daysBetween, editWindowDays, isCalendarDay, istToday, roundHours } from '../services/timesheetRules.js';
 
 // Timesheet entries for the signed-in employee. Everything here works on the caller's own entries only.
@@ -51,7 +52,7 @@ const dayTotal = async (employeeId, date, excludeId) => {
 };
 
 // The project and activity must exist, be active (only if they are being newly picked), and fit together.
-const checkLists = async (projectId, activityId, previous) => {
+export const checkLists = async (projectId, activityId, previous) => {
   const [project, activity] = await Promise.all([Project.findById(projectId).lean(), Activity.findById(activityId).lean()]);
   if (!project) return 'Project not found';
   if (!activity) return 'Activity not found';
@@ -63,7 +64,7 @@ const checkLists = async (projectId, activityId, previous) => {
   return null;
 };
 
-const present = async (entries) => {
+export const present = async (entries) => {
   const [projects, activities] = await Promise.all([
     Project.find({ _id: { $in: [...new Set(entries.map(entry => String(entry.projectId)))] } }, 'name code active').lean(),
     Activity.find({ _id: { $in: [...new Set(entries.map(entry => String(entry.activityId)))] } }, 'name code active').lean()
@@ -85,7 +86,7 @@ const alreadyLogged = async (res, entry) => {
   return fail(res, 409, 'You already have an entry for this day, project, activity and task', { code: 'ENTRY_EXISTS', current: presented });
 };
 
-const overDay = async (employeeId, date, hours, excludeId) => {
+export const overDay = async (employeeId, date, hours, excludeId) => {
   const others = await dayTotal(employeeId, date, excludeId);
   return roundHours(others + hours) > MAX_DAY_HOURS
     ? `A day cannot have more than ${MAX_DAY_HOURS} hours (this day already has ${others})`
@@ -133,7 +134,7 @@ export const saveEntry = async (req, res) => {
 
     let entry;
     try {
-      entry = await TimesheetEntry.create({ ...key, hours, description, source: 'web', createdBy: req.user._id, updatedBy: req.user._id });
+      entry = await TimesheetEntry.create({ ...key, hours, description, source: isInternalMcpRequest(req) ? 'bot' : 'web', createdBy: req.user._id, updatedBy: req.user._id });
     } catch (error) {
       if (error?.code !== 11000) throw error;
       // Another save added it a moment ago.
