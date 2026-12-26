@@ -11,9 +11,11 @@ const optionText = (item: Option) => `${item.name}${item.code ? ` (${item.code})
 
 // A dropdown for projects and activities. Every row starts with a small coloured chip naming its category
 // (TYN, Yzone, CP...), the list always opens downward, and typing narrows it down.
-export default function CategorySelect({ id, value, onChange, items, placeholder, emptyLabel, disabled = false, grid = false }: {
+export default function CategorySelect({ id, value, onChange, items, placeholder, emptyLabel, disabled = false, grid = false, label }: {
   id: string; value: string; onChange: (value: string) => void; items: Option[];
   placeholder: string; emptyLabel?: string; disabled?: boolean;
+  // Accessible name when there is no visible <label> (e.g. a sheet cell); the chosen item is read after it.
+  label?: string;
   // grid: for a spreadsheet cell - no box of its own, the full name wraps instead of being cut off, and the list is wide.
   grid?: boolean;
 }) {
@@ -87,6 +89,7 @@ export default function CategorySelect({ id, value, onChange, items, placeholder
     <div ref={root} className="relative">
       <button ref={button} type="button" id={id} title={grid && selected ? optionText(selected) : undefined}
         className={grid ? 'flex min-h-[2.5rem] w-full items-start justify-between gap-1 bg-transparent px-2 py-2 text-left text-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-500 disabled:cursor-not-allowed disabled:text-gray-400' : 'ui-control flex items-center justify-between gap-2 text-left'} disabled={disabled}
+        aria-label={label ? (selected ? `${label}: ${optionText(selected)}` : label) : undefined}
         aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined}
         onClick={() => (open ? setOpen(false) : openList())}
         onKeyDown={event => { if (event.key === 'ArrowDown' && !open) { event.preventDefault(); openList(); } }}>

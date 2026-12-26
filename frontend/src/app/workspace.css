@@ -137,7 +137,9 @@ select.ui-control { padding-left: 11px; padding-right: 28px; }
 .ui-dialog-header { position: sticky; top: 0; z-index: 2; background: white; }
 .ui-heading-actions, .ui-form-actions { flex-wrap: wrap; }
 .ui-panel .overflow-x-auto { overscroll-behavior-x: contain; }
-.ui-table td { overflow-wrap: anywhere; }
+/* Wrap at spaces; only split a word that cannot fit on its own (opt in to .ui-break-anywhere for emails and links). */
+.ui-table td { overflow-wrap: break-word; }
+.ui-break-anywhere { overflow-wrap: anywhere; }
 .leave-calendar { overflow: hidden; }
 .leave-calendar-heading, .leave-request-heading { padding: 22px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .leave-calendar h3 { font-size: 20px; font-weight: 700; color: var(--ui-ink); }
@@ -206,6 +208,9 @@ select.ui-control { padding-left: 11px; padding-right: 28px; }
  /* Tables become one card per row. Each cell needs a data-label with its column name. */
  .ui-table-cards, .ui-table-cards tbody, .ui-table-cards tr { display: block; }
  .ui-table-cards thead { display: none; }
+ .ui-table-cards tfoot { display: block; border-top: 1px solid var(--ui-line); }
+ .ui-table-cards tfoot tr { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; }
+ .ui-table-cards tfoot td { display: block; }
  .ui-table-cards tr { padding: 10px 0; }
  .ui-table-cards tr + tr { border-top: 1px solid var(--ui-line); }
  .ui-table-cards .rounded-full { flex-shrink: 0; white-space: nowrap; }

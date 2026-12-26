@@ -185,7 +185,8 @@ export default function TimesheetDashboard() {
   for (const entry of items) { const key = categoryOf(entry.project).key; weekCategories.set(key, (weekCategories.get(key) || 0) + entry.hours); }
   const isFuture = selected > today;
   // The server also knows about approved weeks and days that were opened again.
-  const canChange = dayInfo ? dayInfo.editable : !isFuture && selected >= editableFrom;
+  // Upcoming days can be looked at (holidays, approved leave) but not filled in yet.
+  const canChange = !isFuture && (dayInfo ? dayInfo.editable : selected >= editableFrom);
 
   useEffect(() => { setAdding(false); setEditing(null); }, [selected]);
 
@@ -226,7 +227,7 @@ export default function TimesheetDashboard() {
               const missing = !!currentData && (info ? info.missing : !future && new Date(`${day}T00:00:00Z`).getUTCDay() !== 0) && total === 0;
               const badge = info ? badgeText[info.kind] : '';
               return (
-                <button type="button" key={day} onClick={() => setSelected(day)} disabled={future} aria-pressed={day === selected} title={info?.label || undefined}
+                <button type="button" key={day} onClick={() => setSelected(day)} aria-pressed={day === selected} title={info?.label || undefined}
                   aria-label={`${show(day, { weekday: 'long', day: 'numeric', month: 'long' })}, ${hoursText(total)} hours${info?.label ? `, ${info.label}` : ''}`}
                   className={`${styles.tile} ${day === selected ? styles.tileOn : ''} ${future ? styles.future : ''}`}>
                   <span className={styles.badge}>{badge && <b title={info?.label || undefined}>{badge}</b>}</span>
@@ -236,7 +237,7 @@ export default function TimesheetDashboard() {
               );
             })}
           </div>
-          <button type="button" className={styles.stripNav} aria-label="Next week" disabled={addDays(start, 7) > today} onClick={() => setSelected(addDays(selected, 7) > today ? today : addDays(selected, 7))}><ChevronRight size={20} /></button>
+          <button type="button" className={styles.stripNav} aria-label="Next week" disabled={addDays(start, 7) > addDays(today, 7)} onClick={() => setSelected(addDays(selected, 7))}><ChevronRight size={20} /></button>
         </div>
       </section>
 
@@ -272,6 +273,7 @@ export default function TimesheetDashboard() {
               </li>); })}
           </ul>)}
         {canChange && currentData && <div className={styles.quickRow}><QuickFill day={selected} onPick={openAdd} /></div>}
+        {isFuture && <p className={styles.locked}>This day is still to come. You can add time from that day on.</p>}
         {!canChange && !isFuture && (
           <div className={styles.locked}><span>{dayInfo?.problem ? `${dayInfo.problem.replace(/[.]$/, '')}.` : 'This day can no longer be changed.'}</span>
             {dayInfo && work?.week?.status !== 'submitted' && work?.week?.status !== 'approved' && <LateRequest day={dayInfo} />}</div>)}

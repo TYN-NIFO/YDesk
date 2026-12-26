@@ -42,7 +42,7 @@ const RULES = [
   { code: 'USR-001', status: [400, 409], text: /Email already exists/i },
   { code: 'TS-001', status: [400, 409, 422], text: /more than 24 hours|cannot be more than 24/i },
   { code: 'TS-002', status: [400, 422], text: /Future dates are not allowed|future date/i, path: /\/(timesheets|worklog)/ },
-  { code: 'TS-004', status: [404, 409], text: /changed elsewhere|deleted elsewhere/i },
+  { code: 'TS-004', status: [404, 409], text: /changed elsewhere/i },
   { code: 'TS-006', status: [409], text: /already have an entry/i },
   { code: 'TS-003', status: [400, 404, 422], text: /Project not found|Activity not found|no longer active|not assigned to you|does not belong to the chosen project/i },
   { code: 'TS-007', status: [400, 403, 409, 422], text: /can only be added or changed for the last|cannot be dated before|waiting for approval|can no longer be changed|window/i, path: /\/(timesheets|worklog)/ },

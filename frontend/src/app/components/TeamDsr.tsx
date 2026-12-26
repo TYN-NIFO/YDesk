@@ -43,7 +43,7 @@ export default function TeamDsr() {
         <button type="button" className="ui-button ui-button-secondary" aria-label="Next day" disabled={date >= today} onClick={() => go(addDays(date, 1))}><ChevronRight size={16} /></button>
         {date !== today && <button type="button" className="ui-button ui-button-secondary" onClick={() => setDate(today)}>Today</button>}
         <span className="text-sm font-medium text-gray-700">{show(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}{data?.dayOff ? ` · ${data.dayOff}` : ''}</span>
-        <label className="ml-auto flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={onlyMissing} onChange={event => setOnlyMissing(event.target.checked)} />Only people who have not reported</label>
+        <label className="ml-auto flex min-h-10 cursor-pointer items-center gap-2 text-sm text-gray-700"><input type="checkbox" className="h-5 w-5" checked={onlyMissing} onChange={event => setOnlyMissing(event.target.checked)} />Only people who have not reported</label>
       </div>
 
       {isLoading ? <p className="text-sm text-gray-500">Loading…</p> : error || !data ? <p className="text-sm text-red-600" role="alert">Could not load the team reports.</p> : (<>

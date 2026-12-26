@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { AlertTriangle, ArrowLeft, CheckCircle, ChevronLeft, ChevronRight, Clock, Users, type LucideIcon } from 'lucide-react';
 import KpiRow, { type KpiTone } from '../ui/KpiRow';
 import { PageHeading } from '../ui/WorkspaceUI';
-import { addDays, showDay, showWeek, weekStartOf } from '@/lib/days';
+import { addDays, errorText, showDay, showWeek, weekStartOf } from '@/lib/days';
 import { categoryOf } from '@/lib/listCategories';
 import type { NamedHours } from '@/lib/worklogApi';
 import styles from './worklog.module.css';
@@ -25,10 +25,21 @@ export function Tabs<Id extends string>({ label, tabs, value, onChange }: { labe
   </nav></div>;
 }
 
+// The server's own message (error, plus details when they say more), or the fallback.
+export const serverText = (error: any, fallback: string): string => {
+  const main = errorText(error, fallback);
+  const raw = error?.data?.details;
+  const details = typeof raw === 'string' ? raw : Array.isArray(raw) ? raw.map((item: any) => (typeof item === 'string' ? item : item?.message || item?.msg)).filter(Boolean).join('; ') : '';
+  return details && details !== main && !main.includes(details) ? `${main}: ${details}` : main;
+};
+
 // Shows loading, failure and nothing-here the same way everywhere.
-export function State({ query, empty, children }: { query: { isLoading: boolean; isError: boolean; refetch: () => unknown }; empty?: string | false; children: ReactNode }) {
+export function State({ query, empty, children }: { query: { isLoading: boolean; isError: boolean; error?: unknown; refetch: () => unknown }; empty?: string | false; children: ReactNode }) {
   if (query.isLoading) return <p className="px-6 pb-6 pt-2 text-sm text-gray-600" role="status">Loading…</p>;
-  if (query.isError) return <p className="px-6 pb-6 pt-2 text-sm text-red-700" role="alert">Could not load this. <button type="button" className="underline" onClick={() => query.refetch()}>Try again</button></p>;
+  if (query.isError) {
+    const text = serverText(query.error, 'Could not load this');
+    return <p className="px-6 pb-6 pt-2 text-sm text-red-700" role="alert">{/[.!?]$/.test(text) ? text : `${text}.`} <button type="button" className="underline" onClick={() => query.refetch()}>Try again</button></p>;
+  }
   if (empty) return <p className="px-6 pb-6 pt-2 text-sm text-gray-600">{empty}</p>;
   return <>{children}</>;
 }

@@ -18,6 +18,7 @@ const { default: Activity } = await import('../models/Activity.js');
 const { default: TimesheetEntry } = await import('../models/TimesheetEntry.js');
 const { default: Leave } = await import('../models/Leave.js');
 const { istToday, addDays } = await import('../services/timesheetRules.js');
+const { DEFAULTS } = await import('../services/worklogSettings.js');
 
 // A project has a manager (a manager) and a team of employees. The team is the manager's team for leave
 // approval, for the daily report (DSR) view and for project progress.
@@ -102,7 +103,8 @@ test('the manager sees their team\'s reports for a day, with status, and nobody 
   assert.equal(ann.entries[0].project.name, 'Alpha');
   const quinn = await json(await request(`/api/timesheets/team?date=${today}`, { user: users.quinn }));
   assert.deepEqual(names(quinn.items), ['Bob Employee', 'Cat Employee'], 'Bob is on both projects, so both managers see him');
-  const weekendToday = [0, 6].includes(new Date(`${today}T00:00:00Z`).getUTCDay());
+  // Days off come from the timesheet settings (default: Monday to Saturday are working days).
+  const weekendToday = !DEFAULTS.workingDays.includes(new Date(`${today}T00:00:00Z`).getUTCDay());
   assert.equal(quinn.items.find(item => item.employee.name === 'Cat Employee').status, weekendToday ? 'off' : 'missing');
 });
 
@@ -113,7 +115,7 @@ test('a person on approved leave is not listed as missing, and a pending request
   await make(users.eve, 'submitted');
   const body = await json(await request(`/api/timesheets/team?date=${today}`, { user: users.pam }));
   const status = name => body.items.find(item => item.employee.name === name).status;
-  const weekend = [0, 6].includes(new Date(`${today}T00:00:00Z`).getUTCDay());
+  const weekend = !DEFAULTS.workingDays.includes(new Date(`${today}T00:00:00Z`).getUTCDay());
   if (weekend) { assert.equal(body.dayOff, 'Weekend'); assert.equal(status('Eve Assigned'), 'off'); }
   else assert.equal(status('Eve Assigned'), 'missing');
   assert.equal(status('Ann Employee'), 'leave');

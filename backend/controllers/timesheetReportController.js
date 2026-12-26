@@ -9,7 +9,9 @@ import { hasRole } from '../lib/roles.js';
 import AuditLog from '../models/AuditLog.js';
 import { MAX_EXPORT_DAYS, addDays, daysBetween, durationText, isCalendarDay, istToday, roundHours } from '../services/timesheetRules.js';
 import Leave from '../models/Leave.js';
-import Holiday from '../models/Holiday.js';
+import { getSettings } from '../services/worklogSettings.js';
+import { countedDays, loadCalendar } from '../services/worklogCalendar.js';
+import { isTracked } from '../services/worklogInsights.js';
 import { calendarDayStart } from '../services/leaveDates.js';
 import { teamIdsOf } from '../services/teams.js';
 import { present } from './timesheetController.js';
@@ -78,29 +80,34 @@ export const teamDsr = async (req, res) => {
   try {
     const date = req.query.date || istToday();
     if (!isCalendarDay(date)) return fail(res, 400, 'date must be a valid day (YYYY-MM-DD)');
-    const people = await User.find(await visibleEmployeeFilter(req.user)).select('name email').sort({ name: 1 }).lean();
-    const ids = people.map(person => person._id);
+    // Same rules as the worklog team day: the configured working days, holidays (not optional ones), approved leave,
+    // people who are exempt, and days before someone joined or before tracking began.
+    const settings = await getSettings();
+    const found = await User.find(await visibleEmployeeFilter(req.user)).select('name email roles createdAt').sort({ name: 1 }).lean();
+    const ids = found.map(person => person._id);
     const dayStart = calendarDayStart(date);
     const dayEnd = calendarDayStart(addDays(date, 1));
-    const [entries, leaves, holiday] = await Promise.all([
+    const [entries, leaves, calendar] = await Promise.all([
       TimesheetEntry.find({ employeeId: { $in: ids }, date }).sort({ createdAt: 1 }).lean(),
       Leave.find({ employeeId: { $in: ids }, status: 'approved', startDate: { $lt: dayEnd }, endDate: { $gte: dayStart } }).select('employeeId type isFullDay hours').lean(),
-      Holiday.findOne({ date: { $gte: dayStart, $lt: dayEnd } }).select('name').lean()
+      loadCalendar(ids, date, date, settings)
     ]);
     const presented = await present(entries);
     const entriesBy = new Map();
     for (const entry of presented) entriesBy.set(String(entry.employeeId), [...(entriesBy.get(String(entry.employeeId)) || []), entry]);
     const leaveBy = new Map(leaves.map(leave => [String(leave.employeeId), leave]));
-    const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
-    const dayOff = weekday === 0 || weekday === 6 ? 'Weekend' : holiday ? `Holiday: ${holiday.name}` : null;
-    const items = people.map(person => {
-      const mine = entriesBy.get(String(person._id)) || [];
-      const leave = leaveBy.get(String(person._id));
-      const fullLeave = leave && leave.isFullDay !== false && leave.type !== 'Permission';
-      const status = mine.length ? 'reported' : fullLeave ? 'leave' : dayOff ? 'off' : 'missing';
+    // The day as a whole: a holiday or a weekly day off for everyone. Leave is per person.
+    const whole = calendar.day(null, date);
+    const dayOff = whole.kind === 'holiday' ? `Holiday: ${whole.label}` : whole.kind === 'off' ? 'Weekend' : null;
+    const items = found.map(({ _id, name, email, ...person }) => {
+      const mine = entriesBy.get(String(_id)) || [];
+      const leave = leaveBy.get(String(_id));
+      const { kind, expected } = calendar.day(_id, date);
+      const expectedToday = isTracked(person, settings) && expected > 0 && countedDays({ _id, ...person }, date, date, settings).length > 0;
+      const status = mine.length ? 'reported' : kind === 'leave' ? 'leave' : expectedToday ? 'missing' : 'off';
       return {
-        employee: person, status, hours: roundHours(mine.reduce((sum, entry) => sum + entry.hours, 0)), entries: mine,
-        leave: leave ? { type: leave.type, fullDay: !!fullLeave } : null
+        employee: { _id, name, email }, status, hours: roundHours(mine.reduce((sum, entry) => sum + entry.hours, 0)), entries: mine,
+        leave: leave ? { type: leave.type, fullDay: leave.isFullDay !== false && leave.type !== 'Permission' } : null
       };
     });
     const count = (status) => items.filter(item => item.status === status).length;
