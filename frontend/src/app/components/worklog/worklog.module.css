@@ -56,7 +56,9 @@
 .quick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-left: -10px; padding-top: 14px; font-size: 14px; color: #5a6a82; }
 .link { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 10px; border-radius: 8px; font-size: 14px; font-weight: 600; color: #24487c; text-align: left; }
 .link:hover:not(:disabled) { background: #e8edf5; }
-.link:disabled { color: #8b98ab; }
+.link:disabled, .link[aria-disabled='true'] { color: #8b98ab; }
+.link[aria-disabled='true'] { cursor: default; }
+.link[aria-disabled='true']:hover { background: none; }
 .pin { display: inline-flex; align-items: center; border-radius: 8px; }
 .pin:hover { background: #e8edf5; }
 .pin .link:hover { background: none; }
@@ -90,7 +92,7 @@
 .projects b { font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* Shared by Team, Insights and Timesheet admin */
-.back { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin-bottom: 4px; font-size: 14px; color: #40526e; }
+.back { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-bottom: 4px; font-size: 14px; color: #40526e; }
 .back:hover { color: #0f2347; text-decoration: underline; }
 .panel { margin-bottom: 28px; background: #fff; border: 1px solid #e1e7f0; border-radius: 16px; }
 .panelTop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 20px 24px 14px; }

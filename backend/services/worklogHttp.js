@@ -28,6 +28,12 @@ export const calendarDay = (value, name = 'date') => {
   return value;
 };
 
+// A calendar month, YYYY-MM.
+export const calendarMonth = (value, name = 'month') => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}$/.test(value) || !isCalendarDay(`${value}-01`)) throw new HttpError(400, `${name} must be YYYY-MM`);
+  return value;
+};
+
 // Never pass work descriptions, plans or blockers in details: they do not belong in the audit trail.
 export const audit = async (req, action, resource, resourceId, details = {}) => {
   try {

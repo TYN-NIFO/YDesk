@@ -19,7 +19,7 @@ const fields = {
   projectId: objectId,
   activityId: objectId,
   taskRef: z.string().trim().max(40, 'Task reference is too long (max 40 characters)').optional(),
-  hours: z.number({ invalid_type_error: 'Hours must be a number' }).finite(),
+  hours: z.number({ error: issue => (issue.input === undefined ? 'Hours are required' : 'Hours must be a number') }).finite(),
   description: z.string().trim().min(1, 'A work description is required').max(1000, 'Description is too long (max 1000 characters)')
 };
 const createSchema = z.object(fields).strict();
@@ -213,11 +213,13 @@ export const updateEntry = async (req, res) => {
 export const deleteEntry = async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 400, 'Invalid id');
   try {
+    // Only the caller's own entries are looked at, so an entry that is not there was already removed (in another tab or session).
+    const gone = () => fail(res, 404, 'This entry was already deleted elsewhere', { code: 'ENTRY_DELETED' });
     const entry = await TimesheetEntry.findOne({ _id: req.params.id, employeeId: req.user._id });
-    if (!entry) return fail(res, 404, 'Entry not found');
+    if (!entry) return gone();
     const problem = await entryDayProblem(req.user._id, entry.date);
     if (problem) return fail(res, 400, problem);
-    await TimesheetEntry.deleteOne({ _id: entry._id });
+    if (!(await TimesheetEntry.deleteOne({ _id: entry._id })).deletedCount) return gone();
     await audit(req, 'DELETE_TIMESHEET_ENTRY', entry);
     res.json({ success: true });
   } catch (error) {

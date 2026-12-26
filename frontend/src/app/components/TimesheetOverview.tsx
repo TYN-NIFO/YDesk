@@ -136,7 +136,7 @@ export default function TimesheetOverview() {
 
       <div className="ui-panel overflow-x-auto bg-white shadow sm:rounded-md">
         {problem ? null : isLoading ? <p className="p-6 text-sm text-gray-500">Loading…</p> : error ? <p className="p-6 text-sm text-red-600" role="alert">Could not load the timesheets.</p> : rows.length === 0 ? <p className="p-6 text-sm text-gray-500">{team ? 'No employees are assigned to you yet.' : 'No employees found.'}</p> : (
-          <table className="ui-table min-w-full divide-y divide-gray-200">
+          <table className="ui-table ui-table-cards min-w-full divide-y divide-gray-200">
             <thead className="ui-table-head bg-gray-50"><tr>
               {['Employee', 'Hours', 'Days logged', 'Entries', 'Last entry'].map(head => <th key={head} className="ui-table-th px-6 py-3 text-left text-xs font-medium uppercase text-gray-500">{head}</th>)}
               <th className="ui-table-th px-6 py-3 text-right text-xs font-medium uppercase text-gray-500">Sheet</th>
@@ -144,12 +144,12 @@ export default function TimesheetOverview() {
             <tbody className="divide-y divide-gray-200 bg-white">
               {pageRows.map(row => (
                 <tr key={row.employee._id}>
-                  <td className="ui-table-td px-6 py-3 text-sm"><div className="font-medium text-gray-900">{row.employee.name}</div><div className="text-xs text-gray-500">{row.employee.email}</div></td>
-                  <td className={`ui-table-td px-6 py-3 text-sm ${row.hours > 0 ? 'font-semibold text-gray-900' : 'text-amber-600'}`}>{row.hours > 0 ? `${hoursText(row.hours)} h` : 'No hours'}</td>
-                  <td className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.days}</td>
-                  <td className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.entries}</td>
-                  <td className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.lastDate ? show(row.lastDate, { day: 'numeric', month: 'short' }) : '—'}</td>
-                  <td className="ui-table-td px-6 py-3 text-right text-sm"><button className="ui-button ui-button-secondary" onClick={() => setViewing(row.employee)} aria-label={`View ${row.employee.name}'s timesheet`}><Eye size={16} />View</button></td>
+                  <td data-label="Employee" className="ui-table-td px-6 py-3 text-sm"><div className="font-medium text-gray-900">{row.employee.name}</div><div className="ui-break-anywhere text-xs text-gray-500">{row.employee.email}</div></td>
+                  <td data-label="Hours" className={`ui-table-td px-6 py-3 text-sm ${row.hours > 0 ? 'font-semibold text-gray-900' : 'text-amber-600'}`}>{row.hours > 0 ? `${hoursText(row.hours)} h` : 'No hours'}</td>
+                  <td data-label="Days logged" className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.days}</td>
+                  <td data-label="Entries" className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.entries}</td>
+                  <td data-label="Last entry" className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.lastDate ? show(row.lastDate, { day: 'numeric', month: 'short' }) : '—'}</td>
+                  <td data-label="Actions" className="ui-table-td px-6 py-3 text-right text-sm"><button className="ui-button ui-button-secondary" onClick={() => setViewing(row.employee)} aria-label={`View ${row.employee.name}'s timesheet`}><Eye size={16} />View</button></td>
                 </tr>))}
             </tbody>
             <tfoot><tr><td className="px-6 py-3 text-sm font-semibold text-gray-900">Total{search.trim() ? ' (all employees)' : ''}</td><td className="px-6 py-3 text-sm font-semibold text-gray-900" colSpan={5}>{hoursText(data?.totalHours || 0)} h</td></tr></tfoot>

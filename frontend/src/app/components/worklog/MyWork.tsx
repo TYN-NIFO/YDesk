@@ -46,6 +46,7 @@ export function QuickFill({ day, onPick }: { day: string; onPick: (pin: { projec
   const [copy, copying] = useCopyEntriesMutation();
   const pins = data?.pins || [];
   const run = async () => {
+    if (copying.isLoading) return;
     try {
       const { created, skipped } = await copy({ to: day }).unwrap();
       const why = skipped.slice(0, 3).map(item => `${showDay(item.date)}: ${item.reason}`).join('\n');
@@ -57,7 +58,7 @@ export function QuickFill({ day, onPick }: { day: string; onPick: (pin: { projec
     try { await savePins(pins.filter(pin => pin.projectId !== projectId || pin.activityId !== activityId).map(pin => ({ projectId: pin.projectId, activityId: pin.activityId }))).unwrap(); } catch (error) { toast.error(errorText(error, 'Could not remove the pin')); }
   };
   return <div className={styles.quick} role="group" aria-label="Quick fill">
-    <button type="button" className={styles.link} disabled={copying.isLoading} onClick={run}><Copy size={15} aria-hidden="true" />Copy last day</button>
+    <button type="button" className={styles.link} aria-disabled={copying.isLoading || undefined} onClick={run}><Copy size={15} aria-hidden="true" />{copying.isLoading ? 'Copying…' : 'Copy last day'}</button>
     {pins.map(pin => <span key={`${pin.projectId}${pin.activityId}`} className={styles.pin}>
       <button type="button" className={styles.link} aria-label={`Add ${pin.project.name}, ${pin.activity.name}`} onClick={() => onPick(pin)}><i className={styles.dot} style={{ background: categoryOf(pin.project).solid }} aria-hidden="true" />{pin.project.name}, {pin.activity.name}</button>
       <button type="button" className={styles.unpin} aria-label={`Unpin ${pin.project.name}, ${pin.activity.name}`} onClick={() => unpin(pin.projectId, pin.activityId)}><X size={14} /></button>

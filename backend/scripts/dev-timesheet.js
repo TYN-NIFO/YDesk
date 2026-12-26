@@ -21,7 +21,8 @@ const today = istToday();
 const since = new Date(Date.now() - 120 * 86400000);
 const password = process.env.TIMESHEET_PREVIEW_PASSWORD;
 await User.collection.updateMany({}, { $set: { createdAt: since, ...(password ? { passwordHash: bcrypt.hashSync(password, 12) } : {}) } });
-const [employee, supervisor, admin, finance] = await Promise.all(['employee', 'supervisor', 'admin', 'finance_manager'].map(role => User.findOne({ role })));
+// Accounts hold a list of roles; the plain employee is the one with only `employee`.
+const [employee, supervisor, admin, finance, hr] = await Promise.all([{ roles: ['employee'] }, { roles: 'manager' }, { roles: 'admin' }, { roles: 'finance_manager' }, { roles: 'hr' }].map(query => User.findOne(query)));
 const passwordHash = employee.passwordHash;
 const people = [employee];
 await User.updateOne({ _id: employee._id }, { assignedSupervisor1: supervisor._id, department: 'Engineering' });
@@ -31,13 +32,15 @@ for (const [name, department] of [['Asha Demo', 'Engineering'], ['Kiran Demo', '
   people.push(await user.save());
 }
 const [acme, internal] = await Client.create([{ name: 'Acme Demo Ltd' }, { name: 'TYN-Internal' }]);
-const projects = await Project.create([{ name: 'C-P-Portal', clientId: acme._id }, { name: 'Nifo Platform', clientId: internal._id }, { name: 'TYN-HR', clientId: internal._id }, { name: 'Sales Outreach', clientId: acme._id }]);
+// The manager runs the first two projects, so their team is the same whether it comes from projects or from assignedSupervisor.
+const team = people.map(person => person._id);
+const projects = await Project.create([{ name: 'C-P-Portal', clientId: acme._id, managerId: supervisor._id, memberIds: team }, { name: 'Nifo Platform', clientId: internal._id, managerId: supervisor._id, memberIds: team }, { name: 'TYN-HR', clientId: internal._id }, { name: 'Sales Outreach', clientId: acme._id }]);
 const activities = await Activity.create([{ name: 'Development' }, { name: 'Design' }, { name: 'Meeting' }, { name: 'Testing' }]);
 const WORK = ['Built the new form', 'Fixed review comments', 'Planned the next release', 'Tested the login flow', 'Prepared the client demo'];
 
 const start = addDays(weekStartOf(today), -42);
 const rows = [];
-for (const [index, person] of [...people, supervisor, finance, admin].entries()) for (const [number, day] of daysIn(start, today).entries()) {
+for (const [index, person] of [...people, supervisor, finance, admin, hr].entries()) for (const [number, day] of daysIn(start, today).entries()) {
   if (weekdayOf(day) === 0 || (day === today && index % 3 === 0) || (number + index * 3) % 13 === 0) continue;
   const first = 4 + (index + number) % 3;
   for (const [part, hours] of [[0, first], [1, 8 - first + (index === 1 ? 2 : 0)]]) rows.push({ employeeId: person._id, date: day, projectId: projects[(index + part) % 3]._id, activityId: activities[(number + part) % 4]._id, taskRef: '', hours, description: WORK[(number + index + part) % 5], source: 'web', createdBy: person._id, updatedBy: person._id, createdAt: new Date(calendarDayStart(day).getTime() + (18 + (number % 9 === 0 ? 72 : 0)) * 3600000) });

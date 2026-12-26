@@ -4,6 +4,7 @@ import TimesheetEntry from '../models/TimesheetEntry.js';
 import TimesheetWeek from '../models/TimesheetWeek.js';
 import Project from '../models/Project.js';
 import Activity from '../models/Activity.js';
+import ProjectAssignment from '../models/ProjectAssignment.js';
 import User from '../models/User.js';
 import { MAX_DAY_HOURS, isCalendarDay, istToday, roundHours } from './timesheetRules.js';
 import { weekStartOf } from './worklogCalendar.js';
@@ -76,12 +77,15 @@ export async function importHours({ csv, dryRun = true, defaultProjectId = null,
   if (at.date < 0 || at.hours < 0) throw new HttpError(400, 'The file needs a date column and an hours column');
   if (at.email < 0 && at.name < 0) throw new HttpError(400, 'The file needs an email or a name column');
 
-  const [users, projects, activities] = await Promise.all([User.find({}, 'name email').lean(), Project.find({}, 'name code').lean(), Activity.find({}, 'name code projectId').lean()]);
+  const [users, projects, activities] = await Promise.all([User.find({}, 'name email').lean(), Project.find({}, 'name code active').lean(), Activity.find({}, 'name code projectId').lean()]);
   const byEmail = new Map(users.map(user => [user.email.toLowerCase(), user]));
   // A name shared by two people is never guessed.
   const unique = (items, key) => { const map = new Map(); for (const item of items) { const value = plain(item[key]); if (value) map.set(value, map.has(value) ? null : item); } return map; };
   const byName = unique(users, 'name');
   const projectBy = [unique(projects, 'name'), unique(projects, 'code')];
+  // Projects limited to a list of people: project id -> the people on it.
+  const assignments = new Map((await ProjectAssignment.find({}, 'projectId memberIds').lean()).map(row => [String(row.projectId), new Set((row.memberIds || []).map(String))]));
+  const mayUse = (personId, projectId) => { const members = assignments.get(String(projectId)); return !members || members.has(String(personId)); };
   const projectById = new Map(projects.map(project => [String(project._id), project]));
   const activityById = new Map(activities.map(activity => [String(activity._id), activity]));
   const findActivity = (text, projectId) => {
@@ -104,8 +108,16 @@ export async function importHours({ csv, dryRun = true, defaultProjectId = null,
     const hours = readHours(get('hours'));
     if (hours === null) return problem(`Hours not understood: "${get('hours')}"`, line);
     if (!hours) return undefined; // an empty day
-    const project = get('project') ? projectBy[0].get(plain(get('project'))) || projectBy[1].get(plain(get('project'))) : projectById.get(String(defaultProjectId));
-    if (!project) return problem(get('project') ? `No project called "${get('project')}"` : 'No project given', line);
+    const named = plain(get('project'));
+    const project = get('project') ? projectBy[0].get(named) || projectBy[1].get(named) : projectById.get(String(defaultProjectId));
+    if (!project) {
+      if (!get('project')) return problem('No project given', line);
+      // unique() keeps null for a name that more than one project has.
+      if (projectBy[0].get(named) === null && !projectBy[1].get(named)) return problem(`"${get('project')}" matches more than one project. Use the project code instead`, line);
+      return problem(`No project called "${get('project')}"`, line);
+    }
+    if (project.active === false) return problem(`${project.name}: the project is inactive`, line);
+    if (!mayUse(person._id, project._id)) return problem(`${person.name} is not on project ${project.name}`, line);
     let activity = get('activity') ? findActivity(get('activity'), project._id) : null;
     if (get('activity') && !activity) return problem(`No activity called "${get('activity')}" for ${project.name}`, line);
     activity = activity || activityById.get(String(defaultActivityId));
