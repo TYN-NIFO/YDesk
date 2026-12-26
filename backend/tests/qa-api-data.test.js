@@ -587,10 +587,10 @@ describe('MCP tools (backend/mcp/tools)', () => {
     assert.equal(get.status, 405);
   });
 
-  test('tools/list exposes the eight documented tools', async () => {
+  test('tools/list exposes the documented claim tools (timesheet tools may be added alongside)', async () => {
     const { status, body } = await mcp(employee, 'tools/list');
     assert.equal(status, 200, JSON.stringify(body));
-    const names = body.result.tools.map(t => t.name).sort();
+    const names = body.result.tools.map(t => t.name).filter(n => !/timesheet|log_time|daily_status/.test(n)).sort();
     assert.deepEqual(names, ['finance_review_claim', 'get_claim_details', 'get_claim_stats', 'get_company_policy', 'get_current_user', 'list_claims', 'settle_claim_payment', 'submit_claim']);
   });
 
