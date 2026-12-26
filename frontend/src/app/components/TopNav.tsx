@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useSelector } from 'react-redux';
-import { LayoutDashboard, CalendarDays, FilePlus2, ShieldCheck, Clock, Settings, LogOut, Users } from 'lucide-react';
+import { LayoutDashboard, CalendarDays, FilePlus2, ShieldCheck, Clock, Settings, LogOut, Users, UserCheck, BarChart3 } from 'lucide-react';
 import { RootState } from '@/lib/store';
 import { useGetTimesheetStatusQuery } from '@/lib/api';
 import authService from '@/lib/authService';
@@ -22,6 +22,8 @@ export default function TopNav() {
     { href: '/leave-dashboard', label: 'Time off', icon: CalendarDays },
     { href: '/feedback', label: 'Feedback', icon: ShieldCheck },
     ...(timesheet?.enabled ? [{ href: '/timesheet', label: 'Timesheet', icon: Clock }] : []),
+    ...(timesheet?.enabled && ['supervisor', 'executive', 'admin'].includes(user.role) ? [{ href: '/team', label: 'Team', icon: UserCheck }] : []),
+    ...(timesheet?.enabled && ['executive', 'admin'].includes(user.role) ? [{ href: '/insights', label: 'Insights', icon: BarChart3 }] : []),
     ...(user.role === 'admin' ? [{ href: '/admin/users', label: 'People', icon: Users }] : [])
   ];
   const isActive = (href: string) => pathname === href || (href === "/leave-dashboard" && pathname === "/submit-leave");

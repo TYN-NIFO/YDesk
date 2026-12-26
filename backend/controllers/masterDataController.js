@@ -4,6 +4,7 @@ import Client from '../models/Client.js';
 import Project from '../models/Project.js';
 import Activity from '../models/Activity.js';
 import AuditLog from '../models/AuditLog.js';
+import { hiddenProjectIds } from '../services/worklogAccess.js';
 
 // Clients, projects and activities: the lists that timesheet entries are booked against.
 // Everyone signed in can read the active ones; only administrators change them.
@@ -66,6 +67,8 @@ const makeHandlers = (kind, Model, label) => {
       const includeInactive = req.query.includeInactive === 'true' && req.user.role === 'admin';
       if (!includeInactive) filter.active = true;
       if (kind === 'project' && req.query.clientId && mongoose.isValidObjectId(req.query.clientId)) filter.clientId = req.query.clientId;
+      // mine=true leaves out projects that are limited to other people (for the timesheet picker).
+      if (kind === 'project' && req.query.mine === 'true') filter._id = { $nin: await hiddenProjectIds(req.user._id) };
       if (kind === 'activity' && req.query.projectId && mongoose.isValidObjectId(req.query.projectId)) {
         // Activities for a project = its own plus the shared ones.
         filter.$or = [{ projectId: req.query.projectId }, { projectId: null }];

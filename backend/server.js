@@ -20,6 +20,8 @@ import leaveRoutes from './routes/leaveRoutes.js';
 import holidayRoutes from './routes/holidayRoutes.js';
 import { clientRoutes, projectRoutes, activityRoutes } from './routes/masterDataRoutes.js';
 import timesheetRoutes from './routes/timesheetRoutes.js';
+import worklogRoutes from './routes/worklogRoutes.js';
+import { createWorklogJobRouter } from './routes/worklogJobRoutes.js';
 import grievanceRoutes from './routes/grievanceRoutes.js';
 import { createWeeklySummaryJobRouter } from './routes/weeklySummaryJobRoutes.js';
 import { getEmailService, mailIsConfigured } from './services/mailService.js';
@@ -247,6 +249,7 @@ app.get('/api/health', (req, res) => {
 
 // API Routes
 app.use('/api/jobs', createWeeklySummaryJobRouter());
+app.use('/api/jobs', createWorklogJobRouter());
 app.use('/api/auth', authRoutes);
 app.get('/api/claims/download-proxy', auth, downloadProxy);
 app.use('/api/claims', claimRoutes);
@@ -257,6 +260,7 @@ app.use('/api/clients', clientRoutes);
 app.use('/api/projects', projectRoutes);
 app.use('/api/activities', activityRoutes);
 app.use('/api/timesheets', timesheetRoutes);
+app.use('/api/worklog', worklogRoutes);
 app.use('/api/grievances', grievanceRoutes);
 app.use('/api/feedback', grievanceRoutes);
 app.use('/api/policy', policyRoutes);
