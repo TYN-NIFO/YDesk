@@ -19,7 +19,8 @@ import styles from './worklog.module.css';
 type Named = { _id: string; name: string; code?: string | null; active: boolean; projectId?: string | null };
 const LISTS = { limit: 1000 };
 const WEEKDAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']] as const;
-const ROLES = ['employee', 'supervisor', 'finance_manager', 'executive', 'admin'];
+// Everyone holds the employee role, so only the extra roles can be exempted.
+const ROLES = ['manager', 'hr', 'finance_manager', 'admin'];
 const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter(other => other !== item) : [...list, item]);
 
 function SettingsForm({ initial }: { initial: Settings }) {

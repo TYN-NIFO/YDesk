@@ -15,6 +15,7 @@ import { PageHeading, FormSection, Dialog } from '@/app/components/ui/WorkspaceU
 import { claimStatusLabels } from '@/app/components/claimStatus';
 import { Receipt, FileText, Download, Eye, Wallet, CheckCircle } from 'lucide-react';
 import { formatCurrency } from '@/lib/currencyConverter';
+import { hasRole, homeFor } from '@/lib/roles';
 
 export default function ClaimViewPage() {
   const params = useParams();
@@ -64,18 +65,19 @@ export default function ClaimViewPage() {
 
   const canEditClaim = (claim: any): boolean => {
     if (!user || !claim || ['paid', 'done'].includes(claim.status)) return false;
-    return ['admin', 'finance_manager', 'executive'].includes(user.role) ||
+    return hasRole(user, 'admin', 'finance_manager') ||
       (claim.employeeId._id === user._id && ['submitted', 'rejected'].includes(claim.status));
   };
 
   const canMarkAsPaid = (claim: any): boolean => {
     if (!user || !claim) return false;
-    return user.role === 'finance_manager' && claim.status === 'finance_approved' && claim.employeeId?._id !== user._id;
+    // Finance records the payment, but never for their own claim
+    return hasRole(user, 'finance_manager') && claim.status === 'finance_approved' && claim.employeeId?._id !== user._id;
   };
 
   const canDeleteClaim = (claim: any): boolean => {
     if (!user || !claim || !['submitted', 'rejected'].includes(claim.status)) return false;
-    return ['admin', 'finance_manager', 'executive'].includes(user.role) || claim.employeeId._id === user._id;
+    return hasRole(user, 'admin', 'finance_manager') || claim.employeeId._id === user._id;
   };
 
   const handleMarkAsPaid = async (id: string, channel?: string, reference?: string, file?: File | null) => {
@@ -97,16 +99,7 @@ export default function ClaimViewPage() {
       toast.success(result.message || 'Claim deleted successfully');
 
       // Navigate back to appropriate dashboard
-      const dashboardRoutes: Record<string, string> = {
-        executive: '/executive',
-        employee: '/employee',
-        supervisor: '/employee',
-        finance_manager: '/finance',
-        admin: '/admin'
-      };
-
-      const route = dashboardRoutes[user?.role || ''] || '/employee';
-      router.push(route);
+      router.push(homeFor(user));
     } catch (error: any) {
       const errorMessage = error?.data?.error || error?.message || 'Failed to delete claim';
       toast.error(errorMessage);

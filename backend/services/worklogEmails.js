@@ -52,7 +52,7 @@ export async function sendMissingReminders(employeeIds, date, { kind = 'auto', s
 }
 
 async function missingToday(today, settings) {
-  const people = (await User.find({ isActive: true }, 'name role createdAt').lean()).filter(person => isTracked(person, settings) && countedDays(person, today, today, settings, today).length);
+  const people = (await User.find({ isActive: true }, 'name role roles createdAt').lean()).filter(person => isTracked(person, settings) && countedDays(person, today, today, settings, today).length);
   const ids = people.map(person => person._id);
   const [calendar, logged] = await Promise.all([loadCalendar(ids, today, today, settings), TimesheetEntry.distinct('employeeId', { date: today })]);
   const done = new Set(logged.map(String));
@@ -60,10 +60,10 @@ async function missingToday(today, settings) {
 }
 
 async function sendWeeklySummary(today, settings, dryRun) {
-  const executives = await User.find({ role: 'executive', isActive: true }, 'name email').lean();
+  const executives = await User.find({ roles: 'hr', isActive: true }, 'name email').lean(); // HR replaces the retired executive role
   if (dryRun || !executives.length) return { recipients: executives.length, sent: 0, skipped: 0, failed: 0 };
   const weekStart = weekStartOf(today);
-  const data = await companyInsights(await User.find({ isActive: true }, 'name role department createdAt').lean(), weekStart, today, settings, today);
+  const data = await companyInsights(await User.find({ isActive: true }, 'name role roles department createdAt').lean(), weekStart, today, settings, today);
   const rows = data.byProject.slice(0, 8).map(project => `<tr><td style="padding:4px 16px 4px 0">${escapeHtml(project.name)}</td><td style="text-align:right">${project.hours} h</td></tr>`).join('');
   const blockers = data.blockers.slice(0, 8).map(item => `<li><strong>${escapeHtml(item.employee.name)}</strong>${item.project ? ` (${escapeHtml(item.project.name)})` : ''}: ${escapeHtml(item.blocker)}</li>`).join('');
   const risk = data.atRisk.slice(0, 8).map(item => `<li>${escapeHtml(item.name)}: ${escapeHtml(item.reasons.join(', '))}</li>`).join('');

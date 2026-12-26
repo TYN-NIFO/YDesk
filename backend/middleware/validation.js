@@ -1,3 +1,4 @@
+import { ROLES } from '../lib/roles.js';
 import { body, param, query, validationResult } from 'express-validator';
 
 // Helper function to handle validation errors
@@ -41,7 +42,12 @@ export const validateUser = [
     .withMessage('Please provide a valid email address'),
   body('role')
     .optional()
-    .isIn(['employee', 'supervisor', 'finance_manager', 'admin'])
+    .isIn(ROLES)
+    .withMessage('Invalid role specified'),
+  body('roles')
+    .optional()
+    .isArray({ min: 1 })
+    .custom(list => list.every(role => ROLES.includes(role)))
     .withMessage('Invalid role specified'),
   body('department')
     .optional()
@@ -51,7 +57,7 @@ export const validateUser = [
   body('supervisorLevel')
     .optional()
     .isInt({ min: 1, max: 2 })
-    .withMessage('Supervisor level must be 1 or 2'),
+    .withMessage('Manager level must be 1 or 2'),
   handleValidationErrors
 ];
 

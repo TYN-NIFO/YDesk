@@ -57,12 +57,13 @@ before(async () => {
   };
   await make('admin', 'admin');
   await make('finance', 'finance_manager');
-  await make('executive', 'executive');
-  await make('supervisor', 'supervisor', { supervisorLevel: 1 });
-  await make('supervisor2', 'supervisor', { supervisorLevel: 1 });
+  await make('hr', 'hr');
+  await make('manager', 'manager', { supervisorLevel: 1 });
+  await make('supervisor2', 'manager', { supervisorLevel: 1 });
   await make('employee', 'employee');
   await make('other', 'employee');
   await make('inactive', 'employee', { isActive: false });
+  u.supervisor = u.manager; u.executive = u.hr; // old role names: Manager is the renamed Supervisor, HR does what executives did
   u.employee.assignedSupervisor1 = u.supervisor._id;
   await u.employee.save();
   // Capture every outbound mail instead of sending it.
@@ -220,7 +221,7 @@ describe('access token validation', () => {
     const temp = await freshUser('demote', 'finance_manager');
     const token = await tokenFor(temp);
     assert.equal((await call('/api/excel/getClaimsExcel', { token })).status, 200);
-    await User.updateOne({ _id: temp._id }, { role: 'employee' });
+    await User.updateOne({ _id: temp._id }, { roles: ['employee'] }); // roles are the list the server checks
     assert.equal((await call('/api/excel/getClaimsExcel', { token })).status, 403);
   });
 });
@@ -407,7 +408,7 @@ describe('self-service profile', () => {
     const res = await call('/api/auth/me/', { user: temp, method: 'PATCH', body: { firstName: 'Qa', role: 'admin', isActive: false, tokenVersion: 7, grievanceAccess: 'handler', googleLoginEmail: 'qa05-x@company.test', supervisorLevel: 2, createdBy: oid(), passwordHash: 'x' } });
     assert.equal(res.status, 200);
     const fresh = await User.findById(temp._id).lean();
-    assert.equal(fresh.role, 'employee');
+    assert.deepEqual(fresh.roles, ['employee']);
     assert.equal(fresh.isActive, true);
     assert.equal(fresh.tokenVersion, 0);
     assert.equal(fresh.grievanceAccess, null);
@@ -489,12 +490,12 @@ describe('Google SSO exchange', () => {
 });
 
 // ---------------------------------------------------------------- role matrix across all routes
-const ROLES = ['employee', 'supervisor', 'finance', 'admin', 'executive'];
+const ROLES = ['employee', 'manager', 'finance', 'admin', 'hr'];
 const X = '000000000000000000000000';
 // [method, path, roles that pass the role gate]
 const ROUTES = [
   ['GET', '/api/users', ['admin']],
-  ['GET', '/api/users/supervisors', ['admin']],
+  ['GET', '/api/users/managers', ['admin']], // renamed from /supervisors with the Manager role
   ['POST', '/api/users', ['admin']],
   ['PATCH', `/api/users/${X}`, ['admin']],
   ['PATCH', `/api/users/${X}/deactivate`, ['admin']],
@@ -502,21 +503,21 @@ const ROUTES = [
   ['DELETE', `/api/users/${X}`, ['admin']],
   ['GET', '/api/users/employee-names', ROLES],
   ['POST', `/api/auth/revoke/${X}/`, ['admin']],
-  ['GET', '/api/excel/getClaimsExcel', ['finance', 'admin', 'executive']],
+  ['GET', '/api/excel/getClaimsExcel', ['finance', 'admin']],
   ['POST', `/api/claims/${X}/finance-approve`, ['finance', 'admin']],
   ['POST', `/api/claims/${X}/mark-paid`, ['finance', 'admin']],
   ['GET', '/api/claims', ROLES],
   ['GET', '/api/claims/stats', ROLES],
   ['GET', '/api/claims/export', ROLES],
-  ['GET', '/api/leaves/pending', ['executive']],
-  ['GET', '/api/leaves/analytics', ['executive']],
-  ['POST', '/api/leaves/bulk', ['executive']],
-  ['POST', `/api/leaves/${X}/approve`, ['executive']],
+  ['GET', '/api/leaves/pending', ['manager', 'hr', 'admin']], // the approvers: team manager first, then HR or admin
+  ['GET', '/api/leaves/analytics', ['admin']],
+  ['POST', '/api/leaves/bulk', ['admin']],
+  ['POST', `/api/leaves/${X}/approve`, ['manager', 'hr', 'admin']],
   ['GET', '/api/leaves', ROLES],
   ['GET', '/api/leaves/today', ROLES],
-  ['POST', '/api/holidays', ['executive']],
-  ['PUT', `/api/holidays/${X}`, ['executive']],
-  ['DELETE', `/api/holidays/${X}`, ['executive']],
+  ['POST', '/api/holidays', ['admin']],
+  ['PUT', `/api/holidays/${X}`, ['admin']],
+  ['DELETE', `/api/holidays/${X}`, ['admin']],
   ['GET', '/api/holidays', ROLES],
   ['POST', '/api/clients', ['admin']], ['PATCH', `/api/clients/${X}`, ['admin']], ['GET', '/api/clients', ROLES],
   ['POST', '/api/projects', ['admin']], ['PATCH', `/api/projects/${X}`, ['admin']], ['GET', '/api/projects', ROLES],
@@ -629,7 +630,7 @@ describe('object-level access (IDOR)', () => {
     assert.ok(!('passwordHash' in self.json));
   });
 
-  test('leave: no one but the owner edits or deletes, only executives approve, and create ignores status/owner fields', async () => {
+  test('leave: no one but the owner edits or deletes, only approvers approve, and create ignores status/owner fields', async () => {
     const created = await call('/api/leaves', { user: u.other, method: 'POST', body: { type: 'WFH', startDate: '2026-03-02', endDate: '2026-03-02', reason: 'qa05 test', status: 'approved', employeeId: u.employee._id.toString(), approval: { approvedBy: u.other._id.toString() } } });
     assert.equal(created.status, 201, created.text);
     const leave = await Leave.findOne({ employeeId: u.other._id, reason: 'qa05 test' }).lean();
@@ -638,7 +639,7 @@ describe('object-level access (IDOR)', () => {
     const id = leave._id.toString();
     assert.equal((await call(`/api/leaves/${id}`, { user: u.employee, method: 'PUT', body: { type: 'WFH', startDate: '2026-03-02', endDate: '2026-03-02', reason: 'qa05 hijack attempt' } })).status, 403);
     assert.equal((await call(`/api/leaves/${id}`, { user: u.employee, method: 'DELETE' })).status, 403);
-    assert.equal((await call(`/api/leaves/${id}/approve`, { user: u.admin, method: 'POST', body: { action: 'approve' } })).status, 403);
+    assert.equal((await call(`/api/leaves/${id}/approve`, { user: u.finance, method: 'POST', body: { action: 'approve' } })).status, 403); // finance is not a leave approver
     assert.equal((await call(`/api/leaves/${id}/approve`, { user: u.other, method: 'POST', body: { action: 'approve' } })).status, 403);
     assert.equal((await Leave.findById(id).lean()).status, 'submitted');
   });
@@ -646,10 +647,10 @@ describe('object-level access (IDOR)', () => {
   test('"who is on leave today" does not reveal colleagues\' private leave reasons', async () => {
     const day = offset => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
     const today = day(0);
-    // Executives' own requests are auto-approved; span yesterday..tomorrow so server timezone does not matter.
+    // A colleague's approved leave spanning yesterday..tomorrow, so server timezone does not matter (approved directly: the setup, not the subject).
     const res = await call('/api/leaves', { user: u.executive, method: 'POST', body: { type: 'Unplanned Leave', startDate: day(-1), endDate: day(1), reason: 'qa05 private medical appointment' } });
     assert.equal(res.status, 201, res.text);
-    assert.equal((await Leave.findOne({ reason: 'qa05 private medical appointment' }).lean()).status, 'approved');
+    await Leave.updateOne({ reason: 'qa05 private medical appointment' }, { status: 'approved' });
     const seen = await call('/api/leaves/today', { user: u.employee });
     assert.equal(seen.status, 200);
     assert.ok(!seen.text.includes('qa05 private medical appointment'), 'an employee can read another person\'s leave reason via /api/leaves/today');

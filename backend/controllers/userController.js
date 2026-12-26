@@ -2,6 +2,10 @@ import User from '../models/User.js';
 import AuditLog from '../models/AuditLog.js';
 import { validationResult } from 'express-validator';
 import { revokeSessions } from '../services/sessionService.js';
+import { hasRole, normalizeRoles } from '../lib/roles.js';
+
+// The roles sent with a request: a list (`roles`) or one older-style `role`. Valid ones only, `employee` always included.
+const requestedRoles = (body) => normalizeRoles(Array.isArray(body.roles) ? body.roles : body.role !== undefined ? [body.role] : []);
 
 // Create audit log entry
 const createAuditLog = async (userId, action, resource, details = {}) => {
@@ -30,7 +34,8 @@ const getUsers = async (req, res) => {
     const { role, status, department } = req.query;
     const filter = {};
 
-    if (role) filter.role = role;
+    // A person is listed under every role they hold.
+    if (role) filter.roles = role;
     if (status !== undefined) filter.isActive = status === 'active';
     if (typeof department === 'string' && department) filter.department = new RegExp(escapeRegex(department), 'i');
 
@@ -78,12 +83,15 @@ const createUser = async (req, res) => {
       name,
       email,
       password,
-      role,
       supervisorLevel,
       department,
       assignedSupervisor1,
       assignedSupervisor2
     } = req.body;
+
+    // The roles to give: a list (`roles`), or one legacy `role`. `employee` is always included.
+    const roles = requestedRoles(req.body);
+    if (!roles.length) return res.status(400).json({ error: 'At least one valid role is required' });
 
     // Check if email already exists
     const existingUser = await User.findOne({ email: email.toLowerCase() });
@@ -91,15 +99,15 @@ const createUser = async (req, res) => {
       return res.status(400).json({ error: 'Email already exists' });
     }
 
-    // Validate supervisor assignments
+    // Validate manager assignments
     if (assignedSupervisor1 || assignedSupervisor2) {
-      const supervisors = await User.find({
+      const managers = await User.find({
         _id: { $in: [assignedSupervisor1, assignedSupervisor2].filter(Boolean) },
-        role: 'supervisor'
+        roles: 'manager'
       });
 
-      if (supervisors.length !== [assignedSupervisor1, assignedSupervisor2].filter(Boolean).length) {
-        return res.status(400).json({ error: 'Invalid supervisor assignment' });
+      if (managers.length !== [assignedSupervisor1, assignedSupervisor2].filter(Boolean).length) {
+        return res.status(400).json({ error: 'Invalid manager assignment' });
       }
     }
 
@@ -108,8 +116,8 @@ const createUser = async (req, res) => {
       name,
       email: email.toLowerCase(),
       password, // Will be hashed by virtual
-      role,
-      supervisorLevel: role === 'supervisor' ? supervisorLevel : null,
+      roles,
+      supervisorLevel: roles.includes('manager') ? supervisorLevel : null,
       department,
       assignedSupervisor1,
       assignedSupervisor2,
@@ -121,7 +129,7 @@ const createUser = async (req, res) => {
     // Create audit log
     await createAuditLog(req.user._id, 'CREATE_USER', 'USER', {
       targetUserId: user._id,
-      userDetails: { name, email, role }
+      userDetails: { name, email, roles }
     });
 
     res.status(201).json(user.toPublicJSON());
@@ -135,7 +143,7 @@ const createUser = async (req, res) => {
 // Update user
 const updateUser = async (req, res) => {
   try {
-    if (req.user.role !== 'admin') return res.status(403).json({ error: 'Administrator access required' });
+    if (!hasRole(req.user, 'admin')) return res.status(403).json({ error: 'Administrator access required' });
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
       return res.status(400).json({ errors: errors.array() });
@@ -144,7 +152,6 @@ const updateUser = async (req, res) => {
     const {
       name,
       email,
-      role,
       supervisorLevel,
       department,
       assignedSupervisor1,
@@ -164,15 +171,26 @@ const updateUser = async (req, res) => {
       }
     }
 
-    // Validate supervisor assignments
+    // The roles to give: a list (`roles`), or one legacy `role`. Left as they are when neither is sent.
+    const sentRoles = requestedRoles(req.body);
+    const roles = sentRoles.length ? sentRoles : user.roles;
+    if ((req.body.roles !== undefined || req.body.role !== undefined) && !sentRoles.length) {
+      return res.status(400).json({ error: 'At least one valid role is required' });
+    }
+    // Nobody can take the admin role away from themselves, so the system is never left without one by accident.
+    if (String(user._id) === String(req.user._id) && user.roles.includes('admin') && !roles.includes('admin')) {
+      return res.status(400).json({ error: 'You cannot remove your own administrator role' });
+    }
+
+    // Validate manager assignments
     if (assignedSupervisor1 || assignedSupervisor2) {
-      const supervisors = await User.find({
+      const managers = await User.find({
         _id: { $in: [assignedSupervisor1, assignedSupervisor2].filter(Boolean) },
-        role: 'supervisor'
+        roles: 'manager'
       });
 
-      if (supervisors.length !== [assignedSupervisor1, assignedSupervisor2].filter(Boolean).length) {
-        return res.status(400).json({ error: 'Invalid supervisor assignment' });
+      if (managers.length !== [assignedSupervisor1, assignedSupervisor2].filter(Boolean).length) {
+        return res.status(400).json({ error: 'Invalid manager assignment' });
       }
     }
 
@@ -180,8 +198,8 @@ const updateUser = async (req, res) => {
     const updateData = {
       name: name || user.name,
       email: email ? email.toLowerCase() : user.email,
-      role: role || user.role,
-      supervisorLevel: role === 'supervisor' ? supervisorLevel : null,
+      roles,
+      supervisorLevel: roles.includes('manager') ? supervisorLevel : null,
       department: department || user.department,
       assignedSupervisor1,
       assignedSupervisor2
@@ -268,20 +286,20 @@ const resetPassword = async (req, res) => {
   }
 };
 
-// Get supervisors for assignment
+// Get managers for assignment
 const getSupervisors = async (req, res) => {
   try {
-    const supervisors = await User.find({
-      role: 'supervisor',
+    const managers = await User.find({
+      roles: 'manager',
       isActive: true
     })
     .select('name email supervisorLevel department')
     .sort({ name: 1 });
 
-    res.json(supervisors);
+    res.json(managers);
   } catch (error) {
-    console.error('Get supervisors error:', error);
-    res.status(500).json({ error: 'Failed to fetch supervisors' });
+    console.error('Get managers error:', error);
+    res.status(500).json({ error: 'Failed to fetch managers' });
   }
 };
 
@@ -291,14 +309,14 @@ const getEmployeeNames = async (req, res) => {
     const employees = await User.find(
       { 
         isActive: true,
-        role: { $in: ['employee', 'supervisor'] }
+        roles: 'employee'
       },
       { 
         _id: 1, 
         name: 1, 
         email: 1, 
         department: 1,
-        role: 1
+        roles: 1
       }
     ).sort({ name: 1 });
 
@@ -309,7 +327,8 @@ const getEmployeeNames = async (req, res) => {
         name: emp.name,
         email: emp.email,
         department: emp.department,
-        role: emp.role
+        role: emp.role,
+        roles: emp.roles
       }))
     });
   } catch (error) {

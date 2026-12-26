@@ -15,7 +15,7 @@ const createFinanceManager = async () => {
 
     // Check if finance manager exists
     const existingFinanceManager = await User.findOne({ 
-      role: 'finance_manager',
+      roles: 'finance_manager',
       email: 'finance@company.com'
     });
     

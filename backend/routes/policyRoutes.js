@@ -80,24 +80,12 @@ router.get('/current', auth, async (req, res) => {
  *         application/json:
  *           schema:
  *             type: object
- *             required: [version, mealCaps, lodgingCaps, requiredDocuments]
+ *             required: [version, requiredDocuments]
  *             properties:
  *               version:
  *                 type: string
  *                 description: Policy version
  *                 example: "1.1.0"
- *               mealCaps:
- *                 type: object
- *                 description: Meal spending limits
- *                 example:
- *                   daily: 2000
- *                   monthly: 50000
- *               lodgingCaps:
- *                 type: object
- *                 description: Lodging spending limits
- *                 example:
- *                   daily: 8000
- *                   monthly: 200000
  *               requiredDocuments:
  *                 type: array
  *                 items:
@@ -159,12 +147,9 @@ router.put('/', auth, rbac(['admin']), async (req, res) => {
     const cap = z.number().finite().nonnegative();
     const schema = z.object({
       version: z.string().trim().min(1).max(60),
-      mealCaps: z.record(z.string(), z.record(z.string(), cap)),
-      lodgingCaps: z.record(z.string(), cap),
       requiredDocuments: z.record(z.string(), z.array(z.string().trim().min(1))),
       mileageRate: cap.optional(),
-      cityClasses: z.array(z.enum(['A', 'B', 'C'])).optional(),
-      rulesBehavior: z.object({ missingDocuments: z.enum(['hard', 'soft']), capExceeded: z.enum(['hard', 'soft']) }).optional(),
+      rulesBehavior: z.object({ missingDocuments: z.enum(['hard', 'soft']) }).optional(),
       claimCategories: z.array(z.string().trim().min(1)).min(1).optional(),
       categoryDefinitions: z.array(z.object({ name: z.string().trim().min(1), subCategories: z.array(z.object({ name: z.string().trim().min(1), itc: z.string().optional() })).min(1) })).min(1).optional(),
       payoutChannels: z.array(z.string().trim().min(1)).min(1).optional(),

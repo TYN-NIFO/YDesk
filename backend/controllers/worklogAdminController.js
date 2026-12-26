@@ -36,12 +36,12 @@ export const readSettings = run('Load the settings', async () => ({ settings: aw
 const settingsSchema = z.object({
   expectedDailyHours: z.number().min(1, 'Expected hours must be between 1 and 24').max(24, 'Expected hours must be between 1 and 24'),
   workingDays: z.array(z.number().int().min(0).max(6)).min(1, 'Choose at least one working day').max(7),
-  editWindowDays: z.number().int().min(0, 'The edit limit must be between 0 and 60 days').max(60, 'The edit limit must be between 0 and 60 days'),
+  editWindowDays: z.number().int().min(0, 'The edit limit must be between 0 and 60 days').max(60, 'The edit limit must be between 0 and 60 days').nullable(),
   reminderEnabled: z.boolean(),
   weeklyApproval: z.boolean(),
   reminderTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'The reminder time must look like 18:30'),
   trackingFrom: z.string().refine(isCalendarDay, 'The start day must be a valid day').nullable(),
-  exemptRoles: z.array(z.enum(['employee', 'supervisor', 'finance_manager', 'executive', 'admin'])).max(5)
+  exemptRoles: z.array(z.enum(['employee', 'manager', 'hr', 'finance_manager', 'admin'])).max(5)
 }).partial().strict();
 export const saveSettings = run('Save the settings', async (req) => {
   const changes = parse(settingsSchema, req.body);
@@ -53,7 +53,7 @@ export const saveSettings = run('Save the settings', async (req) => {
 });
 
 export const assignments = run('Load project access', async () => {
-  const [rows, people] = await Promise.all([ProjectAssignment.find({}, 'projectId memberIds').lean(), User.find({ isActive: true }, 'name department role').sort({ name: 1 }).lean()]);
+  const [rows, people] = await Promise.all([ProjectAssignment.find({}, 'projectId memberIds').lean(), User.find({ isActive: true }, 'name department role roles').sort({ name: 1 }).lean()]);
   return { assignments: rows, people };
 });
 export const saveAssignment = run('Save project access', async (req) => {

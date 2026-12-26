@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSelector } from 'react-redux';
+import { homeFor } from '@/lib/roles';
 import { RootState } from '@/lib/store';
 import LoginPage from '../components/LoginPage';
 
@@ -12,24 +13,8 @@ export default function LoginRoute() {
 
   useEffect(() => {
     if (isAuthenticated && user) {
-      // Redirect to appropriate dashboard based on user role
-      switch (user.role) {
-        case 'executive':
-          router.push('/executive');
-          break;
-        case 'employee':
-        case 'supervisor':
-          router.push('/employee');
-          break;
-        case 'finance_manager':
-          router.push('/finance');
-          break;
-        case 'admin':
-          router.push('/admin');
-          break;
-        default:
-          router.push('/employee');
-      }
+      // Open the dashboard of the person's highest role
+      router.push(homeFor(user));
     }
   }, [isAuthenticated, user, router]);
 

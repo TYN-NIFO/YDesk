@@ -58,12 +58,12 @@ before(async () => {
     user.password = PASSWORD;
     return user.save();
   };
-  supervisor = await makeUser('supervisor', 'qa10-sup');
+  supervisor = await makeUser('manager', 'qa10-sup');
   employee = await makeUser('employee', 'qa10-emp', { assignedSupervisor1: supervisor._id });
   other = await makeUser('employee', 'qa10-oth');
   finance = await makeUser('finance_manager', 'qa10-fin');
   admin = await makeUser('admin', 'qa10-adm');
-  executive = await makeUser('executive', 'qa10-exe');
+  executive = await makeUser('hr', 'qa10-exe');
   await Policy.create({ claimCategories: validCategories, requiredDocuments: { default: [] } });
   storage.save = async file => {
     saved.push(file.originalname);
@@ -262,9 +262,9 @@ test('standalone list_my_claims: shows only the caller\'s own claims, even for f
   await s.close();
 });
 
-test('standalone list_all_claims: finance and executive allowed, employee refused', async () => {
+test('standalone list_all_claims: finance and admin allowed, employee and HR refused', async () => {
   const theirs = await dbClaim(other);
-  for (const user of [finance, executive, admin]) {
+  for (const user of [finance, admin]) {
     const s = await session();
     await s.login(user);
     const r = await s.call('list_all_claims', { limit: 100 });
@@ -272,10 +272,12 @@ test('standalone list_all_claims: finance and executive allowed, employee refuse
     assert.match(r.text, new RegExp(theirs.claimId));
     await s.close();
   }
-  const s = await session();
-  await s.login(employee);
-  assert.equal((await s.call('list_all_claims')).isError, true);
-  await s.close();
+  for (const user of [employee, executive]) {
+    const s = await session();
+    await s.login(user);
+    assert.equal((await s.call('list_all_claims')).isError, true, user.role);
+    await s.close();
+  }
 });
 
 test('standalone get_claim_details: resolves a reference and refuses another employee\'s claim', async () => {

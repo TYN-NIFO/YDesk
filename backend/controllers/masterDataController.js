@@ -5,6 +5,8 @@ import Project from '../models/Project.js';
 import Activity from '../models/Activity.js';
 import AuditLog from '../models/AuditLog.js';
 import { hiddenProjectIds } from '../services/worklogAccess.js';
+import User from '../models/User.js';
+import { hasRole } from '../lib/roles.js';
 
 // Clients, projects and activities: the lists that timesheet entries are booked against.
 // Everyone signed in can read the active ones; only administrators change them.
@@ -23,6 +25,8 @@ const schemas = {
   project: z.object({
     name, code, active: z.boolean().optional(),
     clientId: optionalRef,
+    managerId: optionalRef,
+    memberIds: z.array(objectId).max(300).optional(),
     openProjectId: z.string().trim().max(40).nullable().optional()
   }).strict(),
   activity: z.object({ name, code, active: z.boolean().optional(), projectId: optionalRef }).strict()
@@ -44,8 +48,18 @@ const audit = async (req, action, resource, document, details = {}) => {
 };
 
 // Checks that the client or project an item points to exists.
-const checkReferences = async (kind, data) => {
+// `current` is the saved item when editing: a manager who is already on the project may stay even if they were deactivated since.
+const checkReferences = async (kind, data, current = null) => {
   if (kind === 'project' && data.clientId && !(await Client.exists({ _id: data.clientId }))) return 'Client not found';
+  // A project manager is a manager. One who was valid before may stay even if they were deactivated or changed role since.
+  if (kind === 'project' && data.managerId && String(current?.managerId || '') !== String(data.managerId)
+    && !(await User.exists({ _id: data.managerId, isActive: true, roles: 'manager' }))) return 'The project manager must be an active manager';
+  // Team members are employees. Anyone already on the project may stay.
+  if (kind === 'project' && data.memberIds) {
+    const had = new Set((current?.memberIds || []).map(String));
+    const added = [...new Set(data.memberIds.map(String))].filter(id => !had.has(id));
+    if (added.length && await User.countDocuments({ _id: { $in: added }, isActive: true, roles: 'employee' }) !== added.length) return 'Team members must be active employees';
+  }
   if (kind === 'activity' && data.projectId && !(await Project.exists({ _id: data.projectId }))) return 'Project not found';
   return null;
 };
@@ -64,7 +78,7 @@ const makeHandlers = (kind, Model, label) => {
       const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 100, 1), MAX_PAGE_SIZE);
       const filter = {};
       // Inactive items are only for administrators (to manage them); everyone else sees what can be picked.
-      const includeInactive = req.query.includeInactive === 'true' && req.user.role === 'admin';
+      const includeInactive = req.query.includeInactive === 'true' && hasRole(req.user, 'admin');
       if (!includeInactive) filter.active = true;
       if (kind === 'project' && req.query.clientId && mongoose.isValidObjectId(req.query.clientId)) filter.clientId = req.query.clientId;
       // mine=true leaves out projects that are limited to other people (for the timesheet picker).
@@ -82,6 +96,16 @@ const makeHandlers = (kind, Model, label) => {
         Model.find(filter).sort({ name: 1 }).skip((page - 1) * limit).limit(limit).lean(),
         Model.countDocuments(filter)
       ]);
+      // A project shows who manages it, so lists and screens need no second lookup.
+      if (kind === 'project') {
+        const managers = await User.find({ _id: { $in: items.map(item => item.managerId).filter(Boolean) } }).select('name').lean();
+        const managerName = new Map(managers.map(manager => [String(manager._id), manager.name]));
+        for (const item of items) item.manager = item.managerId ? { _id: item.managerId, name: managerName.get(String(item.managerId)) || null } : null;
+        const memberIds = [...new Set(items.flatMap(item => (item.memberIds || []).map(String)))];
+        const people = memberIds.length ? await User.find({ _id: { $in: memberIds } }).select('name').lean() : [];
+        const personName = new Map(people.map(person => [String(person._id), person.name]));
+        for (const item of items) item.members = (item.memberIds || []).map(id => ({ _id: id, name: personName.get(String(id)) || null }));
+      }
       res.json({ items, total, page, limit });
     } catch (error) {
       console.error(`List ${label}s failed:`, error);
@@ -94,11 +118,12 @@ const makeHandlers = (kind, Model, label) => {
     if (!parsed.success) return fail(res, 400, parsed.error.issues.map(issue => issue.message).join('; '));
     try {
       const data = normalizeCode(parsed.data);
+      if (data.memberIds) data.memberIds = [...new Set(data.memberIds)];
       if (data.openProjectId === '') data.openProjectId = null;
       const referenceError = await checkReferences(kind, data);
       if (referenceError) return fail(res, 400, referenceError);
       const document = await Model.create(data);
-      await audit(req, `CREATE_${upper}`, upper, document);
+      await audit(req, `CREATE_${upper}`, upper, document, { ...(data.managerId ? { managerId: data.managerId } : {}), ...(data.memberIds ? { members: data.memberIds.length } : {}) });
       res.status(201).json(document);
     } catch (error) {
       const duplicate = duplicateMessage(error);
@@ -114,13 +139,15 @@ const makeHandlers = (kind, Model, label) => {
     if (!parsed.success) return fail(res, 400, parsed.error.issues.map(issue => issue.message).join('; '));
     if (!Object.keys(parsed.data).length) return fail(res, 400, 'Nothing to update');
     try {
-      const referenceError = await checkReferences(kind, parsed.data);
+      const current = kind === 'project' ? await Model.findById(req.params.id).select('managerId memberIds').lean() : null;
+      const referenceError = await checkReferences(kind, parsed.data, current);
       if (referenceError) return fail(res, 400, referenceError);
       const changes = normalizeCode({ ...parsed.data });
+      if (changes.memberIds) changes.memberIds = [...new Set(changes.memberIds)];
       if (changes.openProjectId === '') changes.openProjectId = null;
       const document = await Model.findByIdAndUpdate(req.params.id, { $set: changes }, { new: true, runValidators: true });
       if (!document) return fail(res, 404, `${label[0].toUpperCase()}${label.slice(1)} not found`);
-      await audit(req, typeof changes.active === 'boolean' && Object.keys(changes).length === 1 ? (changes.active ? `ACTIVATE_${upper}` : `DEACTIVATE_${upper}`) : `UPDATE_${upper}`, upper, document, { changed: Object.keys(changes) });
+      await audit(req, typeof changes.active === 'boolean' && Object.keys(changes).length === 1 ? (changes.active ? `ACTIVATE_${upper}` : `DEACTIVATE_${upper}`) : `UPDATE_${upper}`, upper, document, { changed: Object.keys(changes), ...('managerId' in changes ? { managerId: changes.managerId } : {}), ...('memberIds' in changes ? { members: changes.memberIds.length } : {}) });
       res.json(document);
     } catch (error) {
       const duplicate = duplicateMessage(error);

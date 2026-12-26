@@ -3,6 +3,7 @@
 import { useSelector } from 'react-redux';
 import { useRouter } from 'next/navigation';
 import { RootState } from '@/lib/store';
+import AuthWrapper from '@/app/components/AuthWrapper';
 import ImprovedClaimForm from '@/app/components/ImprovedClaimForm';
 
 export default function SubmitClaimPage() {
@@ -11,22 +12,7 @@ export default function SubmitClaimPage() {
 
   const handleClose = () => {
     // Navigate to the user's role-appropriate dashboard
-    switch (user?.role) {
-      case 'executive':
-        router.push('/executive');
-        break;
-      case 'admin':
-        router.push('/admin');
-        break;
-      case 'finance_manager':
-        router.push('/finance');
-        break;
-      case 'employee':
-      case 'supervisor':
-      default:
-        router.push('/employee');
-        break;
-    }
+    router.push('/employee');
   };
 
   if (!user) {
@@ -40,5 +26,6 @@ export default function SubmitClaimPage() {
     );
   }
 
-  return <div className="ui-page"><ImprovedClaimForm onClose={handleClose} employeeId={user._id} /></div>;
+  // Every account holds the employee role, so everyone raises their own expenses here.
+  return <AuthWrapper><div className="ui-page"><ImprovedClaimForm onClose={handleClose} employeeId={user._id} /></div></AuthWrapper>;
 }

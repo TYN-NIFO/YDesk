@@ -4,7 +4,8 @@ import Policy from '../models/Policy.js';
 import AuditLog from '../models/AuditLog.js';
 import storageService from '../services/storage.js';
 import { pipeline } from 'node:stream/promises';
-import { canAccessClaim } from '../middleware/rbac.js';
+import { canAccessClaim, claimOwnerIds, isOwnRequest } from '../middleware/rbac.js';
+import { hasRole } from '../lib/roles.js';
 import { validationResult } from 'express-validator';
 const debug = (...args) => { if (process.env.DEBUG_CLAIMS === 'true') console.log(...args); };
 
@@ -37,7 +38,7 @@ const getClaims = async (req, res) => {
     const filter = {};
 
     debug('🔍 getClaims called with:', {
-      userRole: user.role,
+      userRoles: user.roles,
       userEmail: user.email,
       queryParams: req.query
     });
@@ -46,12 +47,9 @@ const getClaims = async (req, res) => {
     if (status) filter.status = status;
     if (category) filter.category = category;
 
-    // Role-based filtering
-    if (user.role === 'employee') {
-      filter.employeeId = user._id;
-      debug('👤 Employee filter:', filter);
-    }
-    // Finance managers, executives, and admins see ALL claims (no filter applied)
+    // Admin and finance see ALL claims; a manager sees their own and their team's; everyone else only their own
+    const owners = await claimOwnerIds(user);
+    if (owners) filter.employeeId = { $in: owners };
     debug('🔍 Final filter:', filter);
 
     const claims = await Claim.find(filter)
@@ -67,7 +65,7 @@ const getClaims = async (req, res) => {
     debug('📊 Results:', {
       claimsFound: claims.length,
       totalCount: count,
-      userRole: user.role
+      userRoles: user.roles
     });
 
     res.json({
@@ -234,10 +232,10 @@ const financeApprove = async (req, res) => {
   try {
     const { action, notes, reason } = req.body;
     const { user, claim } = req;
-    if (!['finance_manager', 'admin'].includes(user.role)) return res.status(403).json({ error: 'Finance or administrator access required' });
+    if (!hasRole(user, 'finance_manager', 'admin')) return res.status(403).json({ error: 'Finance or administrator access required' });
     if (!['approve', 'reject'].includes(action)) return res.status(400).json({ error: 'Invalid approval action' });
     if ([notes, reason].some(value => value !== undefined && value !== null && typeof value !== 'string')) return res.status(400).json({ error: 'Notes and reason must be text' });
-    if (claim.employeeId.toString() === user._id.toString()) return res.status(403).json({ error: 'Another approver must review your claim' });
+    if (isOwnRequest(claim.employeeId, user)) return res.status(403).json({ error: 'Another approver must review your claim' });
     if (action === 'approve' && claim.amountsChangedBy?.toString() === user._id.toString()) return res.status(403).json({ error: 'You changed the amounts on this claim, so another approver must approve it' });
     if (claim.status !== 'submitted') return res.status(400).json({ error: 'Claim is not ready for finance approval' });
     const saved = await Claim.findOneAndUpdate(
@@ -261,8 +259,8 @@ const markAsPaid = async (req, res) => {
   try {
     const { channel, reference } = req.body;
     const { user, claim } = req;
-    if (!['finance_manager', 'admin'].includes(user.role)) return res.status(403).json({ error: 'Finance or administrator access required' });
-    if (claim.employeeId.toString() === user._id.toString()) return res.status(403).json({ error: 'Another approver must record payment for your claim' });
+    if (!hasRole(user, 'finance_manager', 'admin')) return res.status(403).json({ error: 'Finance or administrator access required' });
+    if (isOwnRequest(claim.employeeId, user)) return res.status(403).json({ error: 'Another person must record the payment of your claim' });
     if (typeof channel !== 'string' || (reference !== undefined && reference !== null && typeof reference !== 'string')) return res.status(400).json({ error: 'Choose a payout channel; the reference must be text' });
     if (claim.status !== 'finance_approved') return res.status(400).json({ error: 'Claim must be finance approved before marking as paid' });
     const policy = await Policy.findOne().sort({ createdAt: -1 });
@@ -338,10 +336,9 @@ const getClaimStats = async (req, res) => {
     const user = req.user;
     const filter = {};
 
-    // Role-based filtering
-    if (user.role === 'employee') {
-      filter.employeeId = user._id;
-    }
+    // Role-based filtering: admin and finance see all, a manager their own and their team's, everyone else their own
+    const owners = await claimOwnerIds(user);
+    if (owners) filter.employeeId = { $in: owners };
 
     const stats = await Claim.aggregate([
       { $match: filter },

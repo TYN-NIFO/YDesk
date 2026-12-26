@@ -28,7 +28,7 @@ const run = async () => {
   console.log('✅ Connected to MongoDB');
 
   // Self-referencing creator: use an existing admin if one exists, else each user references itself.
-  const admin = await User.findOne({ role: 'admin' });
+  const admin = await User.findOne({ roles: 'admin' });
 
   const results = [];
 

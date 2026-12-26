@@ -25,7 +25,6 @@ import {
   Trash2,
   AlertCircle,
   FolderOpen,
-  Plus,
   Calendar,
   Plane
 } from 'lucide-react';
@@ -61,11 +60,6 @@ export default function AdminDashboard() {
       dispatch(logout());
       router.push('/login');
     }
-  };
-
-  // Handle submit claim
-  const handleSubmitClaim = () => {
-    router.push('/submit-claim');
   };
 
   const stats = parseClaimStats(claimStats);
@@ -268,13 +262,7 @@ export default function AdminDashboard() {
                             {user.email}
                           </td>
                           <td data-label="Role" className="ui-table-td px-6 py-4 whitespace-nowrap">
-                            <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${user.role === 'admin' ? 'bg-purple-100 text-purple-800' :
-                              user.role === 'finance_manager' ? 'bg-blue-100 text-blue-800' :
-
-                                'bg-gray-100 text-gray-800'
-                              }`}>
-                              {user.role.replace('_', ' ').toUpperCase()}
-                            </span>
+                            <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-gray-100 text-gray-800">{(user.roles?.length ? user.roles : [user.role]).map((role: string) => role.replace('_', ' ').toUpperCase()).join(' · ')}</span>
                           </td>
                           <td data-label="Status" className="ui-table-td px-6 py-4 whitespace-nowrap">
                             <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${user.isActive ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
@@ -321,9 +309,9 @@ export default function AdminDashboard() {
               <div className="text-center py-8">
                 <Calendar className="h-12 w-12 text-blue-500 mx-auto mb-4" />
                 <p className="text-gray-600 mb-2">Leave Dashboard</p>
-                <p className="text-sm text-gray-400">View team availability and manage your own requests</p>
+                <p className="text-sm text-gray-400">Final approvals, organisation analytics and holidays</p>
                 <button
-                  onClick={() => router.push('/leave-dashboard')}
+                  onClick={() => router.push('/leave-approvals')}
                   className="ui-button ui-button-primary mt-4 bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 transition-colors"
                 >
                   Open Leave Dashboard
@@ -343,7 +331,7 @@ export default function AdminDashboard() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <div className="ui-page !pb-0"><PageHeading title="Administration" description="Manage people, expense policies and workspace settings." icon={Shield} actions={<><button className="ui-button ui-button-secondary" onClick={() => router.push('/admin/projects')}>Projects &amp; activities</button><button className="ui-button ui-button-secondary" onClick={() => router.push('/admin/timesheet')}>Timesheet admin</button><button className="ui-button ui-button-primary" onClick={handleSubmitClaim}><Plus size={16} />New expense</button></>} /></div>
+      <div className="ui-page !pb-0"><PageHeading title="Administration" description="Manage people, expense policies and workspace settings." icon={Shield} actions={<><button className="ui-button ui-button-secondary" onClick={() => router.push('/admin/projects')}>Projects &amp; activities</button><button className="ui-button ui-button-secondary" onClick={() => router.push('/admin/timesheet')}>Timesheet admin</button><button className="ui-button ui-button-secondary" onClick={() => router.push('/projects')}>Project progress</button></>} /></div>
 
       {/* Main Content */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">

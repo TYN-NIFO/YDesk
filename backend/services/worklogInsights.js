@@ -8,7 +8,9 @@ import { countedDays, daysIn, loadCalendar, weekStartOf } from './worklogCalenda
 
 const INACTIVE_DAYS = 14;
 
-export const isTracked = (person, settings) => !settings.exemptRoles.includes(person.role);
+// Exempt only when every role the person holds beyond employee is exempt (everyone is an employee now).
+export const isExempt = (person, settings) => { const extra = (person.roles || []).filter(r => r !== 'employee'); return extra.length ? extra.every(r => settings.exemptRoles.includes(r)) : settings.exemptRoles.includes('employee'); };
+export const isTracked = (person, settings) => !isExempt(person, settings);
 const share = (part, whole) => (whole ? Math.round((part / whole) * 100) : null);
 
 // Per person: expected and logged hours, missing days and days filled in late.

@@ -36,7 +36,7 @@ before(async () => {
     return user.save();
   };
   employee = await makeUser('employee', 'qa07tzemployee');
-  executive = await makeUser('executive', 'qa07tzexecutive');
+  executive = await makeUser('hr', 'qa07tzexecutive');
 });
 
 after(async () => {

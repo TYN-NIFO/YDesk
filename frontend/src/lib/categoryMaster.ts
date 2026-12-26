@@ -18,9 +18,6 @@ export interface LineItemType {
 }
 
 export interface Policy {
-  cityClasses: string[];
-  perDiemCaps: Record<string, Record<string, number>>;
-  lodgingCapsPerNight: Record<string, number>;
   mileageRatePerKmINR: number;
   rules: {
     requiredDocs: Record<string, string[]>;
@@ -205,8 +202,6 @@ export const businessUnits = ["Client Space Travel", "General"];
 
 // Claims saved before the rename still hold "Coinnovation"; show them under the new name.
 export const businessUnitLabel = (unit?: string) => (unit === "Coinnovation" ? "Client Space Travel" : unit);
-
-export const cityClasses = ["A", "B", "C"];
 
 export const mealTypes = ["breakfast", "lunch", "dinner", "snack"];
 

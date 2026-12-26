@@ -11,6 +11,9 @@ import Holiday from '../models/Holiday.js';
 import { calendarDayStart } from '../services/leaveDates.js';
 import { addDays } from '../services/timesheetRules.js';
 
+// These tests describe a 7-day edit limit (unset means no limit).
+process.env.TIMESHEET_EDIT_WINDOW_DAYS = '7';
+
 before(start);
 after(stop);
 beforeEach(() => Promise.all([TimesheetEntry, TimesheetWeek, LateEntryRequest, DailyStatus, ProjectAssignment, Leave, Holiday].map(model => model.deleteMany({})).concat(approvals(false))));

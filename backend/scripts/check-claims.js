@@ -42,18 +42,18 @@ const checkClaims = async () => {
       console.log(`- ${user.name} (${user.email}) - Role: ${user.role}`);
     });
 
-    // Check supervisor assignments
-    console.log('\n=== Supervisor Assignments ===');
-    const supervisors = await User.find({ role: 'supervisor' }).select('name email');
-    for (const supervisor of supervisors) {
+    // Check manager assignments
+    console.log('\n=== Manager Assignments ===');
+    const managers = await User.find({ roles: 'manager' }).select('name email');
+    for (const manager of managers) {
       const assignedEmployees = await User.find({
         $or: [
-          { assignedSupervisor1: supervisor._id },
-          { assignedSupervisor2: supervisor._id }
+          { assignedSupervisor1: manager._id },
+          { assignedSupervisor2: manager._id }
         ]
       }).select('name email');
       
-      console.log(`\nSupervisor: ${supervisor.name} (${supervisor.email})`);
+      console.log(`\nSupervisor: ${manager.name} (${manager.email})`);
       console.log('Assigned Employees:');
       if (assignedEmployees.length === 0) {
         console.log('  - No employees assigned');

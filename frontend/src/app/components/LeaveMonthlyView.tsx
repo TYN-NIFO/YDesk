@@ -1,5 +1,6 @@
 'use client';
 
+import Pager from './ui/Pager';
 import { useEffect, useState } from 'react';
 import { useGetLeavesQuery, useDeleteLeaveMutation } from '@/lib/api';
 import toast from 'react-hot-toast';
@@ -7,6 +8,7 @@ import LeaveForm from './LeaveForm';
 import LoadingSpinner from './LoadingSpinner';
 import { Dialog } from './ui/WorkspaceUI';
 import { Calendar, List, Clock, CheckCircle } from 'lucide-react';
+import { stageLabel, stageColor, canChangeLeave, isApprovedByManager, managerApprovalNote } from '@/lib/leaveStage';
 
 interface LeaveMonthlyViewProps {
   year?: number;
@@ -216,7 +218,7 @@ export default function LeaveMonthlyView({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3"><span className="text-sm text-gray-600">Page {page} · {data?.pagination?.total || 0} requests</span><div className="flex gap-2"><button className="ui-button ui-button-secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button><button className="ui-button ui-button-secondary" disabled={page >= (data?.pagination?.pages || 1)} onClick={() => setPage(page + 1)}>Next</button></div></div>
+      <Pager page={page} pages={data?.pagination?.pages || 1} total={data?.pagination?.total || 0} pageSize={20} onPage={setPage} label="requests" />
       {/* Detailed Table */}
       <div className="ui-panel bg-white shadow overflow-hidden sm:rounded-md">
         <div className="px-4 py-5 sm:px-6 border-b border-gray-200">
@@ -256,8 +258,8 @@ export default function LeaveMonthlyView({
                       <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getTypeColor(leave.type)}`}>
                         {leave.type}
                       </span>
-                      <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(leave.status)}`}>
-                        {leave.status}
+                      <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${stageColor(leave)}`}>
+                        {stageLabel(leave)}
                       </span>
                     </div>
 
@@ -293,6 +295,8 @@ export default function LeaveMonthlyView({
                       </p>
                     )}
 
+                    {isApprovedByManager(leave) && <p className="mt-1 text-sm text-blue-700">{managerApprovalNote(leave)}</p>}
+
                     {leave.approval?.approvedAt && (
                       <p className="mt-1 text-xs text-gray-500">
                         {leave.status === 'approved' ? 'Approved' : 'Rejected'} on{' '}
@@ -305,7 +309,7 @@ export default function LeaveMonthlyView({
                     )}
                   </div>
 
-                  {isCurrentUser && leave.status === 'submitted' && (
+                  {isCurrentUser && canChangeLeave(leave) && (
                     <div className="ml-auto flex-shrink-0 flex space-x-2">
                       <button
                         onClick={() => handleEdit(leave)}

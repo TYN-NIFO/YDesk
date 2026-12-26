@@ -5,7 +5,7 @@ import EmployeeDashboard from '../components/EmployeeDashboard';
 
 export default function EmployeePage() {
   return (
-    <AuthWrapper allowedRoles={['employee', 'supervisor']}>
+    <AuthWrapper allowedRoles={['employee']}>
       <EmployeeDashboard />
     </AuthWrapper>
   );

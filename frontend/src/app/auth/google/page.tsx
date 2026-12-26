@@ -39,7 +39,7 @@ export default function GoogleLoginCallback() {
       if (!active) return;
       const next = sessionStorage.getItem(GOOGLE_NEXT_KEY);
       sessionStorage.removeItem(GOOGLE_NEXT_KEY);
-      router.replace(safeLoginDestination(next, result.user.role));
+      router.replace(safeLoginDestination(next, result.user));
     }).catch(failure => { if (active) setError(failure.message || errors.failed); });
     return () => { active = false; };
   }, [router]);

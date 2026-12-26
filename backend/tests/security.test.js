@@ -31,7 +31,7 @@ const { notifyGrievanceCreated, notifyGrievanceStatusChanged } = await import('.
 const { summaryWeek, buildWeeklyFeedbackSummary, sendWeeklyFeedbackSummary, mailIsConfigured } = await import('../services/weeklyFeedbackSummary.js');
 const { default: WeeklySummaryDelivery } = await import('../models/WeeklySummaryDelivery.js');
 const { default: WeeklyReport } = await import('../models/WeeklyReport.js');
-let database, server, base, employee, other, finance, admin, supervisor, executive;
+let database, server, base, employee, other, finance, admin, manager;
 
 before(async () => {
   database = await MongoMemoryServer.create();
@@ -49,8 +49,7 @@ before(async () => {
   other = await makeUser('employee', 'other');
   finance = await makeUser('finance_manager', 'finance');
   admin = await makeUser('admin', 'admin');
-  supervisor = await makeUser('supervisor', 'supervisor');
-  executive = await makeUser('executive', 'executive');
+  manager = await makeUser('manager', 'manager');
   smtpService.sendEmail = async () => ({ success: true });
   gridService.sendEmail = async () => ({ success: true });
   await Policy.create({ claimCategories: validCategories, requiredDocuments: { default: [] }, exchangeRates: { USD: 80, EUR: 90 } });
@@ -174,9 +173,9 @@ test('attachment mutation requires claim access and a mutable status', async () 
   assert.equal((await request(`/api/claims/${paid._id}/upload`, { user: employee, method: 'POST' })).status, 403);
 });
 
-test('supervisors can read their own claims', async () => {
-  const created = await claim(supervisor);
-  assert.equal((await request(`/api/claims/${created._id}`, { user: supervisor })).status, 200);
+test('managers can read their own claims', async () => {
+  const created = await claim(manager);
+  assert.equal((await request(`/api/claims/${created._id}`, { user: manager })).status, 200);
 });
 
 test('employees cannot read another employee claim details', async () => {
@@ -231,37 +230,19 @@ test('storage failures do not create claims with missing evidence', async () => 
 
 test('canonical policy can be saved and required receipts are enforced', async () => {
   const current = await Policy.findOne().lean();
-  const response = await request('/api/policy', { user: admin, method: 'PUT', body: { ...current, version: 'test-v2', mealCaps: { A: { lunch: 10 } }, lodgingCaps: { A: 100 }, requiredDocuments: { default: ['supporting_doc'] }, rulesBehavior: { missingDocuments: 'hard', capExceeded: 'hard' }, maxFileSizeMB: 4 } });
+  const response = await request('/api/policy', { user: admin, method: 'PUT', body: { ...current, version: 'test-v2', requiredDocuments: { default: ['supporting_doc'] }, rulesBehavior: { missingDocuments: 'hard' }, maxFileSizeMB: 4 } });
   assert.equal(response.status, 200);
   assert.equal((await submit(data())).status, 400);
   assert.equal((await submit(data(), ['receipt.pdf'])).status, 201);
 });
 
-test('rejected claims report only blocking errors, not cap warnings', async () => {
-  const current = await Policy.findOne().sort({ createdAt: -1 }).lean();
-  const saved = await request('/api/policy', { user: admin, method: 'PUT', body: { ...current, version: 'test-v3', mealCaps: { A: { lunch: 10 } }, requiredDocuments: { default: ['supporting_doc'] }, rulesBehavior: { missingDocuments: 'hard', capExceeded: 'soft' }, maxFileSizeMB: 4 } });
-  assert.equal(saved.status, 200);
-  // Over the soft meal cap (warning) and missing its required receipt (error).
-  const overCap = { ...data(), lineItems: [{ ...item(), subCategory: 'Lunch', amount: 200, gstTotal: 0 }] };
-  const assertOnlyMissingDocument = async response => {
-    assert.equal(response.status, 400);
-    const { violations } = await response.json();
-    assert.deepEqual(violations.map(v => v.code), ['MISSING_DOCUMENTS']);
-    assert.ok(violations.every(v => v.level === 'error'));
-  };
-  await assertOnlyMissingDocument(await submit(overCap));
-  const created = await claim();
-  await assertOnlyMissingDocument(await request(`/api/claims/${created._id}`, { user: employee, method: 'PATCH', body: overCap }));
-  // The warning alone does not block a claim once the receipt is attached.
-  assert.equal((await submit(overCap, ['receipt.pdf'])).status, 201);
-});
-
-test('meal and lodging caps honor hard and soft policy behavior', async () => {
+test('meal and lodging amounts are not capped any more', async () => {
   const policy = { claimCategories: validCategories, requiredDocuments: {}, mealCaps: { A: { lunch: 100 } }, lodgingCaps: { A: 100 }, rulesBehavior: { capExceeded: 'hard' } };
   for (const subCategory of ['Lunch', 'Hotel']) {
     const payload = { ...data(), lineItems: [{ ...item(), subCategory, amountInINR: 200 }] };
-    assert.equal((await validateAgainstPolicy(payload, policy)).isValid, false);
-    assert.equal((await validateAgainstPolicy(payload, { ...policy, rulesBehavior: { capExceeded: 'soft' } })).isValid, true);
+    const result = await validateAgainstPolicy(payload, policy);
+    assert.equal(result.isValid, true);
+    assert.ok(!result.violations.some(violation => violation.code === 'CAP_EXCEEDED'));
   }
 });
 
@@ -317,8 +298,8 @@ test('grievance ownership, private downloads and handler transitions are enforce
 });
 
 test('admin session revocation immediately invalidates an existing JWT', async () => {
-  const token = generateAccessToken(await User.findById(supervisor._id));
-  assert.equal((await request(`/api/auth/revoke/${supervisor._id}/`, { user: admin, method: 'POST' })).status, 200);
+  const token = generateAccessToken(await User.findById(manager._id));
+  assert.equal((await request(`/api/auth/revoke/${manager._id}/`, { user: admin, method: 'POST' })).status, 200);
   assert.equal((await request('/api/auth/me/', { token })).status, 401);
 });
 
@@ -331,8 +312,8 @@ test('avatar upload returns the S3 URL rather than a nonexistent local path', as
 });
 
 const roleUsers = {
-  employee: () => employee, supervisor: () => supervisor, finance_manager: () => finance,
-  admin: () => admin, executive: () => executive
+  employee: () => employee, manager: () => manager, finance_manager: () => finance,
+  admin: () => admin
 };
 
 async function feedback(user, overrides = {}) {
@@ -344,6 +325,7 @@ for (const [role, getUser] of Object.entries(roleUsers)) {
     const user = getUser();
     await User.updateOne({ _id: user._id }, { $set: { grievanceAccess: null } });
     const response = await request('/api/feedback', { user, method: 'POST', body: { category: 'Ideas & Suggestions', feedbackType: 'suggestion', subject: 'A better onboarding checklist', description: 'Please consider adding a shared onboarding checklist for the team.' } });
+    // Every account is also an employee, so every role can share its own feedback.
     assert.equal(response.status, 201);
     const created = (await response.json()).grievance;
     assert.equal(created.feedbackType, 'suggestion');
@@ -358,7 +340,7 @@ for (const [role, getUser] of Object.entries(roleUsers)) {
     assert.equal((await request('/api/feedback/summary', { user })).status, 403);
     assert.equal((await request(`/api/feedback/${foreign.grievanceId}/status`, { user, method: 'PATCH', body: { status: 'resolved', note: 'Not permitted' } })).status, 403);
     assert.equal((await request('/api/users', { user })).status, role === 'admin' ? 200 : 403);
-    assert.equal((await request('/api/leaves/pending', { user })).status, role === 'executive' ? 200 : 403);
+    assert.equal((await request('/api/leaves/pending', { user })).status, ['manager', 'admin'].includes(role) ? 200 : 403);
   });
 
   test(`${role}: designated handlers can review others, never themselves`, async () => {
@@ -521,15 +503,15 @@ test('weekly emails are opt-in, sent only to active authorized viewers, and dedu
   process.env.WEEKLY_SUMMARY_ENABLED = 'true';
   await User.updateMany({}, { $set: { grievanceAccess: null } });
   await User.updateOne({ _id: admin._id }, { $set: { grievanceAccess: 'handler' } });
-  await User.updateOne({ _id: executive._id }, { $set: { grievanceAccess: 'summary' } });
+  await User.updateOne({ _id: manager._id }, { $set: { grievanceAccess: 'summary' } });
   await User.updateOne({ _id: other._id }, { $set: { grievanceAccess: 'handler', isActive: false } });
   const messages = [];
   try {
     const options = { now: new Date('2026-11-02T03:30:00Z'), dryRun: false, send: async message => { messages.push(message); } };
     const first = await sendWeeklyFeedbackSummary(options);
     assert.equal(first.sent, 2);
-    assert.deepEqual(messages.map(message => message.to).sort(), [admin.email, executive.email].sort());
-    const summaryMessage = messages.find(message => message.to === executive.email);
+    assert.deepEqual(messages.map(message => message.to).sort(), [admin.email, manager.email].sort());
+    const summaryMessage = messages.find(message => message.to === manager.email);
     assert.ok(summaryMessage.text.includes('Counts only'));
     assert.ok(!JSON.stringify(summaryMessage).includes('Private feedback subject'));
     assert.ok(!JSON.stringify(summaryMessage).includes('feedback_'));
@@ -797,7 +779,7 @@ test('calendar and personal lists retain India dates and month-spanning requests
   assert.equal(match.reason, 'Private attendance reason');
   const colleague = await (await request('/api/leaves/by-date-range?startDate=2026-11-01&endDate=2026-11-30', { user: other })).json();
   assert.equal(colleague.leaves.find(leave => leave.id === createdLeave._id).reason, undefined);
-  const approver = await (await request('/api/leaves/by-date-range?startDate=2026-11-01&endDate=2026-11-30', { user: executive })).json();
+  const approver = await (await request('/api/leaves/by-date-range?startDate=2026-11-01&endDate=2026-11-30', { user: admin })).json();
   assert.equal(approver.leaves.find(leave => leave.id === createdLeave._id).reason, 'Private attendance reason');
   assert.equal((await request('/api/leaves/by-date-range?startDate=2026-02-30&endDate=2026-03-01', { user: employee })).status, 400);
 });

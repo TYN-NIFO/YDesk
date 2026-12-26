@@ -6,7 +6,7 @@ import Activity from '../models/Activity.js';
 import AuditLog from '../models/AuditLog.js';
 import { MAX_DAY_HOURS, MAX_RANGE_DAYS, addDays, daysBetween, isCalendarDay, istToday, roundHours } from '../services/timesheetRules.js';
 import { entryDayProblem } from '../services/worklogGuards.js';
-import { getSettings } from '../services/worklogSettings.js';
+import { earliestOpenDay, getSettings, windowText } from '../services/worklogSettings.js';
 import { mayUseProject } from '../services/worklogAccess.js';
 import { isInternalMcpRequest } from '../mcp/internal.js';
 
@@ -110,7 +110,7 @@ export const listEntries = async (req, res) => {
     const totals = {};
     for (const entry of entries) totals[entry.date] = roundHours((totals[entry.date] || 0) + entry.hours);
     // today and editableFrom tell the screen which days can still be changed, so it never has to guess.
-    res.json({ from, to, today, editableFrom: addDays(today, -(await getSettings()).editWindowDays), items: await present(entries), totals });
+    res.json({ from, to, today, editableFrom: earliestOpenDay(await getSettings(), today), items: await present(entries), totals });
   } catch (error) {
     console.error('List timesheet entries failed:', error.message);
     fail(res, 500, 'Failed to fetch timesheet entries');

@@ -30,13 +30,6 @@ const seedPolicy = async () => {
     const defaultPolicy = new Policy({
       version: 'v1.0',
       mileageRate: 12,
-      cityClasses: ['A', 'B', 'C'],
-      mealCaps: {
-        A: { breakfast: 200, lunch: 350, dinner: 500, snack: 150 },
-        B: { breakfast: 150, lunch: 300, dinner: 400, snack: 120 },
-        C: { breakfast: 120, lunch: 250, dinner: 350, snack: 100 }
-      },
-      lodgingCaps: { A: 4000, B: 3000, C: 2000 },
       requiredDocuments: {
         flight: ['airline_invoice', 'mmt_invoice'],
         train: ['ticket', 'payment_proof'],
@@ -49,8 +42,7 @@ const seedPolicy = async () => {
       },
       adminSubCategories: ['printout', 'repairs', 'filing', 'others'],
       rulesBehavior: { 
-        missingDocuments: 'hard', 
-        capExceeded: 'soft' 
+        missingDocuments: 'hard'
       }
     });
 

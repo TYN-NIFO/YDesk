@@ -4,7 +4,9 @@ interface User {
   _id: string;
   name: string;
   email: string;
-  role: 'employee' | 'supervisor' | 'finance_manager' | 'executive' | 'admin';
+  // One account, several roles. `role` is only the highest one, for display; permission checks use `roles`.
+  roles: Array<'employee' | 'manager' | 'hr' | 'finance_manager' | 'admin'>;
+  role: 'employee' | 'manager' | 'hr' | 'finance_manager' | 'admin';
   grievanceAccess?: 'handler' | 'summary' | null;
   supervisorLevel?: number;
   department?: string;
@@ -23,6 +25,8 @@ interface AuthState {
   isLoading: boolean;
   error: string | null;
   isInitialized: boolean;
+  // Which workspace the menu shows: 'me' (own expenses, leave, timesheet) or one of the person's extra roles.
+  workspace: string;
 }
 
 const initialState: AuthState = {
@@ -32,6 +36,7 @@ const initialState: AuthState = {
   isLoading: false,
   error: null,
   isInitialized: false,
+  workspace: 'me',
 };
 
 const authSlice = createSlice({
@@ -45,17 +50,8 @@ const authSlice = createSlice({
       state.error = null;
       state.isLoading = false;
       state.isInitialized = true;
-      // Store tokens in localStorage
-      if (typeof window !== 'undefined') {
-        console.log('💾 Storing auth data to localStorage:', {
-          user: action.payload.user.email,
-          hasToken: !!action.payload.accessToken
-        });
-        localStorage.setItem('auth', JSON.stringify({
-          user: action.payload.user,
-          accessToken: action.payload.accessToken
-        }));
-      }
+      // The access token lives in memory only (never in localStorage, where a script injected into the page could read it).
+      // After a reload the httpOnly refresh cookie gets a new one (see AuthInitializer).
     },
     setUser: (state, action: PayloadAction<User>) => {
       state.user = action.payload;
@@ -70,10 +66,7 @@ const authSlice = createSlice({
       state.error = null;
       state.isLoading = false;
       state.isInitialized = true;
-      // Clear from localStorage
-      if (typeof window !== 'undefined') {
-        localStorage.removeItem('auth');
-      }
+      state.workspace = 'me';
     },
     setLoading: (state, action: PayloadAction<boolean>) => {
       state.isLoading = action.payload;
@@ -84,77 +77,15 @@ const authSlice = createSlice({
     clearError: (state) => {
       state.error = null;
     },
-    loadStoredAuth: (state) => {
-      if (typeof window !== 'undefined') {
-        const stored = localStorage.getItem('auth');
-        if (stored) {
-          try {
-            const { user, accessToken } = JSON.parse(stored);
-            console.log('📂 Loading stored auth data:', {
-              user: user?.email,
-              hasToken: !!accessToken
-            });
-
-            // Check if token is expired
-            let isTokenValid = false;
-            if (accessToken) {
-              try {
-                const payload = JSON.parse(atob(accessToken.split('.')[1]));
-                const currentTime = Math.floor(Date.now() / 1000);
-                isTokenValid = payload.exp > currentTime;
-                console.log('🔍 Token validity check:', {
-                  expires: new Date(payload.exp * 1000).toISOString(),
-                  isValid: isTokenValid
-                });
-              } catch (error) {
-                console.error('❌ Failed to decode token:', error);
-                isTokenValid = false;
-              }
-            }
-
-            if (isTokenValid) {
-              state.user = user;
-              state.accessToken = accessToken;
-              state.isAuthenticated = true;
-              state.error = null;
-            } else {
-              console.log('⚠️ Stored token is expired, clearing auth data');
-              localStorage.removeItem('auth');
-              state.user = null;
-              state.accessToken = null;
-              state.isAuthenticated = false;
-            }
-            state.isInitialized = true;
-          } catch (error) {
-            console.error('❌ Failed to parse stored auth:', error);
-            localStorage.removeItem('auth');
-            state.isInitialized = true;
-          }
-        } else {
-          console.log('📂 No stored auth data found');
-          state.isInitialized = true;
-        }
-      } else {
-        state.isInitialized = true;
-      }
+    // The first sign-in check (a refresh using the cookie) has finished, whatever the result.
+    markInitialized: (state) => {
+      state.isInitialized = true;
+    },
+    setWorkspace: (state, action: PayloadAction<string>) => {
+      state.workspace = action.payload;
     },
     updateProfile: (state, action: PayloadAction<Partial<User>>) => {
-      if (state.user) {
-        state.user = { ...state.user, ...action.payload };
-        // Update localStorage
-        if (typeof window !== 'undefined') {
-          const stored = localStorage.getItem('auth');
-          if (stored) {
-            try {
-              const authData = JSON.parse(stored);
-              authData.user = { ...authData.user, ...action.payload };
-              localStorage.setItem('auth', JSON.stringify(authData));
-            } catch (error) {
-              console.error('❌ Failed to update stored auth:', error);
-            }
-          }
-        }
-      }
+      if (state.user) state.user = { ...state.user, ...action.payload };
     },
   },
 });
@@ -166,7 +97,8 @@ export const {
   setLoading,
   setError,
   clearError,
-  loadStoredAuth,
+  markInitialized,
+  setWorkspace,
   updateProfile
 } = authSlice.actions;
 export default authSlice.reducer;

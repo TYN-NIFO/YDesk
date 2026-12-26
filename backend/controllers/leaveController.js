@@ -5,6 +5,58 @@ import User from '../models/User.js';
 import AuditLog from '../models/AuditLog.js';
 import { createAuditLog } from './authController.js';
 import { getNextLeaveSequence } from '../services/counterService.js';
+import { teamIdsOf, unassignedIds } from '../services/teams.js';
+import { hoursBeforeLeave } from '../services/leaveTimesheet.js';
+import { hasRole } from '../lib/roles.js';
+
+// Leave is approved in two steps. Step 1: the Manager of the person's team approves or rejects it. Step 2: the final
+// approver (HR or an admin) approves it, and only then is it approved. A rejection at either step ends it.
+// A person nobody manages skips step 1 and goes to the final approver. Nobody decides their own request: a manager's
+// own leave goes to their own Manager, and an admin's or HR's own leave goes to another admin or HR.
+// A person can hold several roles (for example employee and manager), so each role gives its own step.
+
+// What a Manager may decide: requests from their team that no Manager has approved yet.
+const managerScope = async (user) => ({
+  status: 'submitted',
+  'approval.managerApprovedAt': null,
+  employeeId: { $in: (await teamIdsOf(user)).filter(id => String(id) !== String(user._id)) }
+});
+
+// What the final approver may decide: requests a Manager approved, and requests from people nobody manages.
+const finalScope = async (user) => ({
+  status: 'submitted',
+  employeeId: { $ne: user._id },
+  $or: [{ 'approval.managerApprovedAt': { $ne: null } }, { employeeId: { $in: await unassignedIds() } }]
+});
+
+const isFinalApprover = (user) => hasRole(user, 'admin', 'hr');
+
+// The query for the requests waiting for this person (null when they decide nobody's). Holding both roles gives both.
+const pendingScope = async (user) => {
+  const scopes = [];
+  if (hasRole(user, 'manager')) scopes.push(await managerScope(user));
+  if (isFinalApprover(user)) scopes.push(await finalScope(user));
+  if (!scopes.length) return null;
+  return scopes.length === 1 ? scopes[0] : { $or: scopes };
+};
+
+// What this person needs to decide requests, looked up once (not once per request).
+const approverContext = async (user) => ({
+  team: hasRole(user, 'manager') ? new Set((await teamIdsOf(user)).map(String)) : null,
+  unassigned: isFinalApprover(user) ? new Set((await unassignedIds()).map(String)) : null
+});
+
+// Which step this person may decide on this request: 'manager', 'final', or null.
+const stepFor = (context, user, leave) => {
+  if (leave.status !== 'submitted') return null;
+  const employeeId = String(leave.employeeId?._id || leave.employeeId);
+  if (employeeId === String(user._id)) return null;
+  const managerDone = !!leave.approval?.managerApprovedAt;
+  if (context.team && !managerDone && context.team.has(employeeId)) return 'manager';
+  if (context.unassigned && (managerDone || context.unassigned.has(employeeId))) return 'final';
+  return null;
+};
+const approvalStep = async (user, leave) => stepFor(await approverContext(user), user, leave);
 
 const DAY_MS = 86400000;
 
@@ -120,18 +172,6 @@ const createLeave = async (req, res) => {
       timezone,
       createdBy: req.user._id
     });
-
-    // Auto-approve if user is an executive
-    if (req.user.role === 'executive') {
-      leave.status = 'approved';
-      leave.approval = {
-        executiveApproved: true,
-        financeApproved: true,
-        approvedBy: req.user._id,
-        approvedAt: new Date(),
-        notes: 'Auto-approved by executive system'
-      };
-    }
 
     await leave.save();
 
@@ -268,24 +308,29 @@ const getUserLeaves = async (req, res) => {
   }
 };
 
-// Get pending leave requests (for CTO/CEO approval)
+// Get the pending leave requests waiting for this person: a Manager's team at step 1, or an admin's final approvals
 const getPendingLeaves = async (req, res) => {
   try {
 
 
     const { page = 1, limit = 50 } = req.query;
     const skip = (parseInt(page) - 1) * parseInt(limit);
+    const scope = (await pendingScope(req.user)) || { _id: null };
 
-    const pendingLeaves = await Leave.find({ status: 'submitted' })
+    const pendingLeaves = await Leave.find(scope)
       .populate('employeeId', 'name email department')
       .sort({ createdAt: -1 }) // Newest first for dashboard visibility
       .skip(skip)
       .limit(parseInt(limit));
 
-    const total = await Leave.countDocuments({ status: 'submitted' });
+    const total = await Leave.countDocuments(scope);
+
+    // The person's hours for the week before the leave, so the request is read beside their recent work.
+    const hours = await hoursBeforeLeave(pendingLeaves);
+    const context = await approverContext(req.user);
 
     res.json({
-      leaves: pendingLeaves.map(leave => leave.toPublicJSON()),
+      leaves: pendingLeaves.map(leave => ({ ...leave.toPublicJSON(), step: stepFor(context, req.user, leave), timesheet: hours.get(String(leave._id)) || null })),
       pagination: {
         total,
         page: parseInt(page),
@@ -331,32 +376,41 @@ const approveLeave = async (req, res) => {
       });
     }
 
-    // Check authorization
-    if (!leave.canApprove(req.user)) {
+    // Check authorization: which step is this person allowed to decide?
+    const step = await approvalStep(req.user, leave);
+    if (!step) {
       return res.status(403).json({
         error: 'Access denied',
         details: 'You are not authorized to approve this leave request'
       });
     }
 
-    // Update leave status using findByIdAndUpdate to avoid validation issues
-    const updateData = {
-      status: action === 'approve' ? 'approved' : 'rejected',
-      'approval.approvedBy': req.user._id,
-      'approval.approvedAt': new Date(),
-      'approval.notes': notes
-    };
-
-    if (action === 'reject') {
-      updateData['approval.rejectionReason'] = rejectionReason;
+    const now = new Date();
+    let updateData;
+    if (action === 'approve' && step === 'manager') {
+      // Step 1: the request stays open and moves on to the final approver, marked as approved by the Manager.
+      updateData = {
+        'approval.managerApprovedBy': req.user._id,
+        'approval.managerApprovedByName': req.user.name,
+        'approval.managerApprovedAt': now,
+        'approval.managerNotes': notes
+      };
+    } else {
+      updateData = {
+        status: action === 'approve' ? 'approved' : 'rejected',
+        'approval.approvedBy': req.user._id,
+        'approval.approvedAt': now,
+        'approval.notes': notes,
+        'approval.decidedStep': step
+      };
+      if (action === 'reject') updateData['approval.rejectionReason'] = rejectionReason;
     }
 
-    // Only a still-pending request can be decided, so two simultaneous decisions cannot both win.
-    const updatedLeave = await Leave.findOneAndUpdate(
-      { _id: leaveId, status: 'submitted' },
-      updateData,
-      { new: true, runValidators: false }
-    ).populate('employeeId', 'name email');
+    // Decide only if nobody else did it first: two people clicking at once cannot both win.
+    const open = { _id: leaveId, status: 'submitted' };
+    if (step === 'manager') open['approval.managerApprovedAt'] = null;
+    const updatedLeave = await Leave.findOneAndUpdate(open, updateData, { new: true, runValidators: false })
+      .populate('employeeId', 'name email');
 
     if (!updatedLeave) {
       return res.status(409).json({
@@ -366,7 +420,7 @@ const approveLeave = async (req, res) => {
     }
 
     // Create audit log
-    await createAuditLog(req.user._id, `LEAVE_${action.toUpperCase()}`, 'LEAVE', {
+    await createAuditLog(req.user._id, action === 'approve' && step === 'manager' ? 'LEAVE_MANAGER_APPROVE' : `LEAVE_${action.toUpperCase()}`, 'LEAVE', {
       leaveId: updatedLeave.leaveId,
       employeeId: updatedLeave.employeeId._id,
       employeeName: updatedLeave.employeeId.name,
@@ -380,7 +434,9 @@ const approveLeave = async (req, res) => {
     });
 
     res.json({
-      message: `Leave request ${action}d successfully`,
+      message: action === 'approve' && step === 'manager'
+        ? 'Approved by you. It now waits for the final approval.'
+        : `Leave request ${action}d successfully`,
       leave: updatedLeave.toPublicJSON()
     });
   } catch (error) {
@@ -533,7 +589,7 @@ const deleteLeave = async (req, res) => {
   }
 };
 
-// Get organization-wide leave analytics (for executives)
+// Get organization-wide leave analytics (admin)
 const getLeaveAnalytics = async (req, res) => {
   try {
 
@@ -707,7 +763,7 @@ const getTodayLeaves = async (req, res) => {
           department: leave.employeeId.department
         },
         leaveType: leave.type,
-        reason: req.user.role === 'executive' || String(leave.employeeId._id) === String(req.user._id) ? leave.reason : undefined,
+        reason: hasRole(req.user, 'hr', 'admin') || String(leave.employeeId._id) === String(req.user._id) ? leave.reason : undefined,
         isFullDay: leave.isFullDay,
         hours: leave.hours
       }))
@@ -744,6 +800,10 @@ const getLeavesByDateRange = async (req, res) => {
     // Show all leaves (submitted, approved, rejected) for calendar visibility
     const leaves = await Leave.find(query).populate('employeeId', 'name email department');
 
+    // A leave's reason is private: only its owner, an admin, or a manager of that employee sees it.
+    const teamIds = hasRole(req.user, 'manager') ? new Set((await teamIdsOf(req.user)).map(String)) : new Set();
+    const canSeeReason = (leave) => hasRole(req.user, 'admin', 'hr') || String(leave.employeeId._id) === String(req.user._id) || teamIds.has(String(leave.employeeId._id));
+
     const response = {
       startDate,
       endDate,
@@ -753,7 +813,7 @@ const getLeavesByDateRange = async (req, res) => {
         endDate: leave.endDate.toISOString(),
         leaveType: leave.type,
         status: leave.status,
-        reason: req.user.role === 'executive' || String(leave.employeeId._id) === String(req.user._id) ? leave.reason : undefined,
+        reason: canSeeReason(leave) ? leave.reason : undefined,
         hours: leave.hours,
         isFullDay: leave.isFullDay,
         employee: {
@@ -773,7 +833,7 @@ const getLeavesByDateRange = async (req, res) => {
   }
 };
 
-// Bulk upload leave data (CTO/CEO only)
+// Bulk upload leave data (admin only)
 const createBulkLeaves = async (req, res) => {
   try {
 
