@@ -12,26 +12,26 @@ const updateSupervisorLevel = async () => {
     });
     console.log('✅ Connected to MongoDB');
 
-    // Find all supervisors
-    const supervisors = await User.find({ 
-      role: 'supervisor',
+    // Find all managers
+    const managers = await User.find({ 
+      roles: 'manager',
       isActive: true 
     });
     
-    console.log(`Found ${supervisors.length} supervisors`);
+    console.log(`Found ${managers.length} managers`);
 
-    // Update supervisor levels
-    for (const supervisor of supervisors) {
-      if (!supervisor.supervisorLevel) {
-        supervisor.supervisorLevel = 1; // Default to level 1
-        await supervisor.save();
-        console.log(`✅ Updated ${supervisor.name} to supervisor level 1`);
+    // Update manager levels
+    for (const manager of managers) {
+      if (!manager.supervisorLevel) {
+        manager.supervisorLevel = 1; // Default to level 1
+        await manager.save();
+        console.log(`✅ Updated ${manager.name} to manager level 1`);
       } else {
-        console.log(`ℹ️  ${supervisor.name} already has supervisor level ${supervisor.supervisorLevel}`);
+        console.log(`ℹ️  ${manager.name} already has manager level ${manager.supervisorLevel}`);
       }
     }
 
-    console.log('🎉 Supervisor level update completed successfully');
+    console.log('🎉 Manager level update completed successfully');
     process.exit(0);
   } catch (error) {
     console.error('❌ Update error:', error);

@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import { useSelector } from 'react-redux';
 import { useRouter } from 'next/navigation';
-import { roleConfig } from '@/lib/roles';
+import { homeFor } from '@/lib/roles';
 import { RootState } from '../../lib/store';
 
 export default function Dashboard() {
@@ -12,7 +12,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (user) {
-      router.replace(roleConfig(user.role).home);
+      router.replace(homeFor(user));
     }
   }, [user, router]);
 

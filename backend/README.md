@@ -129,22 +129,25 @@ npm run validate-prod
 ## 🔐 Role-Based Access Control
 
 ### User Roles
-1. **Employee** - Submit and view own claims
-2. **Supervisor** - Approve/reject claims, view team claims
-3. **Finance Manager** - Final approval, payment processing
-4. **Admin** - Full system access, user management
+One account holds a list of roles (`roles`); `employee` is always included.
+1. **Employee** - Submit and view own claims, leave, feedback and timesheet
+2. **Manager** - Step 1 of leave for their team; view team claims, daily reports and timesheets
+3. **HR** - Final approval of leave (HR screens come later)
+4. **Finance Manager** - Claim approval and payment processing, timesheet view and export
+5. **Admin** - Full system access, user and role management, final approval of leave
+
+Nobody approves or pays their own request. Old separate role accounts are merged with `node scripts/merge-accounts.js pairs.csv [--apply]` (see docs/UI-AND-ROLE-FLOWS.md).
 
 ### Permission Matrix
-| Action | Employee | Supervisor | Finance | Admin |
-|--------|----------|------------|---------|-------|
-| Submit Claim | ✅ | ✅ | ✅ | ✅ |
-| View Own Claims | ✅ | ✅ | ✅ | ✅ |
-| View Team Claims | ❌ | ✅ | ✅ | ✅ |
-| View All Claims | ❌ | ❌ | ✅ | ✅ |
-| Approve Claims | ❌ | ✅ | ✅ | ✅ |
-| Process Payments | ❌ | ❌ | ✅ | ✅ |
-| Manage Users | ❌ | ❌ | ❌ | ✅ |
-| Manage Policies | ❌ | ❌ | ❌ | ✅ |
+| Action | Employee | Manager | HR | Finance | Admin |
+|--------|----------|---------|----|---------|-------|
+| Submit claim, leave, feedback, timesheet (own) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| View team claims | ❌ | ✅ | ❌ | ✅ (all) | ✅ (all) |
+| Approve / pay claims | ❌ | ❌ | ❌ | ✅ (not own) | ✅ (not own) |
+| Leave step 1 (team) | ❌ | ✅ | ❌ | ❌ | ❌ |
+| Leave final approval | ❌ | ❌ | ✅ | ❌ | ✅ |
+| View / export timesheets | ❌ | team view | ❌ | ✅ | ✅ |
+| Manage users, projects, policies | ❌ | ❌ | ❌ | ❌ | ✅ |
 
 ## 🚀 Deployment
 
@@ -208,7 +211,7 @@ railway up
 - `npm run seed` - Seed initial data
 - `npm run create-admin` - Create admin user
 - `npm run create-finance-manager` - Create finance manager
-- `npm run assign-supervisors` - Assign supervisors to employees
+- `npm run assign-managers` - Assign managers to employees
 - `npm run check-claims` - Check claim status
 - `npm run validate-prod` - Validate production readiness
 

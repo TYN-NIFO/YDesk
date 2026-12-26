@@ -18,9 +18,6 @@ export interface LineItemType {
 }
 
 export interface Policy {
-  cityClasses: string[];
-  perDiemCaps: Record<string, Record<string, number>>;
-  lodgingCapsPerNight: Record<string, number>;
   mileageRatePerKmINR: number;
   rules: {
     requiredDocs: Record<string, string[]>;
@@ -202,8 +199,6 @@ export const lineItemTypes: Record<string, LineItemType> = {
 };
 
 export const businessUnits = ["Coinnovation", "General"];
-
-export const cityClasses = ["A", "B", "C"];
 
 export const mealTypes = ["breakfast", "lunch", "dinner", "snack"];
 

@@ -58,10 +58,16 @@ async function request(path, { user, method = 'GET', body } = {}) {
   return fetch(`${base}${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
 }
 const json = response => response.json();
+// The edit window is off by default (any past day can be filled in); these tests switch the 7-day limit on.
+const withWindow = (days, run) => async (...args) => {
+  process.env.TIMESHEET_EDIT_WINDOW_DAYS = String(days);
+  try { await run(...args); } finally { delete process.env.TIMESHEET_EDIT_WINDOW_DAYS; }
+};
+
 const entryBody = (over = {}) => ({ date: today(), projectId: String(project._id), activityId: String(sharedActivity._id), hours: 2, description: 'Planning the sprint', ...over });
 const add = (over, user = employee) => request('/api/timesheets', { user, method: 'POST', body: entryBody(over) });
 
-test('date rules use the India calendar and the edit window', () => {
+test('date rules use the India calendar and the edit window', withWindow(7, () => {
   // 19:00 UTC on the 15th is already 00:30 on the 16th in India.
   assert.equal(rules.istToday(new Date('2026-12-15T19:00:00Z')), '2026-12-16');
   assert.equal(rules.istToday(new Date('2026-12-15T18:29:00Z')), '2026-12-15');
@@ -73,7 +79,7 @@ test('date rules use the India calendar and the edit window', () => {
   assert.match(rules.dayProblem('2026-12-07', now), /last 7 days/);
   assert.match(rules.dayProblem('2026-12-16', now), /Future/);
   assert.equal(rules.roundHours(1.005 + 1.115), 2.12);
-});
+}));
 
 test('the timesheet stays switched off until it is enabled, and needs a login', async () => {
   assert.equal((await request('/api/timesheets')).status, 401);
@@ -113,7 +119,7 @@ test('an employee adds, lists, edits and deletes their own entries', async () =>
   await TimesheetEntry.deleteMany({});
 });
 
-test('bad hours, dates and details are refused', async () => {
+test('bad hours, dates and details are refused', withWindow(7, async () => {
   const refused = async (over, pattern) => {
     const response = await add(over);
     assert.equal(response.status, 400, JSON.stringify(over));
@@ -141,7 +147,7 @@ test('bad hours, dates and details are refused', async () => {
   assert.equal((await add({ date: daysAgo(7) })).status, 201, 'seven days back is allowed');
   assert.equal((await add({ activityId: String(ownActivity._id), date: daysAgo(7) })).status, 201, "a project's own activity is allowed");
   await TimesheetEntry.deleteMany({});
-});
+}));
 
 test('a day can never go over 24 hours', async () => {
   assert.equal((await add({ hours: 20 })).status, 201);
@@ -211,7 +217,7 @@ test('deactivated projects and activities cannot be picked, but old entries stay
   await TimesheetEntry.deleteMany({});
 });
 
-test('entries outside the edit window cannot be changed or deleted', async () => {
+test('entries outside the edit window cannot be changed or deleted', withWindow(7, async () => {
   const old = await TimesheetEntry.create({ employeeId: employee._id, date: daysAgo(30), projectId: project._id, activityId: sharedActivity._id, hours: 2, description: 'Old work', source: 'web', createdBy: employee._id, updatedBy: employee._id });
   assert.equal((await request(`/api/timesheets/${old._id}`, { user: employee, method: 'PATCH', body: { version: 1, hours: 1 } })).status, 400);
   assert.equal((await request(`/api/timesheets/${old._id}`, { user: employee, method: 'DELETE' })).status, 400);
@@ -222,9 +228,9 @@ test('entries outside the edit window cannot be changed or deleted', async () =>
   const list = await json(await request(`/api/timesheets?from=${daysAgo(40)}&to=${daysAgo(20)}`, { user: employee }));
   assert.equal(list.items.length, 1);
   await TimesheetEntry.deleteMany({});
-});
+}));
 
-test('the list range is checked', async () => {
+test('the list range is checked', withWindow(7, async () => {
   assert.equal((await request('/api/timesheets?from=2026-13-01', { user: employee })).status, 400);
   assert.equal((await request('/api/timesheets?from=2026-12-10&to=2026-12-01', { user: employee })).status, 400);
   assert.equal((await request('/api/timesheets?from=2026-01-01&to=2026-12-31', { user: employee })).status, 400);
@@ -232,7 +238,7 @@ test('the list range is checked', async () => {
   assert.equal(rules.daysBetween(week.from, week.to), 6, 'defaults to the last seven days');
   assert.equal(week.today, today());
   assert.equal(week.editableFrom, daysAgo(7), 'the screen is told which days can still be edited');
-});
+}));
 
 test('changes are audited, and work descriptions are never logged', async () => {
   await AuditLog.deleteMany({});
@@ -244,5 +250,27 @@ test('changes are audited, and work descriptions are never logged', async () => 
   assert.deepEqual(logs.map(log => log.action), ['CREATE_TIMESHEET_ENTRY', 'UPDATE_TIMESHEET_ENTRY', 'DELETE_TIMESHEET_ENTRY']);
   assert.equal(JSON.stringify(logs).includes('Confidential'), false, 'the description is not in the audit trail');
   assert.deepEqual(logs[1].details.changed.sort(), ['description', 'hours']);
+  await TimesheetEntry.deleteMany({});
+});
+
+test('past days of any age can be filled in unless a limit is set; future days and days before 2020 never', async () => {
+  await TimesheetEntry.deleteMany({});
+  const old = await add({ date: daysAgo(400), hours: 3 });
+  assert.equal(old.status, 201, 'a day more than a year back is fine');
+  const edited = await request(`/api/timesheets/${(await json(old)).entry._id}`, { user: employee, method: 'PATCH', body: { version: 1, hours: 4 } });
+  assert.equal(edited.status, 200);
+  assert.equal((await request(`/api/timesheets/${(await json(edited)).entry._id}`, { user: employee, method: 'DELETE' })).status, 200);
+  const list = await json(await request(`/api/timesheets`, { user: employee }));
+  assert.equal(list.editableFrom, '2020-01-01');
+  const refused = async (date, pattern) => { const response = await add({ date }); assert.equal(response.status, 400); assert.match((await json(response)).error, pattern); };
+  await refused('2019-12-31', /before 2020-01-01/);
+  await refused(rules.addDays(today(), 1), /Future/);
+  // A limit can be switched on later.
+  process.env.TIMESHEET_EDIT_WINDOW_DAYS = '31';
+  try {
+    assert.equal((await add({ date: daysAgo(31), hours: 1 })).status, 201);
+    await refused(daysAgo(32), /last 31 days/);
+    assert.equal((await json(await request('/api/timesheets', { user: employee }))).editableFrom, daysAgo(31));
+  } finally { delete process.env.TIMESHEET_EDIT_WINDOW_DAYS; }
   await TimesheetEntry.deleteMany({});
 });

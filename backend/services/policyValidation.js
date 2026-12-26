@@ -55,12 +55,7 @@ export const validateAgainstPolicy = async (data, policy, { checkDocuments = tru
         const missing = required.filter(label => !labels.has(label));
         if (missing.length) add('MISSING_DOCUMENTS', prefix + 'attach: ' + missing.join(', '), policy.rulesBehavior?.missingDocuments === 'soft' ? 'warn' : 'error');
       }
-      const cityClass = item.cityClass || data.cityClass || 'A';
-      if (!['A', 'B', 'C'].includes(cityClass)) add('INVALID_CITY_CLASS', prefix + 'choose city class A, B or C');
       if (item.nights !== undefined && (!Number.isInteger(item.nights) || item.nights < 1 || item.nights > 365)) add('INVALID_NIGHTS', prefix + 'nights must be between 1 and 365');
-      const mealType = item.mealType || ['breakfast', 'lunch', 'dinner', 'snack'].find(meal => sub.includes(meal)) || 'lunch';
-      const cap = type === 'lodging' ? policy.lodgingCaps?.[cityClass] * (item.nights || 1) : type === 'meal' && mealType ? policy.mealCaps?.[cityClass]?.[mealType] : null;
-      if (cap && item.amountInINR > cap) add('CAP_EXCEEDED', prefix + `amount exceeds the INR ${cap} policy cap`, policy.rulesBehavior?.capExceeded === 'hard' ? 'error' : 'warn');
     }
   }
   if (data.advances !== undefined && !Array.isArray(data.advances)) add('INVALID_ADVANCES', 'Advances must be a list');

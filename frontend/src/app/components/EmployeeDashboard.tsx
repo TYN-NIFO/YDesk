@@ -58,7 +58,8 @@ export default function EmployeeDashboard() {
   const { user, isAuthenticated } = useSelector((state: RootState) => state.auth);
   const { data: claimsData, isLoading: claimsLoading, error: claimsError } = useGetClaimsQuery({ limit: 1000 });
   const { data: claimStats } = useGetClaimStatsQuery({ scope: 'own' });
-  const claims = claimsData?.claims || [];
+  // This is My workspace: only the person's own claims. A manager's team claims are in the Manager workspace.
+  const claims = (claimsData?.claims || []).filter((claim: any) => String(claim.employeeId?._id || claim.employeeId) === user?._id);
   const router = useRouter();
 
   // Calculate statistics
@@ -123,8 +124,7 @@ export default function EmployeeDashboard() {
           { key: 'claims' as ViewMode, label: 'Claims', icon: FileText },
           { key: 'leaves' as ViewMode, label: 'Leaves', icon: List },
           { key: 'travel-guidelines' as ViewMode, label: 'Travel guidelines', icon: Plane },
-          { key: 'my-calendar' as ViewMode, label: 'My calendar', icon: Calendar },
-          ...(user?.role === 'executive' ? [{ key: 'leave-dashboard' as ViewMode, label: 'Leave dashboard', icon: Calendar }] : [])
+          { key: 'my-calendar' as ViewMode, label: 'My calendar', icon: Calendar }
         ].map((tab) => (
           <button
             key={tab.key}
@@ -141,7 +141,7 @@ export default function EmployeeDashboard() {
 
       {currentView === 'claims' && (
         <div className="space-y-6">
-          {/* Statistics */}
+          {/* Statistics: the person's own claims */}
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_290px] gap-6">
             <div className="ui-kpi-grid">
               {statTiles.map((tile) => (

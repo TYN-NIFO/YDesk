@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { hasCurrentRole, rolesOf, RETIRED_ROLE_MESSAGE } from '../lib/roles.js';
 import { v4 as uuidv4 } from 'uuid';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
@@ -29,7 +30,7 @@ const generateAccessToken = (user) => {
     {
       userId: user._id,
       email: user.email,
-      role: user.role,
+      roles: rolesOf(user),
       tokenVersion: user.tokenVersion || 0,
       jti: uuidv4(),
       type: 'access'
@@ -152,6 +153,11 @@ const token = async (req, res) => {
       });
     }
 
+    // Only after the password is right, so this cannot be used to find out which emails exist.
+    if (!hasCurrentRole(user)) {
+      return res.status(403).json({ error: 'Role removed', details: RETIRED_ROLE_MESSAGE });
+    }
+
     res.json(await createWebSession(user, req, res));
   } catch (error) {
     console.error('Token authentication error:', error);
@@ -185,13 +191,17 @@ const refresh = async (req, res) => {
       });
     }
 
-    // Get user
+    // Get user. The account must still be active and still hold a current role, just as on every other request.
     const user = await User.findById(tokenDoc.userId);
     if (!user || !user.isActive) {
       return res.status(401).json({ 
         error: 'Authentication failed',
         details: 'User not found or inactive' 
       });
+    }
+    if (!hasCurrentRole(user)) {
+      clearRefreshTokenCookie(res);
+      return res.status(403).json({ error: 'Role removed', details: RETIRED_ROLE_MESSAGE });
     }
 
     // Generate new tokens

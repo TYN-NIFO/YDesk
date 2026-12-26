@@ -4,7 +4,7 @@ import TimesheetEntry from '../models/TimesheetEntry.js';
 import Project from '../models/Project.js';
 import Activity from '../models/Activity.js';
 import AuditLog from '../models/AuditLog.js';
-import { MAX_DAY_HOURS, MAX_RANGE_DAYS, addDays, dayProblem, daysBetween, editWindowDays, isCalendarDay, istToday, roundHours } from '../services/timesheetRules.js';
+import { MAX_DAY_HOURS, MAX_RANGE_DAYS, addDays, dayProblem, daysBetween, earliestEditable, isCalendarDay, istToday, roundHours } from '../services/timesheetRules.js';
 
 // Timesheet entries for the signed-in employee. Everything here works on the caller's own entries only.
 // Work descriptions are never written to logs or the audit trail (BRD FR-80, privacy).
@@ -23,7 +23,7 @@ const updateSchema = z.object({ ...fields, version: z.number().int().min(1, 'ver
 
 const fail = (res, status, error) => res.status(status).json({ error });
 const issues = parsed => parsed.error.issues.map(issue => issue.message).join('; ');
-const hoursProblem = (hours) => {
+export const hoursProblem = (hours) => {
   const rounded = roundHours(hours);
   if (!(rounded > 0)) return 'Hours must be greater than 0';
   if (rounded > MAX_DAY_HOURS) return `Hours cannot be more than ${MAX_DAY_HOURS}`;
@@ -61,7 +61,7 @@ const checkLists = async (projectId, activityId, previous) => {
   return null;
 };
 
-const present = async (entries) => {
+export const present = async (entries) => {
   const [projects, activities] = await Promise.all([
     Project.find({ _id: { $in: [...new Set(entries.map(entry => String(entry.projectId)))] } }, 'name code active').lean(),
     Activity.find({ _id: { $in: [...new Set(entries.map(entry => String(entry.activityId)))] } }, 'name code active').lean()
@@ -90,7 +90,7 @@ export const listEntries = async (req, res) => {
     const totals = {};
     for (const entry of entries) totals[entry.date] = roundHours((totals[entry.date] || 0) + entry.hours);
     // today and editableFrom tell the screen which days can still be changed, so it never has to guess.
-    res.json({ from, to, today, editableFrom: addDays(today, -editWindowDays()), items: await present(entries), totals });
+    res.json({ from, to, today, editableFrom: earliestEditable(today), items: await present(entries), totals });
   } catch (error) {
     console.error('List timesheet entries failed:', error.message);
     fail(res, 500, 'Failed to fetch timesheet entries');

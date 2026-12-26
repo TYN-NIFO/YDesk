@@ -13,38 +13,38 @@ const assignSupervisors = async () => {
     });
     console.log('✅ Connected to MongoDB');
 
-    // Find all supervisors
-    const supervisors = await User.find({ 
-      role: 'supervisor',
+    // Find all managers
+    const managers = await User.find({ 
+      roles: 'manager',
       isActive: true 
     });
     
-    console.log(`Found ${supervisors.length} supervisors`);
+    console.log(`Found ${managers.length} managers`);
 
     // Find all employees
     const employees = await User.find({ 
-      role: 'employee',
+      roles: 'employee',
       isActive: true 
     });
     
     console.log(`Found ${employees.length} employees`);
 
-    if (supervisors.length === 0) {
-      console.log('⚠️  No supervisors found. Creating a test supervisor...');
+    if (managers.length === 0) {
+      console.log('⚠️  No managers found. Creating a test manager...');
       
-      // Create a test supervisor
-      const supervisor = new User({
-        name: 'Test Supervisor',
-        email: 'supervisor@company.com',
+      // Create a test manager
+      const manager = new User({
+        name: 'Test Manager',
+        email: 'manager@company.com',
         password: seedPassword(),
-        role: 'supervisor',
+        role: 'manager',
         supervisorLevel: 1,
         department: 'IT',
         createdBy: employees[0]?._id || '000000000000000000000000'
       });
       
-      await supervisor.save();
-      console.log('✅ Created test supervisor');
+      await manager.save();
+      console.log('✅ Created test manager');
     }
 
     if (employees.length === 0) {
@@ -57,7 +57,7 @@ const assignSupervisors = async () => {
         password: seedPassword(),
         role: 'employee',
         department: 'IT',
-        createdBy: supervisors[0]?._id || '000000000000000000000000'
+        createdBy: managers[0]?._id || '000000000000000000000000'
       });
       
       await employee.save();
@@ -66,28 +66,28 @@ const assignSupervisors = async () => {
 
     // Get updated lists
     const updatedSupervisors = await User.find({ 
-      role: 'supervisor',
+      roles: 'manager',
       isActive: true 
     });
     
     const updatedEmployees = await User.find({ 
-      role: 'employee',
+      roles: 'employee',
       isActive: true 
     });
 
-    // Assign supervisors to employees
+    // Assign managers to employees
     for (let i = 0; i < updatedEmployees.length; i++) {
       const employee = updatedEmployees[i];
-      const supervisor = updatedSupervisors[i % updatedSupervisors.length];
+      const manager = updatedSupervisors[i % updatedSupervisors.length];
       
-      if (supervisor) {
-        employee.assignedSupervisor1 = supervisor._id;
+      if (manager) {
+        employee.assignedSupervisor1 = manager._id;
         await employee.save();
-        console.log(`✅ Assigned ${supervisor.name} to ${employee.name}`);
+        console.log(`✅ Assigned ${manager.name} to ${employee.name}`);
       }
     }
 
-    console.log('🎉 Supervisor assignment completed successfully');
+    console.log('🎉 Manager assignment completed successfully');
     process.exit(0);
   } catch (error) {
     console.error('❌ Assignment error:', error);

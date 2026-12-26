@@ -1,5 +1,6 @@
 'use client';
 
+import Pager, { usePaged } from './ui/Pager';
 import { Dialog } from "./ui/WorkspaceUI";
 
 import { useState } from 'react';
@@ -29,7 +30,8 @@ export default function HolidaysManager() {
     const [holidayToDelete, setHolidayToDelete] = useState<string | null>(null);
 
     // Queries & Mutations
-    const { data: holidays, isLoading, refetch } = useGetHolidaysQuery({ year: selectedYear });
+    const { data: holidayData, isLoading, refetch } = useGetHolidaysQuery({ year: selectedYear });
+    const { visible: holidays, pager: holidayPager } = usePaged((holidayData || []) as any[], 20, String(selectedYear));
     const [createHoliday, { isLoading: isCreating }] = useCreateHolidayMutation();
     const [updateHoliday, { isLoading: isUpdating }] = useUpdateHolidayMutation();
     const [deleteHoliday, { isLoading: isDeleting }] = useDeleteHolidayMutation();
@@ -144,7 +146,7 @@ export default function HolidaysManager() {
                     <div className="flex justify-center py-10">
                         <LoadingSpinner />
                     </div>
-                ) : holidays && holidays.length > 0 ? (
+                ) : holidayData && holidayData.length > 0 ? (
                     <div className="overflow-x-auto">
                         <table className="ui-table min-w-full divide-y divide-gray-200 border border-gray-100 rounded-lg">
                             <thead className="ui-table-head bg-gray-50">
@@ -200,6 +202,7 @@ export default function HolidaysManager() {
                                 ))}
                             </tbody>
                         </table>
+                        <Pager {...holidayPager} label="holidays" />
                     </div>
                 ) : (
                     <div className="text-center py-10 bg-gray-50 rounded-lg border-2 border-dashed border-gray-300">

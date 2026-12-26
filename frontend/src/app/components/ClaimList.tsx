@@ -1,5 +1,6 @@
 "use client";
 
+import Pager, { usePaged } from './ui/Pager';
 import { format } from "date-fns";
 import {
   CheckCircle,
@@ -26,6 +27,7 @@ import { useRouter } from "next/navigation";
 import { useSelector } from "react-redux";
 import { RootState } from "@/lib/store";
 import authService from '@/lib/authService';
+import { hasRole } from '@/lib/roles';
 
 interface LineItem {
   _id: string;
@@ -105,6 +107,7 @@ export default function ClaimList({
   const [markPaid] = useMarkPaidMutation();
   const [financeApprove] = useFinanceApproveMutation();
   const [deleteClaim] = useDeleteClaimMutation();
+  const paged = usePaged(claims as any[]);
 
   const handleViewClaim = (claimId: string) => {
     router.push(`/claims/${claimId}`);
@@ -146,35 +149,20 @@ export default function ClaimList({
   const canEditClaim = (claim: Claim): boolean => {
     if (!user || ["paid", "done"].includes(claim.status)) return false;
 
-    // Admin can edit all claims
-    if (user.role === "admin") return true;
+    // Admin and finance can edit any claim
+    if (hasRole(user, "admin", "finance_manager")) return true;
 
-    // Finance managers can edit any claim at any time
-    if (user.role === "finance_manager") return true;
-
-    // Executives can edit any claim at any time
-    if (user.role === 'executive') return true;
-
-    // Employees can edit their own claims only before finance approval
-    if (user.role === "employee" || user.role === "supervisor") {
-      const isBeforeFinanceApproval = !["finance_approved", "executive_approved", "paid"].includes(claim.status);
-      return claim.employeeId._id === user._id && isBeforeFinanceApproval;
-    }
-
-    return false;
+    // Everyone else (every account is an employee) can edit their own claims only before finance approval
+    const isBeforeFinanceApproval = !["finance_approved", "executive_approved", "paid"].includes(claim.status);
+    return claim.employeeId._id === user._id && isBeforeFinanceApproval;
   };
 
   const canApproveClaim = (claim: Claim): boolean => {
     if (!user) return false;
 
     // Finance managers can approve claims that are submitted (FIRST APPROVAL)
-    if (user.role === "finance_manager") {
+    if (hasRole(user, "finance_manager")) {
       return claim.status === "submitted" && claim.employeeId._id !== user._id;
-    }
-
-    // Executives have readonly access in ClaimList
-    if (user.role === 'executive') {
-      return false;
     }
 
     return false;
@@ -259,10 +247,11 @@ export default function ClaimList({
 
   const canMarkAsPaid = (claim: Claim): boolean => {
     if (!user) return false;
-    const canMark = user.role === "finance_manager" && claim.status === "finance_approved";
+    // Finance records the payment, but another person must pay out their own claim
+    const canMark = hasRole(user, "finance_manager") && claim.status === "finance_approved" && claim.employeeId._id !== user._id;
     console.log('🔍 canMarkAsPaid check:', {
       userId: user._id,
-      userRole: user.role,
+      userRole: user.roles?.join(','),
       claimId: claim._id,
       claimStatus: claim.status,
       canMark: canMark
@@ -273,22 +262,12 @@ export default function ClaimList({
   const canDeleteClaim = (claim: Claim): boolean => {
     if (!user || !["submitted", "rejected"].includes(claim.status)) return false;
 
-    // Admin can delete any claim
-    if (user.role === "admin") return true;
+    // Admin and finance can delete any claim
+    if (hasRole(user, "admin", "finance_manager")) return true;
 
-    // Finance managers can delete any claim at any time
-    if (user.role === "finance_manager") return true;
-
-    // Executives can delete any claim at any time
-    if (user.role === 'executive') return true;
-
-    // Employees can delete their own claims only before finance approval
-    if (user.role === "employee") {
-      const isBeforeFinanceApproval = !["finance_approved", "executive_approved", "paid"].includes(claim.status);
-      return claim.employeeId._id === user._id && isBeforeFinanceApproval;
-    }
-
-    return false;
+    // Everyone else can delete their own claims only before finance approval
+    const isBeforeFinanceApproval = !["finance_approved", "executive_approved", "paid"].includes(claim.status);
+    return claim.employeeId._id === user._id && isBeforeFinanceApproval;
   };
 
   const handleMarkAsPaid = async (claimId: string, channel?: string, reference?: string, file?: File | null) => {
@@ -402,7 +381,7 @@ export default function ClaimList({
           </tr>
         </thead>
         <tbody className="bg-white divide-y divide-gray-200">
-          {claims.map((claim: any) => {
+          {paged.visible.map((claim: any) => {
             const firstLineItem = getFirstLineItem(claim);
             return (
               <tr key={claim._id} className="hover:bg-gray-50">
@@ -485,7 +464,7 @@ export default function ClaimList({
                         <Edit className="h-5 w-5" />
                       </button>
                     )}
-                    {user?.role === "finance_manager" &&
+                    {hasRole(user, "finance_manager") &&
                       canApproveClaim(claim) &&
                       onApprovalClick && (
                         <button
@@ -531,6 +510,7 @@ export default function ClaimList({
         </tbody>
       </table>
       </div>
+      <Pager {...paged.pager} label="claims" />
       {payingClaim && (
         <PaymentModal
           claim={payingClaim}

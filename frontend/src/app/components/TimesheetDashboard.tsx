@@ -2,11 +2,14 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { ChevronLeft, ChevronRight, Clock, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ClipboardList, Clock, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import { Dialog, Field, PageHeading } from './ui/WorkspaceUI';
 import CategoryChip from './CategoryChip';
 import CategorySelect from './CategorySelect';
+import TimesheetUpload from './TimesheetUpload';
+import TimesheetSheet from './TimesheetSheet';
 import { CATEGORIES, categoryOf } from '@/lib/listCategories';
+import { addDays, hoursText, istToday, show, weekStart } from '@/lib/timesheetDays';
 import {
   useGetTimesheetQuery, useSaveTimesheetEntryMutation, useUpdateTimesheetEntryMutation, useDeleteTimesheetEntryMutation,
   useGetProjectsQuery, useGetActivitiesQuery,
@@ -20,12 +23,6 @@ type Entry = {
 
 const MAX_DAY_HOURS = 24;
 
-// Days are India calendar days written as YYYY-MM-DD, the same as the server uses.
-const istToday = () => new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
-const addDays = (day: string, count: number) => { const date = new Date(`${day}T00:00:00Z`); date.setUTCDate(date.getUTCDate() + count); return date.toISOString().slice(0, 10); };
-const weekStart = (day: string) => addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7)); // Monday
-const show = (day: string, options: Intl.DateTimeFormatOptions) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-IN', { timeZone: 'UTC', ...options });
-const hoursText = (hours: number) => `${Math.round(hours * 100) / 100}`;
 const label = (item: Named | null | undefined) => (item ? (item.code ? `${item.name} (${item.code})` : item.name) : '—');
 const message = (error: any, fallback: string) => error?.data?.error || fallback;
 
@@ -110,6 +107,8 @@ export default function TimesheetDashboard() {
   const [selected, setSelected] = useState(istToday);
   const [editing, setEditing] = useState<Entry | null>(null);
   const [adding, setAdding] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [removing, setRemoving] = useState<Entry | null>(null);
   const start = weekStart(selected);
   const end = addDays(start, 6);
@@ -117,7 +116,7 @@ export default function TimesheetDashboard() {
   const [remove, removal] = useDeleteTimesheetEntryMutation();
 
   const today: string = data?.today || istToday();
-  const editableFrom: string = data?.editableFrom || addDays(today, -7);
+  const editableFrom: string = data?.editableFrom || '2020-01-01';
   const items: Entry[] = data?.items || [];
   const totals: Record<string, number> = data?.totals || {};
   const days = useMemo(() => Array.from({ length: 7 }, (_, index) => addDays(start, index)), [start]);
@@ -145,7 +144,11 @@ export default function TimesheetDashboard() {
   return (
     <div className="ui-page">
       <PageHeading title="Timesheet" description="Log the hours you worked, by project and activity." icon={Clock}
-        actions={<button className="ui-button ui-button-primary" onClick={() => setAdding(true)} disabled={!canChange}><Plus size={16} />Add entry</button>} />
+        actions={<div className="flex flex-wrap gap-2">
+          <button className="ui-button ui-button-secondary" onClick={() => setSheetOpen(true)} disabled={!data}><ClipboardList size={16} />Quick entry sheet</button>
+          <button className="ui-button ui-button-secondary" onClick={() => setUploading(true)}><Upload size={16} />Upload from Excel</button>
+          <button className="ui-button ui-button-primary" onClick={() => setAdding(true)} disabled={!canChange}><Plus size={16} />Add entry</button>
+        </div>} />
 
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
         <div className="flex items-center gap-2">
@@ -165,10 +168,11 @@ export default function TimesheetDashboard() {
           const missing = !future && workday && total === 0;
           return (
             <button key={day} onClick={() => setSelected(day)} disabled={future} aria-pressed={day === selected} aria-label={`${show(day, { weekday: 'long', day: 'numeric', month: 'long' })}, ${hoursText(total)} hours`}
-              className={`ui-panel rounded-md border px-2 py-3 text-center transition ${day === selected ? 'border-blue-600 bg-blue-50 ring-1 ring-blue-600' : 'border-gray-200 bg-white hover:border-gray-300'} ${future ? 'opacity-40 cursor-not-allowed' : ''}`}>
-              <div className="text-xs uppercase text-gray-500">{show(day, { weekday: 'short' })}</div>
-              <div className="text-sm font-semibold text-gray-900">{show(day, { day: 'numeric', month: 'short' })}{day === today && <span className="ml-1 text-xs text-blue-600">today</span>}</div>
-              <div className={`mt-1 text-sm ${total > 0 ? 'text-gray-900 font-medium' : missing ? 'text-amber-600' : 'text-gray-400'}`}>{total > 0 ? `${hoursText(total)} h` : missing ? 'No hours' : '—'}</div>
+              style={day === selected ? { backgroundColor: '#1c365d', borderColor: '#1c365d' } : undefined}
+              className={`rounded-lg border px-2 py-3 text-center transition ${day === selected ? 'shadow-md ring-2 ring-blue-300' : 'border-gray-200 bg-white hover:border-blue-300 hover:bg-blue-50'} ${future ? 'opacity-40 cursor-not-allowed' : ''}`}>
+              <div className={`text-xs uppercase ${day === selected ? 'text-blue-100' : 'text-gray-500'}`}>{show(day, { weekday: 'short' })}</div>
+              <div className={`text-sm font-semibold ${day === selected ? 'text-white' : 'text-gray-900'}`}>{show(day, { day: 'numeric', month: 'short' })}{day === today && <span className={`ml-1 text-xs ${day === selected ? 'text-blue-100' : 'text-blue-600'}`}>today</span>}</div>
+              <div className={`mt-1 text-sm ${day === selected ? 'font-medium text-white' : total > 0 ? 'text-gray-900 font-medium' : missing ? 'text-amber-600' : 'text-gray-400'}`}>{total > 0 ? `${hoursText(total)} h` : missing ? 'No hours' : '—'}</div>
             </button>
           );
         })}
@@ -210,6 +214,8 @@ export default function TimesheetDashboard() {
       {isFetching && !isLoading && <p className="sr-only" role="status">Updating…</p>}
 
       {(adding || editing) && <EntryDialog key={editing?._id || 'new'} day={selected} entry={editing} dayHours={dayHours} onClose={() => { setAdding(false); setEditing(null); }} onConflict={refetch} />}
+      {sheetOpen && data && <TimesheetSheet today={data.today} editableFrom={data.editableFrom} onClose={() => setSheetOpen(false)} />}
+      {uploading && <TimesheetUpload onClose={() => setUploading(false)} />}
       {removing && (
         <Dialog title="Delete this entry?" description={`${label(removing.project)} · ${hoursText(removing.hours)} h on ${show(removing.date, { day: 'numeric', month: 'short' })}`} onClose={() => setRemoving(null)} busy={removal.isLoading}>
           <div className="flex justify-end gap-3">

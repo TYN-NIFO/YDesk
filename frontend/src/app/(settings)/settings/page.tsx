@@ -7,6 +7,7 @@ import Image from 'next/image';
 import { User as UserRound, Building2, Camera, Save, Loader2, Lock as LockKeyhole } from 'lucide-react';
 import { PageHeading, FormSection, Field } from '@/app/components/ui/WorkspaceUI';
 import AuthWrapper from '@/app/components/AuthWrapper';
+import { roleLabels } from '@/lib/roles';
 
 export default function SettingsPage() {
   const { data, isLoading } = useGetProfileQuery(undefined);
@@ -80,7 +81,7 @@ export default function SettingsPage() {
         </FormSection>
         <div className="ui-form-actions"><button type="submit" className="ui-button ui-button-primary" disabled={isUpdating || isUploading}>{isUpdating ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}{isUpdating ? 'Saving changes…' : 'Save profile changes'}</button></div>
       </form>
-      <aside className="ui-summary"><div className="ui-profile-identity"><div className="ui-profile-avatar">{avatarUrl ? <Image src={avatarUrl} alt="Your profile" width={84} height={84} unoptimized className="w-full h-full object-cover" /> : (firstName[0] || user?.name?.[0] || 'Y') + (lastName[0] || '')}</div><h2 className="text-lg font-semibold text-blue-900">{[firstName, lastName].filter(Boolean).join(' ') || user?.name}</h2><p className="text-xs text-gray-500 mt-2 break-all">{user?.email}</p><span className="inline-block mt-4 rounded-full bg-blue-50 text-blue-700 px-3 py-1 text-xs capitalize">{user?.role?.replaceAll('_', ' ')}</span></div><div className="ui-summary-help border-t border-gray-200"><h3 className="flex items-center gap-2"><LockKeyhole size={14} />Your account</h3><p>Roles and work email are managed by your administrator. Contact them if these details need to change.</p></div></aside>
+      <aside className="ui-summary"><div className="ui-profile-identity"><div className="ui-profile-avatar">{avatarUrl ? <Image src={avatarUrl} alt="Your profile" width={84} height={84} unoptimized className="w-full h-full object-cover" /> : (firstName[0] || user?.name?.[0] || 'Y') + (lastName[0] || '')}</div><h2 className="text-lg font-semibold text-blue-900">{[firstName, lastName].filter(Boolean).join(' ') || user?.name}</h2><p className="text-xs text-gray-500 mt-2 break-all">{user?.email}</p><span className="inline-block mt-4 rounded-full bg-blue-50 text-blue-700 px-3 py-1 text-xs capitalize">{roleLabels(user)}</span></div><div className="ui-summary-help border-t border-gray-200"><h3 className="flex items-center gap-2"><LockKeyhole size={14} />Your account</h3><p>Roles and work email are managed by your administrator. Contact them if these details need to change.</p></div></aside>
     </div>
   </div></AuthWrapper>;
 }

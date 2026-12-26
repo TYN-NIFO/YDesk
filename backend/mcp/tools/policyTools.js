@@ -13,7 +13,7 @@ export function registerPolicyTools(server, { api }) {
       return ok([
         `📋 Company Expense Policy (Version: ${policy.version || 'v1.0'})`,
         `-------------------------------------------------------`,
-        `Approval Mode: ${policy.approvalMode === 'both' ? 'Requires both Supervisor and Finance approvals' : 'Requires either Supervisor or Finance approval'}`,
+        `Approval Mode: ${policy.approvalMode === 'both' ? 'Requires both Manager and Finance approvals' : 'Requires either Manager or Finance approval'}`,
         `Finance Manager Threshold: ₹${policy.maxAmountBeforeFinanceManager?.toLocaleString() || '10,000'} (Claims above this require finance manager review)`,
         `Mileage Rate: ₹${policy.mileageRate || 12}/km`,
         `Allowed Receipt File Types: ${(policy.allowedFileTypes || ['pdf', 'jpg', 'png']).join(', ')} (Max size: ${policy.maxFileSizeMB || 10}MB)`,

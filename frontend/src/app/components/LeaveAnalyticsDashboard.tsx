@@ -75,7 +75,7 @@ export default function LeaveAnalyticsDashboard({ userRole, userEmail }: Analyti
   const { data: holidaysData, isLoading: holidaysLoading } = useGetHolidaysQuery({ year: calendarYear });
 
   // Check if user has access to analytics
-  const hasAnalyticsAccess = userRole === 'executive';
+  const hasAnalyticsAccess = userRole === 'admin';
 
   if (!hasAnalyticsAccess) {
     return (
@@ -86,7 +86,7 @@ export default function LeaveAnalyticsDashboard({ userRole, userEmail }: Analyti
           </svg>
         </div>
         <h3 className="text-lg font-medium text-gray-900 mb-2">Access Restricted</h3>
-        <p className="text-gray-600">Only CTO and CEO can access organization analytics.</p>
+        <p className="text-gray-600">Only administrators can see organisation analytics.</p>
       </div>
     );
   }

@@ -1,5 +1,6 @@
 'use client';
 
+import Pager from './ui/Pager';
 import { useState } from 'react';
 import { useSelector } from 'react-redux';
 import { RootState } from '@/lib/store';
@@ -9,6 +10,7 @@ import TeamLeaveCalendar from './TeamLeaveCalendar';
 import LoadingSpinner from './LoadingSpinner';
 import { Calendar, List, Plus, Edit, Trash2, Filter, ChevronLeft, ChevronRight } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { stageLabel, stageColor, canChangeLeave, isApprovedByManager, managerApprovalNote } from '@/lib/leaveStage';
 
 const toLocalYmd = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -229,7 +231,7 @@ export default function EmployeeLeaveDashboard({ userId, forceView }: EmployeeLe
         </div>
       </div>
 
-      {viewMode === 'list' && (<div className="flex flex-wrap justify-between items-center gap-3 py-4" aria-label="Request pages"><span className="text-sm text-gray-600">Page {page} ? {monthlyData?.pagination?.total || 0} requests</span><div className="flex gap-2"><button className="ui-button ui-button-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><button className="ui-button ui-button-secondary" disabled={page >= (monthlyData?.pagination?.pages || 1)} onClick={() => setPage(page + 1)}>Next</button></div></div>)}
+      {viewMode === 'list' && (<Pager page={page} pages={monthlyData?.pagination?.pages || 1} total={monthlyData?.pagination?.total || 0} pageSize={20} onPage={setPage} label="requests" />)}
       {/* Content */}
       {(viewMode === 'calendar' ? calendarError : monthlyError) ? <div className="ui-empty" role="alert"><h3>Requests could not load</h3><p>Please try again.</p><button className="ui-button ui-button-secondary mt-3" onClick={() => viewMode === 'calendar' ? refetchCalendar() : refetchMonthly()}>Retry</button></div> : viewMode === 'calendar' ? (
         <TeamLeaveCalendar
@@ -327,7 +329,7 @@ function EmployeeListView({ year, month, leaves, isLoading, onEdit, onDelete, is
   const monthStats = {
     totalRequests: leaves.length,
     approvedRequests: leaves.filter((l: any) => l.status === 'approved').length,
-    pendingRequests: leaves.filter((l: any) => l.status === 'submitted').length,
+    pendingRequests: leaves.filter((l: any) => l.status === 'submitted').length, // includes requests the Manager approved
     rejectedRequests: leaves.filter((l: any) => l.status === 'rejected').length
   };
 
@@ -373,8 +375,8 @@ function EmployeeListView({ year, month, leaves, isLoading, onEdit, onDelete, is
                     <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getTypeColor(leave.type)}`}>
                       {leave.type}
                     </span>
-                    <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(leave.status)}`}>
-                      {leave.status}
+                    <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${stageColor(leave)}`}>
+                      {stageLabel(leave)}
                     </span>
                   </div>
 
@@ -404,6 +406,8 @@ function EmployeeListView({ year, month, leaves, isLoading, onEdit, onDelete, is
                     </p>
                   )}
 
+                  {isApprovedByManager(leave) && <p className="mt-1 text-sm text-blue-700">{managerApprovalNote(leave)}</p>}
+
                   {leave.approval?.approvedAt && (
                     <p className="mt-1 text-xs text-gray-500">
                       {leave.status === 'approved' ? 'Approved' : 'Rejected'} on{' '}
@@ -416,7 +420,7 @@ function EmployeeListView({ year, month, leaves, isLoading, onEdit, onDelete, is
                   )}
                 </div>
 
-                {leave.status === 'submitted' && (
+                {canChangeLeave(leave) && (
                   <div className="flex-shrink-0 flex space-x-2">
                     <button
                       onClick={() => onEdit(leave)}

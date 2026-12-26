@@ -1,9 +1,12 @@
 'use client';
 
+import Pager from './ui/Pager';
 import { useState } from 'react';
 import { useGetPendingLeavesQuery } from '@/lib/api';
 import LeaveApprovalModal from './LeaveApprovalModal';
 import LoadingSpinner from './LoadingSpinner';
+import LeaveHours from './LeaveHours';
+import { isApprovedByManager, managerApprovalNote } from '@/lib/leaveStage';
 
 export default function PendingLeaveApprovals() {
   const [page, setPage] = useState(1);
@@ -96,14 +99,14 @@ export default function PendingLeaveApprovals() {
           </svg>
         </div>
         <h3 className="text-lg font-medium text-gray-900 mb-2">No Pending Approvals</h3>
-        <p className="text-gray-600">All leave requests have been processed.</p>
+        <p className="text-gray-600">Nothing is waiting for your decision.</p>
       </div>
     );
   }
 
   return (
     <div className="space-y-4">
-<div className="flex flex-wrap justify-between items-center gap-3 py-4" aria-label="Request pages"><span className="text-sm text-gray-600">Page {page} ? {data?.pagination?.total || 0} requests</span><div className="flex gap-2"><button className="ui-button ui-button-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><button className="ui-button ui-button-secondary" disabled={page >= (data?.pagination?.pages || 1)} onClick={() => setPage(page + 1)}>Next</button></div></div>
+<Pager page={page} pages={data?.pagination?.pages || 1} total={data?.pagination?.total || 0} pageSize={20} onPage={setPage} label="requests" />
       <div className="flex items-center justify-between">
         <h2 className="text-xl font-semibold text-gray-900">
           Pending Leave Approvals ({leaves.length})
@@ -144,6 +147,9 @@ export default function PendingLeaveApprovals() {
                         }`}>
                           {leave.type}
                         </span>
+                        <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${leave.step === 'final' ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-700'}`}>
+                          {leave.step === 'final' ? (isApprovedByManager(leave) ? 'Approved by Manager · final approval' : 'No Manager · final approval') : 'Your approval'}
+                        </span>
                       </div>
                       <div className="flex items-center space-x-4 mt-1">
                         <p className="text-sm text-gray-600">
@@ -161,6 +167,8 @@ export default function PendingLeaveApprovals() {
                           Reason: {leave.reason}
                         </p>
                       )}
+                      {isApprovedByManager(leave) && <p className="mt-1 text-sm font-medium text-blue-700">{managerApprovalNote(leave)}</p>}
+                      <LeaveHours timesheet={leave.timesheet} />
                     </div>
                   </div>
                 </div>

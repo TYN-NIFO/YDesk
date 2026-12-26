@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { categoryMaster, businessUnits, lineItemTypes as categoryLineItemTypes, mealTypes as categoryMealTypes, travelModes as categoryTravelModes, cityClasses as categoryCityClasses } from './categoryMaster';
+import { categoryMaster, businessUnits, lineItemTypes as categoryLineItemTypes, mealTypes as categoryMealTypes, travelModes as categoryTravelModes } from './categoryMaster';
 
 // Base line item schema
 const lineItemBase = z.object({
@@ -117,8 +117,7 @@ export const tripSchema = z.object({
   toDate: z.date().optional(),
   purpose: z.string().optional(),
   costCenter: z.string().optional(),
-  project: z.string().optional(),
-  cityClass: z.enum(categoryCityClasses as [string, ...string[]]).optional()
+  project: z.string().optional()
 });
 
 // GST schema
@@ -168,7 +167,6 @@ export const claimSchema = z.object({
   }).optional(),
   project: z.string().optional(),
   costCenter: z.string().optional(),
-  cityClass: z.enum(categoryCityClasses as [string, ...string[]]).optional(),
   advances: z.array(advanceSchema).default([]),
   lineItems: z.array(lineItemWithAttachmentsSchema).min(1, 'At least one line item is required').max(15, 'Maximum 15 line items allowed'),
   totalsByHead: z.record(z.number()).default({}),
@@ -185,9 +183,6 @@ export const claimSchema = z.object({
 
 // Policy schema
 export const policySchema = z.object({
-  cityClasses: z.array(z.string()),
-  perDiemCaps: z.record(z.record(z.number())),
-  lodgingCapsPerNight: z.record(z.number()),
   mileageRatePerKmINR: z.number(),
   rules: z.object({
     requiredDocs: z.record(z.array(z.string())),
@@ -231,7 +226,6 @@ export type Payment = z.infer<typeof paymentSchema>;
 export const lineItemTypes = Object.keys(categoryLineItemTypes);
 export const mealTypes = categoryMealTypes;
 export const travelModes = categoryTravelModes;
-export const cityClasses = categoryCityClasses;
 export const categories = categoryMaster.map(cat => cat.name);
 export const accountHeads = categoryMaster.flatMap(cat => 
   cat.subCategories.map(sub => `${cat.name} > ${sub.name}`)

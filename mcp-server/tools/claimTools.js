@@ -242,15 +242,15 @@ export function registerClaimTools(server, apiClient) {
     }
   );
 
-  // 4. Supervisor Review Claim (approve / reject)
+  // 4. Manager Review Claim (approve / reject)
   server.tool(
     'supervisor_review_claim',
-    'Review a team member claim as a supervisor. Can approve or reject with feedback. (Restricted to supervisor and admin roles).',
+    'Review a team member claim as a manager. Can approve or reject with feedback. (Restricted to manager and admin roles).',
     {
       claimId: z.string().describe('Claim ID or reference to review'),
       action: z.enum(['approve', 'reject']).describe('Action: "approve" or "reject"'),
       reason: z.string().optional().describe('Reason for rejection (required if action is reject)'),
-      notes: z.string().optional().describe('Optional comments or supervisor notes')
+      notes: z.string().optional().describe('Optional comments or manager notes')
     },
     async ({ claimId, action, reason, notes }) => {
       try {
@@ -261,11 +261,11 @@ export function registerClaimTools(server, apiClient) {
           };
         }
 
-        if (!apiClient.hasRole('supervisor', 'admin')) {
+        if (!apiClient.hasRole('manager', 'admin')) {
           return {
             content: [{
               type: 'text',
-              text: `⛔ Access Denied: Your active role is '${apiClient.currentRole}'. Only supervisors and admins can perform supervisor reviews.`
+              text: `⛔ Access Denied: Your active role is '${apiClient.currentRole}'. Only managers and admins can perform manager reviews.`
             }],
             isError: true
           };
@@ -291,14 +291,14 @@ export function registerClaimTools(server, apiClient) {
         return {
           content: [{
             type: 'text',
-            text: `✅ Claim ${claimId} successfully ${action}d by supervisor.\nMessage: ${res.message || 'Updated'}`
+            text: `✅ Claim ${claimId} successfully ${action}d by manager.\nMessage: ${res.message || 'Updated'}`
           }]
         };
       } catch (error) {
         return {
           content: [{
             type: 'text',
-            text: `Supervisor review failed: ${error.message}`
+            text: `Manager review failed: ${error.message}`
           }],
           isError: true
         };
@@ -441,7 +441,7 @@ export function registerClaimTools(server, apiClient) {
           };
         }
 
-        if (!apiClient.hasRole('finance_manager', 'admin', 'executive')) {
+        if (!apiClient.hasRole('finance_manager', 'admin')) {
           return {
             content: [{
               type: 'text',

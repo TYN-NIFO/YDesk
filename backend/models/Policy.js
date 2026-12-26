@@ -57,22 +57,6 @@ const PolicySchema = new mongoose.Schema({
     type: Number, 
     default: 12 
   }, // ₹/km
-  cityClasses: { 
-    type: [String], 
-    default: ["A", "B", "C"] 
-  },
-  mealCaps: { // per city class
-    type: mongoose.Schema.Types.Mixed, // { A: { breakfast: 150, lunch: 300, dinner: 400, snack: 100 }, ... }
-    default: {
-      A: { breakfast: 200, lunch: 350, dinner: 500, snack: 150 },
-      B: { breakfast: 150, lunch: 300, dinner: 400, snack: 120 },
-      C: { breakfast: 120, lunch: 250, dinner: 350, snack: 100 }
-    }
-  },
-  lodgingCaps: { 
-    type: mongoose.Schema.Types.Mixed, 
-    default: { A: 4000, B: 3000, C: 2000 }
-  }, // { A: 3500, B: 2500, C: 1800 }
   requiredDocuments: { // per line type
     type: mongoose.Schema.Types.Mixed, // { flight: ["airline_invoice","mmt_invoice"], train:["ticket","payment_proof"], ... }
     default: {
@@ -89,10 +73,6 @@ const PolicySchema = new mongoose.Schema({
     missingDocuments: { 
       type: String, 
       default: "hard" 
-    },
-    capExceeded: { 
-      type: String, 
-      default: "soft" 
     }
   },
   updatedBy: {

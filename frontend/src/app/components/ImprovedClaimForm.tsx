@@ -50,7 +50,6 @@ const createClaimSchema = () => {
           date: z.string().min(1, "Date is required"),
           subCategory: z.string().min(1, "Sub-category is required"),
           description: z.string().min(10, "Describe the expense in at least 10 characters"),
-          cityClass: z.enum(["A", "B", "C"]).default("A"),
           mealType: z.enum(["breakfast", "lunch", "dinner", "snack"]).default("lunch"),
           nights: z.coerce.number().int().min(1).max(365).default(1),
           currency: z.enum(currencies),
@@ -158,7 +157,6 @@ export default function ImprovedClaimForm({
             date: item.date
               ? new Date(item.date).toISOString().split("T")[0]
               : "",
-            cityClass: item.cityClass || "A",
             mealType: item.mealType || "lunch",
             nights: item.nights || 1,
             subCategory: item.subCategory || "",
@@ -227,7 +225,6 @@ export default function ImprovedClaimForm({
     }
 
     const newLineItem = {
-      cityClass: 'A' as const,
       mealType: 'lunch' as const,
       nights: 1,
       date: new Date().toISOString().slice(0, 10), // Default to current date
@@ -650,7 +647,6 @@ function LineItemForm({
       <Field label="Currency" htmlFor={`${prefix}-currency`}><Controller name={`lineItems.${index}.currency`} control={control} render={({ field }) => <select {...field} id={`${prefix}-currency`} className="ui-control">{currencies.map(currency => <option key={currency}>{currency}</option>)}</select>} /></Field>
       <Field label="Amount before tax" htmlFor={`${prefix}-amount`} required error={errorFor('amount')}><Controller name={`lineItems.${index}.amount`} control={control} render={({ field }) => <input {...field} id={`${prefix}-amount`} type="number" min="0.01" step="0.01" placeholder="0.00" className="ui-control" aria-invalid={!!errorFor('amount')} />} /></Field>
       <Field label="GST / tax" htmlFor={`${prefix}-gst`} hint={/flight/i.test(subcategory) ? "Required for flight expenses." : "Enter 0 when no tax applies."} error={errorFor('gstTotal')}><Controller name={`lineItems.${index}.gstTotal`} control={control} render={({ field }) => <input {...field} id={`${prefix}-gst`} type="number" min="0" step="0.01" placeholder="0.00" className="ui-control" />} /></Field>
-      <Field label="City class" htmlFor={`${prefix}-city`}><Controller name={`lineItems.${index}.cityClass`} control={control} render={({ field }) => <select {...field} id={`${prefix}-city`} className="ui-control">{['A', 'B', 'C'].map(city => <option key={city}>{city}</option>)}</select>} /></Field>
       {/meal|breakfast|lunch|dinner|snack/i.test(subcategory) && <Field label="Meal" htmlFor={`${prefix}-meal`}><Controller name={`lineItems.${index}.mealType`} control={control} render={({ field }) => <select {...field} id={`${prefix}-meal`} className="ui-control capitalize">{['breakfast', 'lunch', 'dinner', 'snack'].map(meal => <option key={meal}>{meal}</option>)}</select>} /></Field>}
       {/hotel|lodging/i.test(subcategory) && <Field label="Number of nights" htmlFor={`${prefix}-nights`} error={errorFor('nights')}><Controller name={`lineItems.${index}.nights`} control={control} render={({ field }) => <input {...field} id={`${prefix}-nights`} className="ui-control" type="number" min="1" max="365" onChange={event => field.onChange(Number(event.target.value))} />} /></Field>}
     </div>

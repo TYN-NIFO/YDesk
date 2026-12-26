@@ -15,7 +15,8 @@ import { auth } from '../middleware/auth.js';
 import { validateRequest } from '../middleware/validation.js';
 import { rbac } from '../middleware/rbac.js';
 
-const requireExecutive = rbac(['executive']);
+const requireApprover = rbac(['manager', 'hr', 'admin']);
+const requireAdmin = rbac(['admin']);
 
 const router = express.Router();
 
@@ -174,11 +175,11 @@ router.post('/', validateRequest(createLeaveSchema), createLeave);
 // GET /api/leaves - Get user's leave requests with filtering and pagination
 router.get('/', validateRequest(querySchema), getUserLeaves);
 
-// GET /api/leaves/pending - Get pending leave requests (CTO/CEO only)
-router.get('/pending', requireExecutive, validateRequest(querySchema), getPendingLeaves);
+// GET /api/leaves/pending - Get pending leave requests (manager/admin)
+router.get('/pending', requireApprover, validateRequest(querySchema), getPendingLeaves);
 
-// GET /api/leaves/analytics - Get organization-wide leave analytics (CTO/CEO only)
-router.get('/analytics', requireExecutive, validateRequest(querySchema), getLeaveAnalytics);
+// GET /api/leaves/analytics - Get organization-wide leave analytics (manager/admin)
+router.get('/analytics', requireAdmin, validateRequest(querySchema), getLeaveAnalytics);
 
 // GET /api/leaves/today - Get today's leave status
 router.get('/today', getTodayLeaves);
@@ -186,14 +187,14 @@ router.get('/today', getTodayLeaves);
 // GET /api/leaves/by-date-range - Get leaves within a date range
 router.get('/by-date-range', getLeavesByDateRange);
 
-// POST /api/leaves/bulk - Bulk upload leave data (CTO/CEO only)
-router.post('/bulk', requireExecutive, createBulkLeaves);
+// POST /api/leaves/bulk - Bulk upload leave data (manager/admin)
+router.post('/bulk', requireAdmin, createBulkLeaves);
 
 // PUT /api/leaves/:leaveId - Update a leave request (only if submitted)
 router.put('/:leaveId', validateRequest(updateLeaveSchema), updateLeave);
 
-// POST /api/leaves/:leaveId/approve - Approve or reject a leave request (CTO/CEO only)
-router.post('/:leaveId/approve', requireExecutive, validateRequest(approveLeaveSchema), approveLeave);
+// POST /api/leaves/:leaveId/approve - Approve or reject a leave request (manager/admin)
+router.post('/:leaveId/approve', requireApprover, validateRequest(approveLeaveSchema), approveLeave);
 
 // DELETE /api/leaves/:leaveId - Delete a leave request (only if submitted)
 router.delete('/:leaveId', deleteLeave);

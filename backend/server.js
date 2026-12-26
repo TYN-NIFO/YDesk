@@ -25,6 +25,7 @@ import { createWeeklySummaryJobRouter } from './routes/weeklySummaryJobRoutes.js
 import { getEmailService, mailIsConfigured } from './services/mailService.js';
 
 // Import Swagger
+import { migrateRolesToArray } from './services/roleMigration.js';
 import swaggerUi from 'swagger-ui-express';
 import swaggerSpec from './config/swagger.js';
 
@@ -345,6 +346,8 @@ let server;
 const startServer = async () => {
   try {
     await connectDB();
+    const converted = await migrateRolesToArray();
+    if (converted) console.log(`Roles: ${converted} account(s) moved to the roles list`);
 
     server = app.listen(PORT, () => {
       console.log(`🚀 Server running on port ${PORT}`);

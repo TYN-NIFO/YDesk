@@ -1,5 +1,6 @@
 'use client';
 
+import Pager, { usePaged } from './ui/Pager';
 import { useState } from 'react';
 import { useSelector } from 'react-redux';
 import toast from 'react-hot-toast';
@@ -58,16 +59,22 @@ export default function GrievanceDashboard() {
   const [showForm, setShowForm] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
 
+  // Everyone can share feedback with their own account. Handling and summaries depend on the grievance access.
+  const canShare = !!user;
+
   const tabs = [
-    { key: 'mine' as Tab, label: 'My feedback', icon: FileText },
+    ...(canShare ? [{ key: 'mine' as Tab, label: 'My feedback', icon: FileText }] : []),
     ...(access === 'handler' ? [{ key: 'all' as Tab, label: 'All feedback', icon: Inbox }] : []),
     ...(access ? [{ key: 'summary' as Tab, label: 'Summary', icon: BarChart3 }] : []),
   ];
 
+  // If the chosen tab is not on offer for this login, show the first one that is.
+  const activeTab: Tab | null = tabs.some(entry => entry.key === tab) ? tab : (tabs[0]?.key ?? null);
+
   // The form and the detail view are full-screen tasks, like the rest of the
   // workspace (e.g. the claim form): they replace the portal chrome instead
   // of stacking a second heading underneath it.
-  if (showForm) {
+  if (showForm && canShare) {
     return (
       <div className="min-h-screen bg-gray-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -105,10 +112,10 @@ export default function GrievanceDashboard() {
                 <p className="text-sm text-gray-600">Share ideas, appreciation, or concerns, and follow the response</p>
               </div>
             </div>
-            <button onClick={() => setShowForm(true)} className="ui-button ui-button-primary">
+            {canShare && <button onClick={() => setShowForm(true)} className="ui-button ui-button-primary">
               <Plus size={16} />
               Share feedback
-            </button>
+            </button>}
           </div>
         </div>
       </div>
@@ -121,8 +128,8 @@ export default function GrievanceDashboard() {
                 <button
                   key={t.key}
                   onClick={() => setTab(t.key)}
-                  aria-current={tab === t.key ? 'page' : undefined}
-                  className={`ui-tab flex items-center space-x-2 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors ${tab === t.key
+                  aria-current={activeTab === t.key ? 'page' : undefined}
+                  className={`ui-tab flex items-center space-x-2 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors ${activeTab === t.key
                     ? 'border-blue-500 text-blue-600'
                     : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                     }`}
@@ -137,11 +144,13 @@ export default function GrievanceDashboard() {
       )}
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {tab === 'summary' && access ? (
+        {activeTab === null ? (
+          <p className="text-sm text-gray-600" role="status">{meta ? 'Your role login does not handle feedback. Share feedback with your employee login.' : 'Loading…'}</p>
+        ) : activeTab === 'summary' && access ? (
           <GrievanceSummary onOpen={access === 'handler' ? setOpenId : undefined} />
         ) : (
           <GrievanceList
-            scope={tab === 'all' && access === 'handler' ? 'all' : 'mine'}
+            scope={activeTab === 'all' && access === 'handler' ? 'all' : 'mine'}
             categories={meta?.categories || []}
             onOpen={setOpenId}
           />
@@ -238,7 +247,8 @@ function GrievanceList({ scope, categories, onOpen }: { scope: 'mine' | 'all'; c
     ...(category && { category }),
     ...(typeFilter && { feedbackType: typeFilter }),
   });
-  const grievances = data?.grievances || [];
+  const allGrievances = data?.grievances || [];
+  const { visible: grievances, pager } = usePaged(allGrievances as any[], 20, `${scope}|${status}|${category}|${typeFilter}`);
 
   return (
     <div className="card">
@@ -299,6 +309,7 @@ function GrievanceList({ scope, categories, onOpen }: { scope: 'mine' | 'all'; c
               ))}
             </tbody>
           </table>
+          <Pager {...pager} label="items of feedback" />
         </div>
       )}
     </div>

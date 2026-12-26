@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
+import { hasCurrentRole, RETIRED_ROLE_MESSAGE } from '../lib/roles.js';
 
 const auth = async (req, res, next) => {
   try {
@@ -31,6 +32,10 @@ const auth = async (req, res, next) => {
         error: 'Authentication failed',
         details: 'User not found or inactive' 
       });
+    }
+
+    if (!hasCurrentRole(user)) {
+      return res.status(403).json({ error: 'Role removed', details: RETIRED_ROLE_MESSAGE });
     }
 
     // Add user to request

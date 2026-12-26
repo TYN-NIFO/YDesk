@@ -1,3 +1,4 @@
+import { hasRole } from '../lib/roles.js';
 const editableFields = ['businessUnit', 'category', 'lineItems', 'advances'];
 const protectedFields = ['employeeId', 'createdBy', 'claimId', 'financeApproval', 'supervisorApproval', 'payment', 'attachments', 'policyVersion', 'violations'];
 
@@ -34,7 +35,7 @@ export function prepareClaimUpdate(input, claim) {
 
 export function assertCanAttach(user, claim) {
   const isOwner = claim.employeeId.toString() === user._id.toString();
-  const canManage = ['admin', 'finance_manager', 'executive'].includes(user.role);
+  const canManage = hasRole(user, 'admin', 'finance_manager');
   if ((!isOwner && !canManage) || !['submitted', 'rejected'].includes(claim.status)) {
     throw Object.assign(new Error('Attachments can only be changed on accessible, unapproved claims'), { status: 403 });
   }

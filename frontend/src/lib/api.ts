@@ -258,17 +258,6 @@ export const api = createApi({
         'Claims',
       ],
     }),
-    executiveApprove: builder.mutation({
-      query: ({ id, action, reason, notes }) => ({
-        url: `/claims/${id}/executive-approve`,
-        method: 'POST',
-        body: { action, notes, reason },
-      }),
-      invalidatesTags: (result, error, { id }) => [
-        { type: 'Claims', id },
-        'Claims',
-      ],
-    }),
     markPaid: builder.mutation({
       query: ({ id, channel, reference, file }) => {
         const formData = new FormData();
@@ -515,6 +504,43 @@ export const api = createApi({
       query: (params = {}) => ({ url: '/timesheets', params }),
       providesTags: ['Timesheet'],
     }),
+    // Read-only views for managers, finance and admins
+    getTimesheetSummary: builder.query({
+      query: (params = {}) => ({ url: '/timesheets/summary', params }),
+      providesTags: ['Timesheet'],
+    }),
+    // Project progress: who worked on a project and how much. Each person gets the projects they manage.
+    getProjectProgressList: builder.query({
+      query: (params = {}) => ({ url: '/timesheets/projects', params }),
+      providesTags: ['Timesheet', 'Projects'],
+    }),
+    getProjectProgress: builder.query({
+      query: ({ id, ...params }) => ({ url: `/timesheets/projects/${id}`, params }),
+      providesTags: ['Timesheet', 'Projects'],
+    }),
+    // The team's daily reports (DSR) for one day. A manager gets their own team.
+    getTeamDsr: builder.query({
+      query: (params) => ({ url: '/timesheets/team', params }),
+      providesTags: ['Timesheet', 'Leaves'],
+    }),
+    getEmployeeTimesheet: builder.query({
+      query: ({ id, ...params }) => ({ url: `/timesheets/employee/${id}`, params }),
+      providesTags: ['Timesheet'],
+    }),
+    // Add many entries from the Excel template. dryRun only checks the file and saves nothing.
+    importTimesheet: builder.mutation({
+      query: ({ file, dryRun }) => {
+        const body = new FormData();
+        body.append('file', file);
+        return { url: '/timesheets/import', method: 'POST', params: dryRun ? { dryRun: true } : undefined, body };
+      },
+      invalidatesTags: (_result, _error, arg) => (arg.dryRun ? [] : ['Timesheet']),
+    }),
+    // Rows typed into the quick entry sheet. dryRun only checks them and saves nothing.
+    submitTimesheetSheet: builder.mutation({
+      query: ({ rows, dryRun }) => ({ url: '/timesheets/sheet', method: 'POST', params: dryRun ? { dryRun: true } : undefined, body: { rows } }),
+      invalidatesTags: (_result, _error, arg) => (arg.dryRun ? [] : ['Timesheet']),
+    }),
     saveTimesheetEntry: builder.mutation({
       query: (body) => ({ url: '/timesheets', method: 'POST', body }),
       invalidatesTags: ['Timesheet'],
@@ -609,7 +635,6 @@ export const {
   useUpdateClaimMutation,
   useApproveClaimMutation,
   useFinanceApproveMutation,
-  useExecutiveApproveMutation,
   useMarkPaidMutation,
   useDeleteClaimMutation,
   useGetClaimStatsQuery,
@@ -653,6 +678,13 @@ export const {
 
   // Timesheet
   useGetTimesheetQuery,
+  useGetTimesheetSummaryQuery,
+  useGetEmployeeTimesheetQuery,
+  useGetProjectProgressListQuery,
+  useGetProjectProgressQuery,
+  useGetTeamDsrQuery,
+  useImportTimesheetMutation,
+  useSubmitTimesheetSheetMutation,
   useSaveTimesheetEntryMutation,
   useUpdateTimesheetEntryMutation,
   useDeleteTimesheetEntryMutation,

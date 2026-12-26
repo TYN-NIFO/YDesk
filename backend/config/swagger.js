@@ -66,18 +66,24 @@ const options = {
               description: "User's email address",
               example: "john.doe@company.com"
             },
+            roles: {
+              type: "array",
+              items: { type: "string", enum: ["employee", "manager", "hr", "finance_manager", "admin"] },
+              description: "The roles the account holds. One account, several roles; employee is always included.",
+              example: ["employee", "manager"]
+            },
             role: {
               type: "string",
-              enum: ["employee", "supervisor", "finance_manager", "admin"],
-              description: "User's role in the system",
-              example: "employee"
+              enum: ["employee", "manager", "hr", "finance_manager", "admin"],
+              description: "The highest role, for display. Send `roles` to set roles; a single `role` is still accepted.",
+              example: "manager"
             },
             supervisorLevel: {
               type: "number",
               minimum: 1,
               maximum: 2,
               nullable: true,
-              description: "Supervisor level (1 or 2), null for non-supervisors",
+              description: "Manager level (1 or 2), null for non-managers",
               example: 1
             },
             isActive: {
@@ -88,13 +94,13 @@ const options = {
             assignedSupervisor1: {
               type: "string",
               nullable: true,
-              description: "ID of assigned level 1 supervisor",
+              description: "ID of assigned level 1 manager",
               example: "507f1f77bcf86cd799439012"
             },
             assignedSupervisor2: {
               type: "string",
               nullable: true,
-              description: "ID of assigned level 2 supervisor", 
+              description: "ID of assigned level 2 manager", 
               example: "507f1f77bcf86cd799439013"
             },
             department: {
@@ -190,7 +196,7 @@ const options = {
             },
             role: {
               type: "string",
-              enum: ["employee", "supervisor", "finance_manager", "admin"],
+              enum: ["employee", "manager", "hr", "finance_manager", "admin"],
               description: "User's role in the system",
               example: "employee"
             },

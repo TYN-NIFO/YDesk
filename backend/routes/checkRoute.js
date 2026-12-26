@@ -7,7 +7,7 @@ import { rbac } from '../middleware/rbac.js';
 
 const router = express.Router();
 
-router.get('/getClaimsExcel', auth, rbac(['admin', 'finance_manager', 'executive']), async (req, res) => {
+router.get('/getClaimsExcel', auth, rbac(['admin', 'finance_manager']), async (req, res) => {
   try {
     const claims = await Claim.find({ 'financeApproval.status': 'approved' })
       .populate('employeeId', 'name email');

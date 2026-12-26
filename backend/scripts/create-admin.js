@@ -14,7 +14,7 @@ const createAdmin = async () => {
     console.log('✅ Connected to MongoDB');
 
     // Check if admin already exists
-    const existingAdmin = await User.findOne({ role: 'admin' });
+    const existingAdmin = await User.findOne({ roles: 'admin' });
     if (existingAdmin) {
       console.log('⚠️  Admin user already exists');
       console.log(`- Name: ${existingAdmin.name}`);

@@ -18,7 +18,6 @@ import {
   CheckCircle,
   CreditCard,
   TrendingUp,
-  Plus,
   Calendar,
   Download,
   Plane
@@ -104,11 +103,6 @@ export default function FinanceDashboard() {
       toast.error('Logout failed, redirecting to login...');
       router.push('/login');
     }
-  };
-
-  // Handle submit claim
-  const handleSubmitClaim = () => {
-    router.push('/submit-claim');
   };
 
   // Handle finance approval (FIRST APPROVAL)
@@ -203,7 +197,7 @@ export default function FinanceDashboard() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <div className="ui-page !pb-0"><PageHeading title="Finance workspace" description="Review expenses, manage payments and export reports." icon={CreditCard} actions={<><button className="ui-button ui-button-secondary" onClick={() => handleDownloadClaims('submitted')}><Download size={16} />Export pending</button><button className="ui-button ui-button-secondary" onClick={() => handleDownloadClaims('finance_approved')}><Download size={16} />Export approved</button><button className="ui-button ui-button-secondary" onClick={() => handleDownloadClaims()}><Download size={16} />Export all</button><button className="ui-button ui-button-primary" onClick={handleSubmitClaim}><Plus size={16} />New expense</button></>} /></div>
+      <div className="ui-page !pb-0"><PageHeading title="Finance workspace" description="Review expenses, manage payments and export reports." icon={CreditCard} actions={<><button className="ui-button ui-button-secondary" onClick={() => handleDownloadClaims('submitted')}><Download size={16} />Export pending</button><button className="ui-button ui-button-secondary" onClick={() => handleDownloadClaims('finance_approved')}><Download size={16} />Export approved</button><button className="ui-button ui-button-secondary" onClick={() => handleDownloadClaims()}><Download size={16} />Export all</button></>} /></div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Navigation Tabs */}
@@ -271,7 +265,7 @@ export default function FinanceDashboard() {
                 <div>
                   <h2 className="text-lg font-medium text-gray-900">Claims Requiring Financial Review</h2>
                   <p className="mt-1 text-sm text-gray-500">
-                    Review and approve claims for first approval, or mark executive-approved claims as paid
+                    Review and approve claims for first approval, or mark approved claims as paid
                   </p>
                 </div>
                 <FilterBar

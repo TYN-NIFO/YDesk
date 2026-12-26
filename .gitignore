@@ -149,3 +149,7 @@ pnpm-lock.yaml
 
 # Local development
 .local
+
+# Playwright results
+frontend/e2e/.results/
+frontend/playwright-report/

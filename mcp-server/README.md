@@ -12,7 +12,7 @@ Users authenticate via individual accounts. The MCP server and backend Express m
 | Role | Permitted Actions |
 | :--- | :--- |
 | **`employee`** | Submit claims with receipt attachments, view own claims, view claim details, view company expense policies. |
-| **`supervisor`** | Employee actions + Review & approve/reject team member claims. |
+| **`manager`** | Employee actions + Review & approve/reject team member claims. |
 | **`finance_manager`** | Full company claim management, finance approval, mark as paid / settled, view analytics & stats. |
 | **`admin`** | Full access to all actions, policies, and claims. |
 
@@ -31,7 +31,7 @@ Users authenticate via individual accounts. The MCP server and backend Express m
 * `get_claim_details(claimId)`: Full breakdown of a claim (line items, attachment URLs, approval timeline, settlement status). Supports both Database ID and human reference (e.g., `claim_2026_00149`).
 * `get_company_policy()`: Displays active expense limits, categories, and reimbursement rules.
 
-### 3. Supervisor Tools *(Restricted to `supervisor` and `admin`)*
+### 3. Manager Tools *(Restricted to `manager` and `admin`)*
 * `supervisor_review_claim(claimId, action, reason?, notes?)`: Approves or rejects a team claim.
 
 ### 4. Finance & Admin Tools *(Restricted to `finance_manager` and `admin`)*

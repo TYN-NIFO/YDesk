@@ -15,7 +15,7 @@ const seedDatabase = async () => {
     console.log('✅ Connected to MongoDB');
 
     // Check if admin user exists
-    const existingAdmin = await User.findOne({ role: 'admin' });
+    const existingAdmin = await User.findOne({ roles: 'admin' });
     if (existingAdmin) {
       console.log('⚠️  Admin user already exists');
     } else {

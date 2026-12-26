@@ -3,6 +3,7 @@ const OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
 export const MAX_DAY_HOURS = 24;
 export const MAX_RANGE_DAYS = 62;
+export const MAX_EXPORT_DAYS = 366;
 
 // Today's date in India, as YYYY-MM-DD.
 export const istToday = (now = new Date()) => new Date(now.getTime() + OFFSET_MS).toISOString().slice(0, 10);
@@ -22,20 +23,33 @@ export const addDays = (day, count) => {
 
 export const daysBetween = (from, to) => Math.round((new Date(`${to}T00:00:00Z`) - new Date(`${from}T00:00:00Z`)) / 86400000);
 
-// How many days back an entry can still be added or changed (BRD FR-12, proposed 7). Set TIMESHEET_EDIT_WINDOW_DAYS to change.
+// Employees can fill in any past day. If the company later wants a limit (BRD FR-12 proposed 7 days), set
+// TIMESHEET_EDIT_WINDOW_DAYS (e.g. 31) and older days can no longer be added or changed. Unset means no limit.
+export const EARLIEST_DAY = '2020-01-01';
 export const editWindowDays = () => {
   const days = Number.parseInt(process.env.TIMESHEET_EDIT_WINDOW_DAYS, 10);
-  return Number.isInteger(days) && days >= 0 && days <= 60 ? days : 7;
+  return Number.isInteger(days) && days >= 0 && days <= 3650 ? days : null;
+};
+// The oldest day that can still be added or changed.
+export const earliestEditable = (today) => {
+  const days = editWindowDays();
+  const limit = days === null ? EARLIEST_DAY : addDays(today, -days);
+  return limit < EARLIEST_DAY ? EARLIEST_DAY : limit;
 };
 
 export const roundHours = (hours) => Math.round(hours * 100) / 100;
+
+// 5.5 -> "5h 30m", the same wording as the Jibble export.
+export const durationText = (hours) => {
+  const minutes = Math.round(hours * 60);
+  return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
+};
 
 // Returns a message when the day can't be used for adding or changing an entry, otherwise null.
 export const dayProblem = (day, now = new Date()) => {
   if (!isCalendarDay(day)) return 'Date must be a valid day (YYYY-MM-DD)';
   const today = istToday(now);
   if (day > today) return 'Future dates are not allowed';
-  const earliest = addDays(today, -editWindowDays());
-  if (day < earliest) return `Entries can only be added or changed for the last ${editWindowDays()} days`;
+  if (day < earliestEditable(today)) return editWindowDays() === null ? `Entries cannot be dated before ${EARLIEST_DAY}` : `Entries can only be added or changed for the last ${editWindowDays()} days`;
   return null;
 };

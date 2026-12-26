@@ -1,5 +1,6 @@
 'use client';
 
+import Pager, { usePaged } from '../../components/ui/Pager';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
@@ -12,11 +13,12 @@ import { CATEGORIES, categoryOf } from '@/lib/listCategories';
 import {
   useGetClientsQuery, useCreateClientMutation, useUpdateClientMutation,
   useGetProjectsQuery, useCreateProjectMutation, useUpdateProjectMutation,
-  useGetActivitiesQuery, useCreateActivityMutation, useUpdateActivityMutation,
+  useGetActivitiesQuery, useCreateActivityMutation, useUpdateActivityMutation, useGetUsersQuery,
 } from '@/lib/api';
 
 type Kind = 'clients' | 'projects' | 'activities';
-type Item = { _id: string; name: string; code?: string | null; active: boolean; clientId?: string | null; projectId?: string | null; openProjectId?: string | null };
+type Item = { _id: string; name: string; code?: string | null; active: boolean; clientId?: string | null; projectId?: string | null; openProjectId?: string | null; managerId?: string | null; manager?: { _id: string; name: string | null }; memberIds?: string[]; members?: { _id: string; name: string | null }[] | null };
+type Person = { _id: string; name: string; role: string; roles?: string[]; isActive: boolean };
 
 const TABS: { id: Kind; label: string; singular: string; hint: string }[] = [
   { id: 'clients', label: 'Clients', singular: 'client', hint: 'Who the work is for. Use "TYN-Internal" for internal work.' },
@@ -26,13 +28,22 @@ const TABS: { id: Kind; label: string; singular: string; hint: string }[] = [
 
 const errorText = (error: any, fallback: string) => error?.data?.error || fallback;
 
-function Editor({ kind, item, clients, projects, onClose }: { kind: Kind; item: Item | null; clients: Item[]; projects: Item[]; onClose: () => void }) {
+function Editor({ kind, item, clients, projects, people, onClose }: { kind: Kind; item: Item | null; clients: Item[]; projects: Item[]; people: Person[]; onClose: () => void }) {
   const tab = TABS.find(entry => entry.id === kind)!;
   const [name, setName] = useState(item?.name || '');
   const [code, setCode] = useState(item?.code || '');
   const [clientId, setClientId] = useState(item?.clientId || '');
   const [projectId, setProjectId] = useState(item?.projectId || '');
   const [openProjectId, setOpenProjectId] = useState(item?.openProjectId || '');
+  const [managerId, setManagerId] = useState(item?.managerId || '');
+  const [memberIds, setMemberIds] = useState<string[]>(item?.memberIds || []);
+  const [memberSearch, setMemberSearch] = useState('');
+  const managers = people.filter(person => (person.roles || [person.role]).includes('manager'));
+  const employees = people.filter(person => (person.roles || ['employee']).includes('employee'));
+  // Anyone already on the team stays visible so they can be removed, even if they were deactivated since.
+  const unlisted = (item?.members || []).filter(member => !employees.some(person => person._id === member._id));
+  const shown = employees.filter(person => person.name.toLowerCase().includes(memberSearch.trim().toLowerCase()));
+  const toggleMember = (id: string) => setMemberIds(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id]);
   const [createClient, creatingClient] = useCreateClientMutation();
   const [updateClient, updatingClient] = useUpdateClientMutation();
   const [createProject, creatingProject] = useCreateProjectMutation();
@@ -44,7 +55,7 @@ function Editor({ kind, item, clients, projects, onClose }: { kind: Kind; item: 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     const body: Record<string, unknown> = { name: name.trim(), code: code.trim() || null };
-    if (kind === 'projects') { body.clientId = clientId || null; body.openProjectId = openProjectId.trim() || null; }
+    if (kind === 'projects') { body.clientId = clientId || null; body.openProjectId = openProjectId.trim() || null; body.managerId = managerId || null; body.memberIds = memberIds; }
     if (kind === 'activities') body.projectId = projectId || null;
     try {
       if (item) {
@@ -70,6 +81,19 @@ function Editor({ kind, item, clients, projects, onClose }: { kind: Kind; item: 
           <Field label="Client" htmlFor="md-client"><select id="md-client" className="ui-control" value={clientId} onChange={event => setClientId(event.target.value)}>
             <option value="">No client</option>{clients.map(client => <option key={client._id} value={client._id}>{client.name}</option>)}
           </select></Field>
+          <Field label="Project manager" htmlFor="md-manager" hint="Optional. A manager. They see this project's progress, their team's daily reports, and approve their team's leave."><select id="md-manager" className="ui-control" value={managerId} onChange={event => setManagerId(event.target.value)}>
+            <option value="">No manager</option>
+            {item?.managerId && !managers.some(person => person._id === item.managerId) && <option value={item.managerId}>{item.manager?.name || 'Current manager'} (not an active manager)</option>}
+            {managers.map(person => <option key={person._id} value={person._id}>{person.name}</option>)}
+          </select></Field>
+          <Field label={`Team members (${memberIds.length})`} htmlFor="md-member-search" hint="The employees who work on this project. They report to the project manager above.">
+            <input id="md-member-search" className="ui-control mb-2" placeholder="Search employees" value={memberSearch} onChange={event => setMemberSearch(event.target.value)} />
+            <div className="max-h-48 overflow-y-auto rounded border border-gray-200 divide-y divide-gray-100" role="group" aria-label="Team members">
+              {unlisted.map(member => <label key={member._id} className="flex items-center gap-2 px-3 py-2 text-sm text-gray-500"><input type="checkbox" checked={memberIds.includes(member._id)} onChange={() => toggleMember(member._id)} />{member.name || 'Former employee'} (not active)</label>)}
+              {shown.map(person => <label key={person._id} className="flex items-center gap-2 px-3 py-2 text-sm text-gray-900"><input type="checkbox" checked={memberIds.includes(person._id)} onChange={() => toggleMember(person._id)} />{person.name}</label>)}
+              {shown.length === 0 && unlisted.length === 0 && <p className="px-3 py-2 text-sm text-gray-500">No employees found.</p>}
+            </div>
+          </Field>
           <Field label="OpenProject project ID" htmlFor="md-op" hint="Optional. One OpenProject project can link to one YDesk project."><input id="md-op" className="ui-control" value={openProjectId} onChange={event => setOpenProjectId(event.target.value)} maxLength={40} /></Field>
         </>}
         {kind === 'activities' && <Field label="Project" htmlFor="md-project" hint="Leave empty to share this activity with every project."><CategorySelect id="md-project" value={projectId} items={projects} emptyLabel="All projects (shared)" placeholder="All projects (shared)" onChange={setProjectId} /></Field>}
@@ -97,6 +121,9 @@ function ProjectsAdmin() {
   const [updateClient] = useUpdateClientMutation();
   const [updateProject] = useUpdateProjectMutation();
   const [updateActivity] = useUpdateActivityMutation();
+  // Only the Projects tab needs the people list (for the manager picker); admins can read it.
+  const peopleQuery = useGetUsersQuery({ status: 'active' }, { skip: kind !== 'projects' });
+  const people: Person[] = useMemo(() => [...(peopleQuery.data || [])].sort((a: Person, b: Person) => a.name.localeCompare(b.name)), [peopleQuery.data]);
 
   const clients: Item[] = clientsQuery.data?.items || [];
   const projects: Item[] = projectsQuery.data?.items || [];
@@ -113,6 +140,7 @@ function ProjectsAdmin() {
     .filter(row => !search.trim() || `${row.name} ${row.code || ''}`.toLowerCase().includes(search.trim().toLowerCase()))
     .filter(row => !categorised || !category || categoryOf(row).key === category)
     .sort((a, b) => categorised ? (CATEGORIES.findIndex(c => c.key === categoryOf(a).key) - CATEGORIES.findIndex(c => c.key === categoryOf(b).key)) || a.name.localeCompare(b.name) : 0);
+  const { visible: pageRows, pager } = usePaged(rows, 20, `${kind}|${search}|${category}|${showInactive}`);
   const truncated = (query.data?.total || 0) > (query.data?.items?.length || 0);
 
   const toggle = async (row: Item) => {
@@ -151,17 +179,17 @@ function ProjectsAdmin() {
               <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Name</th>
               {categorised && <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Category</th>}
               <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Code</th>
-              {kind === 'projects' && <><th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Client</th><th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">OpenProject</th></>}
+              {kind === 'projects' && <><th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Client</th><th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Manager</th><th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Team</th><th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">OpenProject</th></>}
               {kind === 'activities' && <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Project</th>}
               <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
               <th className="ui-table-th px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Actions</th>
             </tr></thead>
-            <tbody className="bg-white divide-y divide-gray-200">{rows.map(row => (
+            <tbody className="bg-white divide-y divide-gray-200">{pageRows.map(row => (
               <tr key={row._id} className={row.active ? '' : 'opacity-60'}>
                 <td className="ui-table-td px-6 py-3 text-sm font-medium text-gray-900">{row.name}</td>
                 {categorised && <td className="ui-table-td px-6 py-3 text-sm"><CategoryChip item={row} /></td>}
                 <td className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.code || '—'}</td>
-                {kind === 'projects' && <><td className="ui-table-td px-6 py-3 text-sm text-gray-600">{(row.clientId && clientName.get(row.clientId)) || '—'}</td><td className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.openProjectId || '—'}</td></>}
+                {kind === 'projects' && <><td className="ui-table-td px-6 py-3 text-sm text-gray-600">{(row.clientId && clientName.get(row.clientId)) || '—'}</td><td className="ui-table-td px-6 py-3 text-sm">{row.manager ? <span className="text-gray-900">{row.manager.name || 'Unknown'}</span> : <span className="text-amber-600">Not assigned</span>}</td><td className="ui-table-td px-6 py-3 text-sm text-gray-600" title={(row.members || []).map(member => member.name).filter(Boolean).join(", ")}>{(row.memberIds || []).length ? `${row.memberIds!.length} people` : "—"}</td><td className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.openProjectId || '—'}</td></>}
                 {kind === 'activities' && <td className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.projectId ? (projectName.get(row.projectId) || '—') : 'All projects'}</td>}
                 <td className="ui-table-td px-6 py-3 text-sm">{row.active ? 'Active' : 'Inactive'}</td>
                 <td className="ui-table-td px-6 py-3 text-sm text-right whitespace-nowrap">
@@ -171,7 +199,8 @@ function ProjectsAdmin() {
               </tr>))}</tbody>
           </table>)}
       </div>
-      {(adding || editing) && <Editor key={editing?._id || 'new'} kind={kind} item={editing} clients={clients} projects={projects.filter(project => project.active)} onClose={() => { setAdding(false); setEditing(null); }} />}
+      <Pager {...pager} label={tab.label.toLowerCase()} />
+      {(adding || editing) && <Editor key={editing?._id || 'new'} kind={kind} item={editing} clients={clients} projects={projects.filter(project => project.active)} people={people} onClose={() => { setAdding(false); setEditing(null); }} />}
     </div>
   );
 }

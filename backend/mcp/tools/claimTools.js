@@ -86,7 +86,7 @@ export function registerClaimTools(server, { api }) {
   server.registerTool(
     'list_claims',
     {
-      description: 'List claims you can see: your own if you are an employee, your own plus your team\'s if you are a supervisor, and all company claims for finance managers, executives and admins. Supports filtering by status and category.',
+      description: 'List claims you can see: your own if you are an employee, your own plus your team\'s if you are a manager, and all company claims for finance managers and admins. Supports filtering by status and category.',
       inputSchema: {
         status: z.enum(CLAIM_STATUSES).optional().describe('Filter by status'),
         category: z.string().optional().describe('Filter by category'),

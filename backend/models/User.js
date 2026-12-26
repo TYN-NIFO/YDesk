@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
+import { ROLES, primaryRole, normalizeRoles } from '../lib/roles.js';
 
 const userSchema = new mongoose.Schema({
   // Basic identity fields
@@ -29,10 +30,12 @@ const userSchema = new mongoose.Schema({
     type: String,
     required: true
   },
-  role: {
-    type: String,
-    enum: ['employee', 'supervisor', 'finance_manager', 'admin', 'executive'],
-    default: 'employee'
+  // One account, several roles. `employee` is always one of them (see the pre-validate hook below), so a Manager,
+  // HR, Finance or Admin user can also log their own time, leave and expenses. An empty list means the account has
+  // no current role (an old retired role) and cannot sign in.
+  roles: {
+    type: [{ type: String, enum: ROLES }],
+    default: ['employee']
   },
   supervisorLevel: {
     type: Number,
@@ -58,6 +61,8 @@ const userSchema = new mongoose.Schema({
     ref: 'User'
   },
   tokenVersion: { type: Number, default: 0 },
+  // Set when this account was merged into another one (the person's main account). It stays for the record and cannot sign in.
+  mergedInto: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   lastLoginAt: {
     type: Date
   },
@@ -114,10 +119,26 @@ const userSchema = new mongoose.Schema({
 });
 
 // Index for efficient queries
-userSchema.index({ role: 1, isActive: 1 });
+userSchema.index({ roles: 1, isActive: 1 });
 userSchema.index({ assignedSupervisor1: 1 });
 userSchema.index({ assignedSupervisor2: 1 });
 userSchema.index({ resetPasswordToken: 1 });
+
+// `employee` is always included when the account has any role. An empty list stays empty (a retired role).
+userSchema.pre('validate', function (next) {
+  // Only adds `employee` and removes duplicates. A value that is not a role is left for the enum check to reject.
+  if (this.roles?.length) {
+    const list = [...new Set(this.roles)];
+    this.roles = list.includes('employee') ? list : ['employee', ...list];
+  }
+  next();
+});
+
+// `role` is the one label to show for a person (their highest role). Setting it gives the account that role plus
+// `employee`, so older code and API clients that send a single role keep working. The checks use `roles`.
+userSchema.virtual('role')
+  .get(function () { return primaryRole(this); })
+  .set(function (value) { this.roles = normalizeRoles(value); });
 
 // Virtual for password (not stored)
 userSchema.virtual('password').set(function(password) {
@@ -131,7 +152,8 @@ userSchema.methods.checkPassword = function(password) {
 
 // Method to get public profile
 userSchema.methods.toPublicJSON = function() {
-  const user = this.toObject();
+  const user = this.toObject({ virtuals: true });
+  delete user.id;
   delete user.passwordHash;
   delete user.resetPasswordToken;
   delete user.resetPasswordExpires;
