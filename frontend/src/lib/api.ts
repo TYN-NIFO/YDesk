@@ -1,5 +1,6 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 import { RootState } from './store';
+import { codedMessage } from './errorCodes';
 
 // Base query with authentication
 const baseQuery = fetchBaseQuery({
@@ -25,11 +26,21 @@ const baseQueryWithReauth = async (args: any, queryApi: any, extraOptions: any) 
     const token = await authService.refreshToken();
     if (token) result = await baseQuery(args, queryApi, extraOptions);
   }
+  // An error with a code reads "TS-001: A day cannot have more than 24 hours." wherever the screens show it.
+  const data = result.error?.data as any;
+  if (data?.errorCode && data.error) result = { ...result, error: { ...result.error, data: { ...data, error: codedMessage(data) } } } as typeof result;
   return result;
 };
 
+// A holiday change shows on every calendar: the holiday list, leave screens and the timesheet weeks all refresh.
+const HOLIDAY_TAGS: ('Holidays' | 'Leaves' | 'Timesheet')[] = ['Holidays', 'Leaves', 'Timesheet'];
+
 export const api = createApi({
   baseQuery: baseQueryWithReauth,
+  // Screens that stay open pick up other people's changes (a new holiday, a decision) when the person returns to the tab.
+  refetchOnFocus: true,
+  refetchOnReconnect: true,
+  keepUnusedDataFor: 30,
   tagTypes: ['Claims', 'Policy', 'Users', 'Leaves', 'Holidays', 'Grievances', 'Clients', 'Projects', 'Activities', 'Timesheet'],
   endpoints: (builder) => ({
     // Authentication
@@ -425,7 +436,7 @@ export const api = createApi({
         method: 'POST',
         body: holiday,
       }),
-      invalidatesTags: ['Holidays'],
+      invalidatesTags: HOLIDAY_TAGS,
     }),
     updateHoliday: builder.mutation({
       query: ({ id, ...holiday }) => ({
@@ -433,14 +444,14 @@ export const api = createApi({
         method: 'PUT',
         body: holiday,
       }),
-      invalidatesTags: ['Holidays'],
+      invalidatesTags: HOLIDAY_TAGS,
     }),
     deleteHoliday: builder.mutation({
       query: (id: string) => ({
         url: `/holidays/${id}`,
         method: 'DELETE',
       }),
-      invalidatesTags: ['Holidays'],
+      invalidatesTags: HOLIDAY_TAGS,
     }),
 
     // Timesheet lists: clients, projects and activities (admins manage, everyone reads active ones)
@@ -570,6 +581,13 @@ export const api = createApi({
       }),
       invalidatesTags: ['Users'],
     }),
+    activateUser: builder.mutation({
+      query: (id: string) => ({
+        url: `/users/${id}/activate`,
+        method: 'PATCH',
+      }),
+      invalidatesTags: ['Users'],
+    }),
     resetUserPassword: builder.mutation({
       query: ({ id, password }) => ({
         url: `/users/${id}/reset-password`,
@@ -627,6 +645,7 @@ export const {
   useCreateUserMutation,
   useUpdateUserMutation,
   useDeactivateUserMutation,
+  useActivateUserMutation,
   useResetUserPasswordMutation,
   useDeleteUserMutation,
   // Leaves

@@ -32,6 +32,8 @@ import swaggerUi from 'swagger-ui-express';
 import swaggerSpec from './config/swagger.js';
 
 import checkRoute from './routes/checkRoute.js';
+import errorCodeRoutes from './routes/errorCodeRoutes.js';
+import { errorCodeMiddleware, seedErrorCodes } from './services/errorCodes.js';
 
 // Import middleware
 import { auth } from './middleware/auth.js';
@@ -249,6 +251,8 @@ app.get('/api/health', (req, res) => {
 });
 
 // API Routes
+// Every refusal under /api that matches an error code carries the code and the wording HR manages (BRD 5.8).
+app.use('/api', errorCodeMiddleware);
 app.use('/api/jobs', createWeeklySummaryJobRouter());
 app.use('/api/jobs', createWorklogJobRouter());
 app.use('/api/auth', authRoutes);
@@ -266,6 +270,7 @@ app.use('/api/grievances', grievanceRoutes);
 app.use('/api/feedback', grievanceRoutes);
 app.use('/api/policy', policyRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/error-codes', errorCodeRoutes);
 
 // MCP (Model Context Protocol) endpoint for AI assistants, with OAuth sign-in
 // for connectors. Render sets RENDER_EXTERNAL_URL; PUBLIC_API_URL overrides it.
@@ -364,6 +369,7 @@ const startServer = async () => {
     await connectDB();
     const converted = await migrateRolesToArray();
     if (converted) console.log(`Roles: ${converted} account(s) moved to the roles list`);
+    await seedErrorCodes();
 
     server = app.listen(PORT, () => {
       console.log(`🚀 Server running on port ${PORT}`);

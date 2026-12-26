@@ -494,11 +494,12 @@ const ROLES = ['employee', 'manager', 'finance', 'admin', 'hr'];
 const X = '000000000000000000000000';
 // [method, path, roles that pass the role gate]
 const ROUTES = [
-  ['GET', '/api/users', ['admin']],
-  ['GET', '/api/users/managers', ['admin']], // renamed from /supervisors with the Manager role
-  ['POST', '/api/users', ['admin']],
-  ['PATCH', `/api/users/${X}`, ['admin']],
-  ['PATCH', `/api/users/${X}/deactivate`, ['admin']],
+  ['GET', '/api/users', ['hr', 'admin']], // HR runs people (BRD 5.7)
+  ['GET', '/api/users/managers', ['hr', 'admin']], // renamed from /supervisors with the Manager role
+  ['POST', '/api/users', ['hr', 'admin']],
+  ['PATCH', `/api/users/${X}`, ['hr', 'admin']],
+  ['PATCH', `/api/users/${X}/deactivate`, ['hr', 'admin']],
+  ['PATCH', `/api/users/${X}/activate`, ['hr', 'admin']],
   ['PATCH', `/api/users/${X}/reset-password`, ['admin']],
   ['DELETE', `/api/users/${X}`, ['admin']],
   ['GET', '/api/users/employee-names', ROLES],
@@ -515,13 +516,13 @@ const ROUTES = [
   ['POST', `/api/leaves/${X}/approve`, ['manager', 'hr', 'admin']],
   ['GET', '/api/leaves', ROLES],
   ['GET', '/api/leaves/today', ROLES],
-  ['POST', '/api/holidays', ['admin']],
-  ['PUT', `/api/holidays/${X}`, ['admin']],
-  ['DELETE', `/api/holidays/${X}`, ['admin']],
+  ['POST', '/api/holidays', ['hr', 'admin']],
+  ['PUT', `/api/holidays/${X}`, ['hr', 'admin']],
+  ['DELETE', `/api/holidays/${X}`, ['hr', 'admin']],
   ['GET', '/api/holidays', ROLES],
-  ['POST', '/api/clients', ['admin']], ['PATCH', `/api/clients/${X}`, ['admin']], ['GET', '/api/clients', ROLES],
-  ['POST', '/api/projects', ['admin']], ['PATCH', `/api/projects/${X}`, ['admin']], ['GET', '/api/projects', ROLES],
-  ['POST', '/api/activities', ['admin']], ['PATCH', `/api/activities/${X}`, ['admin']], ['GET', '/api/activities', ROLES],
+  ['POST', '/api/clients', ['hr', 'admin']], ['PATCH', `/api/clients/${X}`, ['hr', 'admin']], ['GET', '/api/clients', ROLES],
+  ['POST', '/api/projects', ['hr', 'admin']], ['PATCH', `/api/projects/${X}`, ['hr', 'admin']], ['GET', '/api/projects', ROLES],
+  ['POST', '/api/activities', ['hr', 'admin']], ['PATCH', `/api/activities/${X}`, ['hr', 'admin']], ['GET', '/api/activities', ROLES],
   ['PUT', '/api/policy', ['admin']],
   ['GET', '/api/policy/history', ['admin']],
   ['GET', '/api/policy/current', ROLES],

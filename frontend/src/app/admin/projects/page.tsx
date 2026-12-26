@@ -3,6 +3,9 @@
 import Pager, { usePaged } from '../../components/ui/Pager';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useSelector } from 'react-redux';
+import { RootState } from '@/lib/store';
+import { hasRole } from '@/lib/roles';
 import toast from 'react-hot-toast';
 import { Briefcase, Plus } from 'lucide-react';
 import AuthWrapper from '../../components/AuthWrapper';
@@ -111,6 +114,7 @@ function Editor({ kind, item, clients, projects, people, onClose }: { kind: Kind
 
 function ProjectsAdmin() {
   const router = useRouter();
+  const isAdmin = hasRole(useSelector((state: RootState) => state.auth.user), 'admin');
   const [kind, setKind] = useState<Kind>('projects');
   const [search, setSearch] = useState('');
   const [showInactive, setShowInactive] = useState(false);
@@ -125,7 +129,7 @@ function ProjectsAdmin() {
   const [updateClient] = useUpdateClientMutation();
   const [updateProject] = useUpdateProjectMutation();
   const [updateActivity] = useUpdateActivityMutation();
-  // Only the Projects tab needs the people list (for the manager picker); admins can read it.
+  // Only the Projects tab needs the people list (for the manager picker); HR and admins can read it.
   const peopleQuery = useGetUsersQuery({ status: 'active' }, { skip: kind !== 'projects' });
   const people: Person[] = useMemo(() => [...(peopleQuery.data || [])].sort((a: Person, b: Person) => a.name.localeCompare(b.name)), [peopleQuery.data]);
 
@@ -164,7 +168,7 @@ function ProjectsAdmin() {
 
   return (
     <div className="ui-page">
-      <PageHeading title="Clients, projects and activities" description="The lists that timesheet entries are booked against." icon={Briefcase} onBack={() => router.push('/admin')}
+      <PageHeading title="Clients, projects and activities" description="The lists that timesheet entries are booked against." icon={Briefcase} onBack={() => router.push(isAdmin ? '/admin' : '/leave-approvals')}
         actions={<button className="ui-button ui-button-primary" onClick={() => setAdding(true)}><Plus size={16} />Add {tab.singular}</button>} />
       <div className="border-b border-gray-200 mb-4">
         <nav className="-mb-px flex gap-6" aria-label="Lists">
@@ -215,5 +219,5 @@ function ProjectsAdmin() {
 }
 
 export default function ProjectsAdminPage() {
-  return <AuthWrapper allowedRoles={['admin']}><ProjectsAdmin /></AuthWrapper>;
+  return <AuthWrapper allowedRoles={['hr', 'admin']}><ProjectsAdmin /></AuthWrapper>;
 }

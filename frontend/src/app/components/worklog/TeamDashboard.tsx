@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import toast from 'react-hot-toast';
-import { Bell, Check, RotateCcw } from 'lucide-react';
+import { Bell, Check, RotateCcw, Users } from 'lucide-react';
 import { Dialog, Field } from '../ui/WorkspaceUI';
 import {
   useDecideLateRequestMutation, useDecideWeeksMutation, useGetBlockersQuery, useGetLateRequestsQuery, useGetSubmittedWeeksQuery, useGetTeamDayQuery, useGetWeekEntriesQuery, useGetWorkloadQuery,
@@ -137,8 +137,8 @@ export default function TeamDashboard() {
   const weeks = useGetSubmittedWeeksQuery('submitted');
   const late = useGetLateRequestsQuery();
   const blockers = useGetBlockersQuery();
-  if ((weeks.error as any)?.status === 404) return <div className={styles.page}><PageTop title="Team" /><p className="text-gray-600">The timesheet is not switched on yet.</p></div>;
-  return <div className={styles.page}><PageTop title="Team" />
+  if ((weeks.error as any)?.status === 404) return <div className={styles.page}><PageTop title="Team" icon={Users} description="Daily updates, requests, blockers and workload for your team." /><p className="text-gray-600">The timesheet is not switched on yet.</p></div>;
+  return <div className={styles.page}><PageTop title="Team" icon={Users} description="Daily updates, requests, blockers and workload for your team." />
     <Tabs label="Team views" value={tab} onChange={setTab} tabs={[{ id: 'today', label: 'Daily updates' }, { id: 'approvals', label: weeks.data?.enabled ? 'Approvals' : 'Requests', count: (weeks.data?.weeks.length || 0) + (late.data?.requests.length || 0) }, { id: 'blockers', label: 'Blockers', count: blockers.data?.blockers.length }, { id: 'workload', label: 'Workload' }]} />
     {tab === 'today' ? <Today /> : tab === 'approvals' ? <Approvals /> : tab === 'blockers' ? <Blockers /> : <Workload />}
   </div>;

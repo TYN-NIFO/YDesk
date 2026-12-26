@@ -221,3 +221,122 @@ select.ui-control { padding-left: 11px; padding-right: 28px; }
  .ui-table-cards .ui-table-td[data-label="Actions"]::before { content: none; }
  .ui-table-cards .ui-table-td :is(button, a) { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
 }
+
+/* ==========================================================================
+   Design system v2: one page width, one header, one summary pattern, one table.
+   Everything below overrides the older rules above so every screen shares it.
+   ========================================================================== */
+:root { --ui-page-max: 1280px; --ui-page-pad: 32px; --ui-gap: 20px; --ui-radius: 14px; --ui-bg: #f5f7fb; }
+body { background: var(--ui-bg); }
+
+/* One content width, aligned with the header's logo and menu. */
+.ui-page { width: min(var(--ui-page-max), 100%); padding: 28px var(--ui-page-pad) 56px; }
+.ui-page-heading { margin-bottom: 24px; }
+.ui-heading-icon, .ui-section-icon { display: none; }
+.ui-heading-title h1, .ui-heading-title h2 { font-size: 24px; font-weight: 700; letter-spacing: -0.4px; }
+.ui-heading-title p { font-size: 14px; margin-top: 4px; }
+@media (max-width: 760px) { :root { --ui-page-pad: 18px; } .ui-page { padding-top: 20px; padding-bottom: 40px; } }
+
+/* Header: brand, workspace switcher and account on one row; the menu underneath. */
+.workspace-topbar { max-width: var(--ui-page-max); padding: 12px var(--ui-page-pad); gap: 20px; justify-content: flex-start; }
+.workspace-topbar .workspace-account { margin-left: auto; }
+.desk-brand { font-size: 22px; }
+.workspace-switcher { display: flex; align-items: center; gap: 6px; padding: 0 0 0 20px; margin: 0; border-left: 1px solid var(--ui-line); }
+.workspace-switcher button { min-height: 34px; padding: 4px 14px; font-size: 13px; font-weight: 600; border-radius: 8px; border: 1px solid transparent; color: var(--ui-muted); background: transparent; }
+.workspace-switcher button:hover { background: #eef2f8; color: var(--ui-ink); }
+.workspace-switcher button[aria-pressed='true'] { background: var(--ui-ink); color: #fff; }
+.workspace-navigation { max-width: var(--ui-page-max); padding: 0 var(--ui-page-pad); gap: 26px; }
+@media (max-width: 760px) {
+  .workspace-topbar { flex-wrap: wrap; padding: 10px var(--ui-page-pad); gap: 10px 12px; }
+  .workspace-switcher { order: 3; flex-basis: 100%; border-left: 0; padding-left: 0; }
+  .workspace-navigation { padding: 0 8px; }
+}
+
+/* Summary rows: equal cards, the same card the Time off screen uses. A row of cards sits 16px above the next row, 24px above the next section. */
+.ui-kpi-grid + .ui-kpi-grid { margin-top: 16px; }
+.ui-kpi-grid + :not(.ui-kpi-grid) { margin-top: 24px; }
+
+/* Semantic tones for icon chips: one colour per meaning, never the only signal (an icon and a label always sit with it). */
+.ui-tone-slate { background: #e7edf6; color: #34507a; }
+.ui-tone-yellow { background: #fff3c4; color: #8a6400; }
+.ui-tone-green { background: #dcf3e4; color: #17703f; }
+.ui-tone-red { background: #fde3e3; color: #b42323; }
+.ui-tone-blue { background: #e1ecfb; color: #2457a6; }
+.ui-tone-purple { background: #ece5fa; color: #5b3fa3; }
+
+/* KPI cards everywhere: compact, number first. */
+.ui-kpi-grid { gap: 16px; }
+.ui-kpi-card { min-height: 96px; padding: 16px 20px; border-radius: 12px; }
+.ui-kpi-value { font-size: 24px; }
+.ui-kpi-label { font-size: 13px; }
+.ui-kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1000px) { .ui-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 380px) { .ui-kpi-grid { grid-template-columns: 1fr; } }
+
+/* Tables: one density, one header, one status look. */
+.ui-table-th { padding: 12px 18px; background: #f5f7fb; font-size: 12px; font-weight: 650; color: #4b5a70; text-transform: uppercase; letter-spacing: 0.04em; }
+.ui-table-td { padding: 12px 18px; font-size: 14px; }
+.ui-table .ui-icon-button, .ui-table .icon-button { min-width: 36px; min-height: 36px; width: 36px; height: 36px; }
+.ui-table tbody tr:hover { background: #f8fafd; }
+.status-badge { font-size: 12px; font-weight: 600; padding: 3px 10px; text-transform: none; letter-spacing: 0; white-space: nowrap; }
+@media (max-width: 760px) { .ui-table .ui-icon-button { min-width: 44px; min-height: 44px; } }
+
+/* Section cards (My claims, Team claims, …) sit one rhythm below the summary. */
+.ui-form-section { border-radius: var(--ui-radius); }
+.ui-section-heading { padding: 22px 24px; }
+.ui-section-heading p { margin-top: 2px; }
+.ui-section-heading h2 { font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
+
+/* Filter bars sit inside their section as a light strip, not a second card. */
+.ui-filterbar { background: #f8fafd; border: 1px solid var(--ui-line); border-radius: 12px; }
+.ui-filterbar-head { min-height: 52px; }
+.ui-filterbar-head h3 { font-size: 14px; font-weight: 650; }
+.ui-filterbar > div + div { border-top: 1px solid var(--ui-line); }
+
+/* Row actions are quiet grey; only the destructive one keeps its colour. */
+.ui-table .ui-icon-button:not(.text-red-600) { color: #5a6b82; }
+.ui-table .ui-icon-button:not(.text-red-600):hover { color: var(--ui-ink); background: #edf1f7; }
+
+/* Never break words mid-letter in table cells; the table scrolls inside its card instead. */
+@media (min-width: 761px) {
+  .ui-table .ui-table-td { overflow-wrap: normal; word-break: normal; }
+  .ui-table .ui-table-td[data-label="Actions"], .ui-table .ui-table-th:last-child { padding-inline: 8px; }
+  .ui-table .ui-table-td[data-label="Category"] { min-width: 110px; }
+}
+/* An odd last card spans the row instead of sitting alone. */
+@media (max-width: 560px) { .ui-kpi-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; } }
+
+/* Pagers inside a section card get the card's side padding. */
+.ui-form-section .ui-pager, .ui-panel .ui-pager { padding-inline: 18px; border-top: 1px solid var(--ui-line); }
+/* Dense tables (finance) keep every column and the actions inside the card. */
+.ui-table-th, .ui-table-td { padding-inline: 14px; }
+.ui-table-th:first-child, .ui-table-td:first-child { padding-left: 20px; }
+.ui-table-th:last-child, .ui-table-td:last-child { padding-right: 20px; }
+.ui-heading-title p { max-width: 90ch; }
+
+/* Phones: icon above text, amounts stay on one line. */
+@media (max-width: 640px) {
+  .ui-kpi-card { flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px; }
+  .ui-kpi-value { font-size: 19px; white-space: nowrap; overflow-wrap: normal; }
+}
+
+/* Compact cards everywhere: smaller KPI cards, tighter section headings. */
+.ui-kpi-card { min-height: 68px; padding: 10px 16px; gap: 12px; border-radius: 10px; box-shadow: none; }
+.ui-kpi-icon { width: 32px; height: 32px; border-radius: 8px; }
+.ui-kpi-icon svg { width: 16px; height: 16px; }
+.ui-kpi-label { font-size: 12px; line-height: 1.3; }
+.ui-kpi-value { font-size: 20px; margin-top: 1px; }
+.ui-kpi-card .text-xs { margin-top: 0; font-size: 11px; }
+.ui-kpi-grid { gap: 12px; }
+.ui-kpi-grid + .ui-kpi-grid { margin-top: 12px; }
+.ui-kpi-grid + :not(.ui-kpi-grid) { margin-top: 16px; }
+.ui-section-heading { padding: 14px 20px; }
+.ui-section-heading h2 { font-size: 17px; }
+.ui-page-heading { margin-bottom: 16px; }
+.ui-heading-title h1, .ui-heading-title h2 { font-size: 22px; }
+.ui-table-th { padding-block: 9px; }
+.ui-table-td { padding-block: 9px; }
+@media (max-width: 640px) {
+  .ui-kpi-card { padding: 10px 12px; gap: 6px; min-height: 0; }
+  .ui-kpi-value { font-size: 17px; }
+}

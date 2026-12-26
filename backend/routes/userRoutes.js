@@ -8,13 +8,14 @@ import {
   createUser,
   updateUser,
   deactivateUser,
+  activateUser,
   deleteUser,
   resetPassword,
   getSupervisors,
   getEmployeeNames,
 } from "../controllers/userController.js";
 import { auth } from "../middleware/auth.js";
-import { requireAdmin, canAccessUser } from "../middleware/rbac.js";
+import { requireAdmin, requireHR, canAccessUser } from "../middleware/rbac.js";
 import { body } from "express-validator";
 import { validateId } from "../middleware/validation.js";
 
@@ -76,7 +77,7 @@ const passwordValidation = [
  *   get:
  *     tags: [User Management]
  *     summary: Get all users
- *     description: Retrieve all users with optional filters (Admin only)
+ *     description: Retrieve all users with optional filters (HR or Admin)
  *     security:
  *       - bearerAuth: []
  *     parameters:
@@ -124,7 +125,7 @@ const passwordValidation = [
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-router.get("/", auth, requireAdmin, getUsers);
+router.get("/", auth, requireHR, getUsers);
 
 /**
  * @swagger
@@ -132,7 +133,7 @@ router.get("/", auth, requireAdmin, getUsers);
  *   get:
  *     tags: [User Management]
  *     summary: Get managers list
- *     description: Get list of users with manager role for assignment (Admin only)
+ *     description: Get list of users with manager role for assignment (HR or Admin)
  *     security:
  *       - bearerAuth: []
  *     responses:
@@ -163,7 +164,7 @@ router.get("/", auth, requireAdmin, getUsers);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-router.get("/managers", auth, requireAdmin, getSupervisors);
+router.get("/managers", auth, requireHR, getSupervisors);
 
 /**
  * @swagger
@@ -262,7 +263,7 @@ router.get("/:id", auth, validateId, canAccessUser, getUserById);
  *   post:
  *     tags: [User Management]
  *     summary: Create new user
- *     description: Create a new user account (Admin only)
+ *     description: Create a new user account (HR or Admin)
  *     security:
  *       - bearerAuth: []
  *     requestBody:
@@ -306,7 +307,7 @@ router.get("/:id", auth, validateId, canAccessUser, getUserById);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-router.post("/", auth, requireAdmin, userValidation, passwordValidation, createUser);
+router.post("/", auth, requireHR, userValidation, passwordValidation, createUser);
 
 /**
  * @swagger
@@ -393,7 +394,7 @@ router.post("/", auth, requireAdmin, userValidation, passwordValidation, createU
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-router.patch("/:id", auth, requireAdmin, validateId, userValidation, updateUser);
+router.patch("/:id", auth, requireHR, validateId, userValidation, updateUser);
 
 /**
  * @swagger
@@ -401,7 +402,7 @@ router.patch("/:id", auth, requireAdmin, validateId, userValidation, updateUser)
  *   patch:
  *     tags: [User Management]
  *     summary: Deactivate user
- *     description: Deactivate a user account (Admin only)
+ *     description: Deactivate a user account (HR or Admin)
  *     security:
  *       - bearerAuth: []
  *     parameters:
@@ -445,7 +446,10 @@ router.patch("/:id", auth, requireAdmin, validateId, userValidation, updateUser)
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-router.patch("/:id/deactivate", auth, requireAdmin, validateId, deactivateUser);
+router.patch("/:id/deactivate", auth, requireHR, validateId, deactivateUser);
+
+// HR and admin can let a deactivated person sign in again (BRD FR-92). Their past entries and leave never went away.
+router.patch("/:id/activate", auth, requireHR, validateId, activateUser);
 
 /**
  * @swagger

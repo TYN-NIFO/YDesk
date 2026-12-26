@@ -22,14 +22,14 @@ const names = data => data.people.map(person => person.name).sort();
 
 test('each screen is limited to the right roles', async () => {
   const { asha, finance, boss, exec, admin } = world;
-  const allowed = { '/team/day': [boss, exec, admin], '/team/weeks': [boss, exec, admin], '/insights': [exec, admin], '/insights/capacity': [exec, admin], '/admin/settings': [admin], '/admin/compliance': [admin], '/admin/history': [admin], '/admin/assignments': [admin] };
+  const allowed = { '/team/day': [boss, admin], '/team/weeks': [boss, admin], '/insights': [admin], '/insights/capacity': [admin], '/admin/settings': [admin], '/admin/compliance': [admin], '/admin/history': [admin], '/admin/assignments': [admin] };
   for (const [path, users] of Object.entries(allowed)) for (const user of [asha, finance, boss, exec, admin]) {
     assert.equal((await call(user, 'GET', `/api/worklog${path}`)).status, users.includes(user) ? 200 : 403, `${user.role} ${path}`);
   }
 });
 
 test('the team day shows only the right people and the right state', async () => {
-  const { boss, otherBoss, asha, ravi, exec } = world;
+  const { boss, otherBoss, asha, ravi, admin } = world;
   await log(asha, today, { hours: 7 });
   await DailyStatus.create({ employeeId: asha._id, date: today, next: 'Ship' });
   let { data } = await call(boss, 'GET', '/api/worklog/team/day');
@@ -37,7 +37,7 @@ test('the team day shows only the right people and the right state', async () =>
   assert.deepEqual(data.people.map(person => person.state), ['updated', 'missing']);
   assert.equal(data.people[0].hours, 7);
   assert.deepEqual(names((await call(otherBoss, 'GET', '/api/worklog/team/day')).data), ['outsider']);
-  assert.equal((await call(exec, 'GET', '/api/worklog/team/day')).data.people.length, 7);
+  assert.equal((await call(admin, 'GET', '/api/worklog/team/day')).data.people.length, 7);
 
   await Leave.create({ employeeId: ravi._id, createdBy: ravi._id, type: 'Planned Leave', startDate: calendarDayStart(today), endDate: calendarDayStart(today), status: 'approved', leaveId: 'L9', reason: 'Private reason' });
   data = (await call(boss, 'GET', '/api/worklog/team/day')).data;
@@ -62,7 +62,8 @@ test('only the right approver decides, returning needs a comment, and nobody app
   assert.deepEqual((await decide(boss, [one, two, own], 'approved')).data, { done: 2, skipped: 1 });
   assert.equal((await decide(boss, [one], 'approved')).status, 409, 'already decided');
   assert.equal((await decide(boss, [one], 'returned', 'Fix Monday')).status, 200, 'an approved week can be reopened');
-  assert.equal((await decide(exec, [own], 'approved')).status, 200);
+  // HR is not an approver of timesheets; an administrator's own week waits for another administrator.
+  assert.equal((await decide(exec, [own], 'approved')).status, 403);
 });
 
 test('late requests are decided only by the right approver', async () => {
@@ -148,13 +149,13 @@ test('company insights total hours and find projects at risk', async () => {
   await log(world.ravi, ago(1), { hours: 3 });
   await log(world.asha, ago(40), { projectId: world.beta._id });
   for (const [user, day] of [[world.asha, 1], [world.ravi, 2]]) await DailyStatus.create({ employeeId: user._id, date: ago(day), blocker: 'Stuck', blockerProjectId: world.alpha._id });
-  const { data } = await call(world.exec, 'GET', '/api/worklog/insights');
+  const { data } = await call(world.admin, 'GET', '/api/worklog/insights');
   assert.equal(data.totalHours, 8);
   assert.deepEqual(data.byDepartment, [{ name: 'Engineering', hours: 5 }, { name: 'Design', hours: 3 }]);
   assert.equal(data.trend.length, 8);
   assert.deepEqual(data.atRisk.map(project => project.name), ['Alpha', 'Beta']);
   assert.match(data.atRisk[1].reasons[0], /No time logged since/);
-  const capacity = (await call(world.exec, 'GET', '/api/worklog/insights/capacity')).data;
+  const capacity = (await call(world.admin, 'GET', '/api/worklog/insights/capacity')).data;
   assert.equal(capacity.weeks.length, 4);
   assert.equal(capacity.people[0].weeks[1].hours, 56);
 });

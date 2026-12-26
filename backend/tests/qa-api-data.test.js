@@ -313,7 +313,7 @@ describe('bad input is answered with 4xx, never 500', () => {
   });
 
   test('creating a holiday with an unparseable date is a 400', async () => {
-    const response = await request('/api/holidays', { user: admin, method: 'POST', body: { name: 'qa07 bad date', date: 'not-a-date' } }); // holidays are admin-only
+    const response = await request('/api/holidays', { user: admin, method: 'POST', body: { name: 'qa07 bad date', date: 'not-a-date' } }); // holidays are for HR and admin
     assert.equal(response.status, 400, `answered ${response.status}`);
   });
 

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSelector } from 'react-redux';
 import toast from 'react-hot-toast';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Cog, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Dialog, Field } from '../ui/WorkspaceUI';
 import CategorySelect from '../CategorySelect';
 import { useGetActivitiesQuery, useGetProjectsQuery } from '@/lib/api';
@@ -192,7 +192,7 @@ export default function TimesheetAdmin() {
   const router = useRouter();
   const [tab, setTab] = useState<TabId>('settings');
   const View = VIEWS[tab];
-  return <div className={styles.page}><PageTop title="Timesheet admin" onBack={() => router.push('/admin')} />
+  return <div className={styles.page}><PageTop title="Timesheet admin" icon={Cog} description="Weeks, locks and corrections for everyone's timesheets." onBack={() => router.push('/admin')} />
     <Tabs label="Timesheet administration" value={tab} onChange={setTab} tabs={[...TABS]} /><View />
   </div>;
 }

@@ -77,7 +77,7 @@ export default function GrievanceDashboard() {
   if (showForm && canShare) {
     return (
       <div className="min-h-screen bg-gray-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="ui-page">
           <GrievanceForm categories={meta?.categories || []} onClose={() => setShowForm(false)} />
         </div>
       </div>
@@ -87,7 +87,7 @@ export default function GrievanceDashboard() {
   if (openId) {
     return (
       <div className="min-h-screen bg-gray-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="ui-page">
           <GrievanceDetail
             grievanceId={openId}
             isHandler={access === 'handler'}
@@ -102,48 +102,37 @@ export default function GrievanceDashboard() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <div className="ui-panel bg-white shadow-sm border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-wrap gap-4 justify-between items-center py-4">
-            <div className="flex items-center space-x-2">
-              <ShieldCheck className="h-8 w-8 text-blue-600" />
-              <div>
-                <h1 className="text-2xl font-bold text-gray-900">Feedback portal</h1>
-                <p className="text-sm text-gray-600">Share ideas, appreciation, or concerns, and follow the response</p>
-              </div>
-            </div>
-            {canShare && <button onClick={() => setShowForm(true)} className="ui-button ui-button-primary">
-              <Plus size={16} />
-              Share feedback
-            </button>}
-          </div>
-        </div>
+      <div className="ui-page !pb-0">
+        <PageHeading
+          title="Feedback portal"
+          description="Share ideas, appreciation, or concerns, and follow the response."
+          icon={ShieldCheck}
+          actions={canShare ? <button onClick={() => setShowForm(true)} className="ui-button ui-button-primary">
+            <Plus size={16} />
+            Share feedback
+          </button> : undefined}
+        />
       </div>
 
       {tabs.length > 1 && (
-        <div className="bg-white border-b border-gray-200">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <nav className="ui-tabs -mb-px flex gap-8 overflow-x-auto" aria-label="Feedback sections">
-              {tabs.map((t) => (
-                <button
-                  key={t.key}
-                  onClick={() => setTab(t.key)}
-                  aria-current={activeTab === t.key ? 'page' : undefined}
-                  className={`ui-tab flex items-center space-x-2 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm transition-colors ${activeTab === t.key
-                    ? 'border-blue-500 text-blue-600'
-                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-                    }`}
-                >
-                  <t.icon className="h-4 w-4" />
-                  <span>{t.label}</span>
-                </button>
-              ))}
-            </nav>
-          </div>
+        <div className="ui-page !py-0">
+          <nav className="ui-tabs flex gap-7 overflow-x-auto border-b border-[var(--ui-line)]" aria-label="Feedback sections">
+            {tabs.map((t) => (
+              <button
+                key={t.key}
+                onClick={() => setTab(t.key)}
+                aria-current={activeTab === t.key ? 'page' : undefined}
+                className={`ui-tab flex items-center space-x-2 whitespace-nowrap border-b-[3px] ${activeTab === t.key ? 'border-blue-500' : 'border-transparent'}`}
+              >
+                <t.icon className="h-4 w-4" />
+                <span>{t.label}</span>
+              </button>
+            ))}
+          </nav>
         </div>
       )}
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="ui-page">
         {activeTab === null ? (
           <p className="text-sm text-gray-600" role="status">{meta ? 'Your role login does not handle feedback. Share feedback with your employee login.' : 'Loading…'}</p>
         ) : activeTab === 'summary' && access ? (

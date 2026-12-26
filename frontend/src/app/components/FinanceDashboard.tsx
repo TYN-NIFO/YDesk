@@ -30,6 +30,7 @@ import { categoryMaster } from '@/lib/categoryMaster';
 import { parseClaimStats } from '@/lib/claimStats';
 import { formatCurrency } from '@/lib/currencyConverter';
 import ClaimAmountBreakdown from './ClaimAmountBreakdown';
+import KpiRow from './ui/KpiRow';
 import TravelGuidelines from './TravelGuidelines';
 
 export default function FinanceDashboard() {
@@ -204,9 +205,9 @@ export default function FinanceDashboard() {
     <div className="min-h-screen bg-gray-50">
       <div className="ui-page !pb-0"><PageHeading title="Finance workspace" description="Review expenses, manage payments and export reports." icon={CreditCard} actions={<><button className="ui-button ui-button-secondary" onClick={() => handleDownloadClaims('submitted')}><Download size={16} />Export pending</button><button className="ui-button ui-button-secondary" onClick={() => handleDownloadClaims('finance_approved')}><Download size={16} />Export approved</button><button className="ui-button ui-button-secondary" onClick={() => handleDownloadClaims()}><Download size={16} />Export all</button></>} /></div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="ui-page !pt-0">
         {/* Navigation Tabs */}
-        <div className="bg-white border-b border-gray-200 mb-8">
+        <div className="border-b border-gray-200 mb-6">
           <nav className="ui-tabs -mb-px flex flex-wrap md:flex-nowrap gap-6 md:overflow-x-auto" aria-label="Finance sections">
             {[
               { key: 'claims' as const, label: 'Claims', icon: FileText },
@@ -234,51 +235,31 @@ export default function FinanceDashboard() {
           <>
             {/* Stats */}
             {!statsLoading && stats && (
-              <div className="ui-kpi-grid mb-8">
-                <div className="ui-kpi-card">
-                  <span className="ui-kpi-icon bg-blue-100 text-blue-600"><FileText size={18} /></span>
-                  <div className="ui-kpi-body">
-                    <p className="ui-kpi-label">Total Claims</p>
-                    <p className="ui-kpi-value">{stats.totalClaims || 0}</p>
-                  </div>
-                </div>
-                <div className="ui-kpi-card">
-                  <span className="ui-kpi-icon bg-purple-100 text-purple-600"><DollarSign size={18} /></span>
-                  <div className="ui-kpi-body">
-                    <p className="ui-kpi-label">Total Amount</p>
-                    <p className="ui-kpi-value">{formatCurrency(stats.totalAmount || 0, 'INR')}</p>
-                  </div>
-                </div>
-                <div className="ui-kpi-card">
-                  <span className="ui-kpi-icon bg-green-100 text-green-600"><CheckCircle size={18} /></span>
-                  <div className="ui-kpi-body">
-                    <p className="ui-kpi-label">Paid Claims</p>
-                    <p className="ui-kpi-value">{getStatusCount('paid')}</p>
-                  </div>
-                </div>
-                <div className="ui-kpi-card">
-                  <span className="ui-kpi-icon bg-yellow-100 text-yellow-600"><Clock size={18} /></span>
-                  <div className="ui-kpi-body">
-                    <p className="ui-kpi-label">Pending Claims</p>
-                    <p className="ui-kpi-value">{getStatusCount('submitted')}</p>
-                  </div>
-                </div>
+              <div className="space-y-5 mb-6">
+                <KpiRow
+                  kpis={[
+                    { label: 'Total claims', value: stats.totalClaims || 0, icon: FileText, tone: 'slate' },
+                    { label: 'Awaiting review', value: getStatusCount('submitted'), icon: Clock, tone: 'yellow' },
+                    { label: 'Approved by finance', value: parsedStats.financeApprovedCount, icon: CheckCircle, tone: 'blue' },
+                    { label: 'Paid claims', value: getStatusCount('paid'), icon: CreditCard, tone: 'green' },
+                  ]}
+                />
+                <ClaimAmountBreakdown includeTotal stats={parsedStats} />
               </div>
             )}
 
-            {!statsLoading && stats && (
-              <ClaimAmountBreakdown stats={parsedStats} className="mb-8" />
-            )}
-
             {/* Filters + Claims List */}
-            <div className="ui-panel bg-white shadow overflow-hidden sm:rounded-md">
-              <div className="px-4 py-5 sm:px-6 space-y-4">
-                <div>
-                  <h2 className="text-lg font-medium text-gray-900">Claims Requiring Financial Review</h2>
-                  <p className="mt-1 text-sm text-gray-500">
-                    Review and approve claims for first approval, or mark approved claims as paid
-                  </p>
+            <section className="ui-form-section">
+              <div className="ui-section-heading">
+                <div className="ui-section-title">
+                  <span className="ui-section-icon"><FileText size={18} /></span>
+                  <div>
+                    <h2>Claims requiring financial review</h2>
+                    <p>Review and approve claims for first approval, or mark approved claims as paid</p>
+                  </div>
                 </div>
+              </div>
+              <div className="px-6 py-4">
                 <FilterBar
                   onFiltersChange={setFilters}
                   categories={categoryNames}
@@ -288,7 +269,7 @@ export default function FinanceDashboard() {
                   showDateFilter={true}
                 />
               </div>
-              <div className="border-t border-gray-200">
+              <div className="border-t border-[var(--ui-line)]">
                 {claimsLoading ? (
                   <div className="text-center py-8">
                     <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div>
@@ -309,7 +290,7 @@ export default function FinanceDashboard() {
                   />
                 )}
               </div>
-            </div>
+            </section>
           </>
         )}
 

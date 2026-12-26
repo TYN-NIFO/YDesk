@@ -356,7 +356,8 @@ const saveRows = async (req, res, built, via, retry) => {
     const checked = await check(req.user._id, built.rows);
     const result = report(checked.rows, dryRun);
     if (dryRun) return res.json(result);
-    if (!result.ok) return res.status(422).json({ ...result, error: `Nothing was saved. ${retry}` });
+    // TS-005: the first wrong row is named in the message; the full list is in `errors` and `rows`.
+    if (!result.ok) return res.status(422).json({ ...result, error: `Nothing was saved. ${retry}`, errorCode: 'TS-005', errorParams: { row: result.errors[0].row, reason: result.errors[0].message }, hint: retry });
 
     // Save, remembering what we did so a failure part-way can be undone.
     const created = [];
