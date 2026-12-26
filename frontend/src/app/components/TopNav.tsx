@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useDispatch, useSelector } from 'react-redux';
 import { LayoutDashboard, CalendarDays, FilePlus2, ShieldCheck, Clock, Settings, LogOut, Users, Briefcase, ClipboardList, Receipt } from 'lucide-react';
 import { RootState } from '@/lib/store';
+import { useGetTimesheetStatusQuery } from '@/lib/api';
 import authService from '@/lib/authService';
 import { setWorkspace } from '@/lib/slices/authSlice';
 import { hasRole, homeFor, roleLabels, workspacesOf, workspacesForPath, WORKSPACE_LABELS, Workspace } from '@/lib/roles';
@@ -23,6 +24,8 @@ export default function TopNav() {
   const seesAll = hasRole(user, 'admin', 'finance_manager');
   const managed = useGetProjectProgressListQuery({}, { skip: !user || !isAuthenticated || seesAll });
   const showProjects = seesAll || (managed.data?.items?.length ?? 0) > 0;
+  // The timesheet link shows only once the server has switched the timesheet on.
+  const { data: timesheet } = useGetTimesheetStatusQuery(undefined, { skip: !isAuthenticated });
   const available = workspacesOf(user);
   const current: Workspace = (available as string[]).includes(workspace) ? (workspace as Workspace) : 'me';
 
@@ -42,7 +45,7 @@ export default function TopNav() {
       { href: '/submit-claim', label: 'New expense', icon: FilePlus2 },
       { href: '/leave-dashboard', label: 'Time off', icon: CalendarDays },
       { href: '/feedback', label: 'Feedback', icon: ShieldCheck },
-      { href: '/timesheet', label: 'Timesheet', icon: Clock }
+      ...(timesheet?.enabled ? [{ href: '/timesheet', label: 'Timesheet', icon: Clock }] : [])
     ],
     // Managers approve their team's leave first, then the final approver decides.
     manager: [

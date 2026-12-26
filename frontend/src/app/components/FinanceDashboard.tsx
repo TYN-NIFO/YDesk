@@ -27,6 +27,8 @@ import FinanceApprovalModal from './FinanceApprovalModal';
 import PaymentModal from './PaymentModal';
 import FilterBar, { FilterState } from './FilterBar';
 import { categoryMaster } from '@/lib/categoryMaster';
+import { parseClaimStats } from '@/lib/claimStats';
+import ClaimAmountBreakdown from './ClaimAmountBreakdown';
 import TravelGuidelines from './TravelGuidelines';
 
 export default function FinanceDashboard() {
@@ -38,6 +40,7 @@ export default function FinanceDashboard() {
   const router = useRouter();
   const [financeApprove] = useFinanceApproveMutation();
   const [markPaid] = useMarkPaidMutation();
+  const parsedStats = parseClaimStats(stats);
   const getStatusCount = (status: string) =>
     stats?.statusStats?.find((item: { _id: string }) => item._id === status)?.count || 0;
 
@@ -202,7 +205,7 @@ export default function FinanceDashboard() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Navigation Tabs */}
         <div className="bg-white border-b border-gray-200 mb-8">
-          <nav className="-mb-px flex gap-6 overflow-x-auto whitespace-nowrap">
+          <nav className="ui-tabs -mb-px flex gap-6 overflow-x-auto whitespace-nowrap">
             {[
               { key: 'claims' as const, label: 'Claims', icon: FileText },
               { key: 'travel-guidelines' as const, label: 'Travel Guidelines', icon: Plane },
@@ -257,6 +260,10 @@ export default function FinanceDashboard() {
                   </div>
                 </div>
               </div>
+            )}
+
+            {!statsLoading && stats && (
+              <ClaimAmountBreakdown stats={parsedStats} className="mb-8" />
             )}
 
             {/* Filters + Claims List */}

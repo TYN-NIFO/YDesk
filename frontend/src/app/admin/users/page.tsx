@@ -722,7 +722,7 @@ export default function UserManagement() {
       <div className="w-full">
         {/* Header */}
         <header className="bg-white shadow-sm border-b">
-          <div className="flex items-center justify-between px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
             <div className="flex items-center h-16">
               <Link
                 href="/admin"
@@ -731,7 +731,7 @@ export default function UserManagement() {
               >
                 <ArrowLeft className="h-6 w-6" />
               </Link>
-              <h1 className="ml-4 text-2xl font-bold text-gray-900">User Management</h1>
+              <h1 className="ml-2 sm:ml-4 text-lg leading-tight sm:text-2xl font-bold text-gray-900">User Management</h1>
             </div>
             <button
               onClick={(e) => {
@@ -740,7 +740,7 @@ export default function UserManagement() {
                 console.log('Add User button clicked');
                 openDrawer('create');
               }}
-              className="ui-button ui-button-primary bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 flex items-center"
+              className="ui-button ui-button-primary flex-shrink-0 !whitespace-nowrap bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 flex items-center"
             >
               <Plus className="h-4 w-4 mr-2" />
               Add User
@@ -759,7 +759,7 @@ export default function UserManagement() {
             </div>
             <div className="border-t border-gray-200">
               <div className="overflow-x-auto">
-                <table className="ui-table min-w-full divide-y divide-gray-200">
+                <table className="ui-table ui-table-cards min-w-full divide-y divide-gray-200">
                   <thead className="ui-table-head bg-gray-50">
                     <tr>
                       <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
@@ -795,13 +795,13 @@ export default function UserManagement() {
                           e.stopPropagation();
                         }}
                       >
-                        <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                        <td data-label="Name" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                           {user.name}
                         </td>
-                        <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        <td data-label="Email" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                           {user.email}
                         </td>
-                        <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        <td data-label="Role" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                           <span className="inline-flex flex-wrap gap-1">
                             {(user.roles?.length ? user.roles : [user.role]).filter(role => role !== 'employee' || (user.roles?.length ?? 1) <= 1).map(role => (
                               <span key={role} className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${role === 'admin' ? 'bg-red-100 text-red-800' : role === 'hr' ? 'bg-amber-100 text-amber-800' : role === 'finance_manager' ? 'bg-purple-100 text-purple-800' : role === 'manager' ? 'bg-green-100 text-green-800' : 'bg-blue-100 text-blue-800'}`}>
@@ -810,19 +810,19 @@ export default function UserManagement() {
                             ))}
                           </span>
                         </td>
-                        <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        <td data-label="Department" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                           {user.department || 'N/A'}
                         </td>
-                        <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        <td data-label="Status" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                           <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${user.isActive ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
                             }`}>
                             {user.isActive ? 'Active' : 'Inactive'}
                           </span>
                         </td>
-                        <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        <td data-label="Created" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                           {new Date(user.createdAt).toLocaleDateString()}
                         </td>
-                        <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium">
+                        <td data-label="Actions" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium">
                           <div className="flex items-center space-x-2">
                             <button
                               onClick={(e) => {

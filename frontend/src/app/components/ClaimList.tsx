@@ -342,7 +342,7 @@ export default function ClaimList({
         </button>
       </div>
       <div className="overflow-x-auto">
-        <table className="ui-table w-full divide-y divide-gray-200">
+        <table className="ui-table ui-table-cards w-full divide-y divide-gray-200">
         <thead className="ui-table-head bg-gray-50">
           <tr>
             <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
@@ -385,11 +385,11 @@ export default function ClaimList({
             const firstLineItem = getFirstLineItem(claim);
             return (
               <tr key={claim._id} className="hover:bg-gray-50">
-                <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                <td data-label="Claim ID" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                   {claim._id.slice(-8)}
                 </td>
                 {showEmployeeName && (
-                  <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                  <td data-label="Employee" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                     <div>
                       <div className="font-medium text-gray-900">
                         {claim.employeeId?.name || "Unknown Employee"}
@@ -401,21 +401,21 @@ export default function ClaimList({
                   </td>
                 )}
 
-                <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                <td data-label="Category" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                   {claim.category}
                 </td>
-                <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                <td data-label="Expense date" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                   {firstLineItem
                     ? format(new Date(firstLineItem.date), "MMM dd, yyyy")
                     : "N/A"}
                 </td>
-                <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                <td data-label="Amount" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                   ₹{claim.grandTotal?.toLocaleString() || "0"}
                 </td>
                 {/* <td className="px-6 py-4 text-sm text-gray-500 max-w-xs truncate">
                   {firstLineItem?.description || 'N/A'}
                 </td> */}
-                <td className="ui-table-td px-6 py-4 whitespace-nowrap">
+                <td data-label="Status" className="ui-table-td px-6 py-4 whitespace-nowrap">
                   <div className="flex items-center">
                     {getStatusIcon(claim.status)}
                     <span
@@ -441,12 +441,12 @@ export default function ClaimList({
                     );
                   })()}
                 </td> */}
-                <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                <td data-label="Claim date" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                   {claim.createdAt
                     ? format(new Date(claim.createdAt), "MMM dd, yyyy")
                     : "N/A"}
                 </td>
-                <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium">
+                <td data-label="Actions" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium">
                   <div className="flex items-center space-x-2">
                     <button
                       onClick={() => handleViewClaim(claim._id)}

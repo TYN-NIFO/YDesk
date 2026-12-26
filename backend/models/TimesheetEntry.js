@@ -20,8 +20,8 @@ const timesheetEntrySchema = new mongoose.Schema({
 }, { timestamps: true });
 
 // The entry key: the same employee, day, project, activity and task is always one entry (BRD FR-23).
+// It also serves the employee + day lookups.
 timesheetEntrySchema.index({ employeeId: 1, date: 1, projectId: 1, activityId: 1, taskRef: 1 }, { unique: true });
-timesheetEntrySchema.index({ employeeId: 1, date: 1 });
 timesheetEntrySchema.index({ projectId: 1, date: 1 });
 
 export default mongoose.model('TimesheetEntry', timesheetEntrySchema);

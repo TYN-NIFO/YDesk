@@ -11,7 +11,7 @@ import { hasRole } from '../lib/roles.js';
 // Everyone signed in can read the active ones; only administrators change them.
 // Nothing is ever deleted: an item is deactivated and stays on old entries (BRD FR-03).
 
-const MAX_PAGE_SIZE = 200;
+const MAX_PAGE_SIZE = 1000; // the screens load whole lists, so keep the number of requests low
 const objectId = z.string().refine(value => mongoose.isValidObjectId(value), 'Invalid id');
 const name = z.string().trim().min(1, 'Name is required').max(120);
 // The code is optional. An empty code is stored as "no code" and never clashes with another.

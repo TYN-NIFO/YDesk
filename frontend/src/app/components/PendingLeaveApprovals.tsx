@@ -113,7 +113,7 @@ export default function PendingLeaveApprovals() {
         </h2>
         <button
           onClick={() => refetch()}
-          className="text-blue-600 hover:text-blue-800 text-sm font-medium"
+          className="min-h-[44px] px-2 text-blue-600 hover:text-blue-800 text-sm font-medium"
         >
           Refresh
         </button>
@@ -123,9 +123,9 @@ export default function PendingLeaveApprovals() {
         <ul className="divide-y divide-gray-200">
           {leaves.map((leave: any) => (
             <li key={leave._id} className="px-6 py-4 hover:bg-gray-50">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center space-x-3">
+                  <div className="flex items-start sm:items-center space-x-3">
                     <div className="flex-shrink-0">
                       <div className="h-10 w-10 rounded-full bg-gray-300 flex items-center justify-center">
                         <span className="text-sm font-medium text-gray-700">
@@ -134,7 +134,7 @@ export default function PendingLeaveApprovals() {
                       </div>
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center space-x-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <p className="text-sm font-medium text-gray-900 truncate">
                           {leave.employeeId?.name}
                         </p>
@@ -151,7 +151,7 @@ export default function PendingLeaveApprovals() {
                           {leave.step === 'final' ? (isApprovedByManager(leave) ? 'Approved by Manager · final approval' : 'No Manager · final approval') : 'Your approval'}
                         </span>
                       </div>
-                      <div className="flex items-center space-x-4 mt-1">
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1">
                         <p className="text-sm text-gray-600">
                           {formatDate(leave.startDate)} - {formatDate(leave.endDate)}
                         </p>
@@ -163,7 +163,7 @@ export default function PendingLeaveApprovals() {
                         </p>
                       </div>
                       {leave.reason && (
-                        <p className="text-sm text-gray-600 mt-1 truncate">
+                        <p className="text-sm text-gray-600 mt-1 break-words sm:truncate">
                           Reason: {leave.reason}
                         </p>
                       )}
@@ -175,7 +175,7 @@ export default function PendingLeaveApprovals() {
                 <div className="flex-shrink-0 flex space-x-2">
                   <button
                     onClick={() => handleApprove(leave)}
-                    className="ui-button ui-button-primary bg-blue-600 text-white px-3 py-1 rounded-md text-sm font-medium hover:bg-blue-700 transition-colors"
+                    className="ui-button ui-button-primary w-full sm:w-auto bg-blue-600 text-white px-3 py-1 rounded-md text-sm font-medium hover:bg-blue-700 transition-colors"
                   >
                     Review
                   </button>

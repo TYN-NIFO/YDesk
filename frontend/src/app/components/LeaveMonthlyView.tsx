@@ -251,7 +251,7 @@ export default function LeaveMonthlyView({
             {leaves.map((leave: any) => (
               <li key={leave._id} className="px-6 py-4">
                 <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex-1 min-w-0">
+                  <div className="min-w-0 w-full sm:w-auto sm:flex-1">
                     <div className="flex items-center space-x-3 mb-2">
                       <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getTypeColor(leave.type)}`}>
                         {leave.type}
@@ -302,10 +302,10 @@ export default function LeaveMonthlyView({
                   </div>
 
                   {isCurrentUser && canChangeLeave(leave) && (
-                    <div className="flex-shrink-0 flex space-x-2">
+                    <div className="ml-auto flex-shrink-0 flex space-x-2">
                       <button
                         onClick={() => handleEdit(leave)}
-                        className="text-blue-600 hover:text-blue-800 text-sm font-medium"
+                        className="min-h-[44px] min-w-[44px] text-blue-600 hover:text-blue-800 text-sm font-medium"
                       >
                         Edit
                       </button>

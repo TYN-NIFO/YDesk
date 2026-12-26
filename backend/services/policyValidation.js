@@ -1,5 +1,5 @@
 import Policy from "../models/Policy.js";
-import { validCategories, validBusinessUnits } from "../lib/categoryMaster.js";
+import { validCategories, acceptedBusinessUnits } from "../lib/categoryMaster.js";
 import { exchangeRates } from "./exchangeRates.js";
 
 const money = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
@@ -31,7 +31,7 @@ export const validateAgainstPolicy = async (data, policy, { checkDocuments = tru
   const add = (code, message, level = 'error') => violations.push({ code, message, level });
   const categories = policy.claimCategories?.length ? policy.claimCategories : validCategories;
   if (!categories.includes(data.category)) add('INVALID_CATEGORY', 'Choose an active expense category');
-  if (!validBusinessUnits.includes(data.businessUnit)) add('INVALID_BUSINESS_UNIT', 'Choose a valid business unit');
+  if (!acceptedBusinessUnits.includes(data.businessUnit)) add('INVALID_BUSINESS_UNIT', 'Choose a valid business unit');
   if (!Array.isArray(data.lineItems) || !data.lineItems.length || data.lineItems.length > 15) {
     add('INVALID_ITEMS', 'Provide between 1 and 15 expense line items');
   } else {

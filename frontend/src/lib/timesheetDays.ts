@@ -4,7 +4,8 @@ export const istToday = () => new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOS
 export const addDays = (day: string, count: number) => { const date = new Date(`${day}T00:00:00Z`); date.setUTCDate(date.getUTCDate() + count); return date.toISOString().slice(0, 10); };
 export const weekStart = (day: string) => addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7)); // Monday
 export const show = (day: string, options: Intl.DateTimeFormatOptions) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-IN', { timeZone: 'UTC', ...options });
-export const hoursText = (hours: number) => `${Math.round(hours * 100) / 100}`;
+export const roundHours = (hours: number) => Math.round(hours * 100) / 100;
+export const hoursText = (hours: number) => `${roundHours(hours)}`;
 export const daysBetween = (from: string, to: string) => Math.round((new Date(`${to}T00:00:00Z`).getTime() - new Date(`${from}T00:00:00Z`).getTime()) / 86400000);
 export const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(new Date(`${value}T00:00:00Z`).getTime());
 

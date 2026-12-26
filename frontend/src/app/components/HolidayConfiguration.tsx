@@ -109,7 +109,7 @@ export default function HolidaysManager() {
 
     return (
         <div className="ui-panel bg-white shadow overflow-hidden sm:rounded-lg">
-            <div className="px-4 py-5 sm:px-6 flex justify-between items-center border-b border-gray-200">
+            <div className="px-4 py-5 sm:px-6 flex flex-wrap justify-between items-center gap-4 border-b border-gray-200">
                 <div>
                     <h3 className="text-lg leading-6 font-medium text-gray-900 flex items-center">
                         <Calendar className="mr-2 h-5 w-5 text-gray-400" />
@@ -119,11 +119,11 @@ export default function HolidaysManager() {
                         Configure normal and flexible holidays.
                     </p>
                 </div>
-                <div className="flex items-center space-x-4">
+                <div className="flex items-center gap-4">
                     <select
                         value={selectedYear}
                         onChange={(e) => setSelectedYear(parseInt(e.target.value))}
-                        className="ui-control border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm p-2 bg-gray-50 border"
+                        className="ui-control !w-auto border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm p-2 bg-gray-50 border"
                     >
                         {Array.from({ length: 11 }, (_, i) => currentYear - 5 + i).map((year) => (
                             <option key={year} value={year}>
@@ -148,7 +148,7 @@ export default function HolidaysManager() {
                     </div>
                 ) : holidayData && holidayData.length > 0 ? (
                     <div className="overflow-x-auto">
-                        <table className="ui-table min-w-full divide-y divide-gray-200 border border-gray-100 rounded-lg">
+                        <table className="ui-table ui-table-cards min-w-full divide-y divide-gray-200 border border-gray-100 rounded-lg">
                             <thead className="ui-table-head bg-gray-50">
                                 <tr>
                                     <th scope="col" className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
@@ -165,7 +165,7 @@ export default function HolidaysManager() {
                             <tbody className="bg-white divide-y divide-gray-200">
                                 {holidays.map((holiday: any) => (
                                     <tr key={holiday._id} className="hover:bg-gray-50">
-                                        <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                                        <td data-label="Date" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                                             {new Date(holiday.date).toLocaleDateString('en-US', {
                                                 weekday: 'short',
                                                 month: 'short',
@@ -173,7 +173,7 @@ export default function HolidaysManager() {
                                                 year: 'numeric'
                                             })}
                                         </td>
-                                        <td className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 border-l border-r border-gray-100">
+                                        <td data-label="Holiday name" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 border-l border-r border-gray-100">
                                             <div className="flex items-center space-x-2">
                                                 <span>{holiday.name}</span>
                                                 {holiday.isFlexi && (
@@ -183,21 +183,23 @@ export default function HolidaysManager() {
                                                 )}
                                             </div>
                                         </td>
-                                        <td className="ui-table-td px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                                        <td data-label="Actions" className="ui-table-td px-6 py-4 whitespace-nowrap text-right text-sm font-medium"><div>
                                             <button
+                                                aria-label={`Edit ${holiday.name}`}
                                                 onClick={() => handleOpenModal(holiday)}
                                                 className="text-blue-600 hover:text-blue-900 mr-4 transition-colors"
                                             >
                                                 <Edit className="h-4 w-4 inline" />
                                             </button>
                                             <button
+                                                aria-label={`Delete ${holiday.name}`}
                                                 onClick={() => handleDeleteClick(holiday._id)}
                                                 disabled={isDeleting}
                                                 className="ui-icon-button text-red-600 hover:text-red-900 disabled:opacity-50 transition-colors"
                                             >
                                                 <Trash2 className="h-4 w-4 inline" />
                                             </button>
-                                        </td>
+                                        </div></td>
                                     </tr>
                                 ))}
                             </tbody>

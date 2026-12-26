@@ -123,7 +123,7 @@ export default function GrievanceDashboard() {
       {tabs.length > 1 && (
         <div className="bg-white border-b border-gray-200">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <nav className="-mb-px flex space-x-8 overflow-x-auto" aria-label="Feedback sections">
+            <nav className="ui-tabs -mb-px flex gap-8 overflow-x-auto" aria-label="Feedback sections">
               {tabs.map((t) => (
                 <button
                   key={t.key}
@@ -283,7 +283,7 @@ function GrievanceList({ scope, categories, onOpen }: { scope: 'mine' | 'all'; c
         </div>
       ) : (
         <div className="overflow-x-auto">
-          <table className="ui-table min-w-full divide-y divide-gray-200 text-sm">
+          <table className="ui-table ui-table-cards min-w-full divide-y divide-gray-200 text-sm">
             <thead className="ui-table-head bg-gray-50">
               <tr>
                 <th className="ui-table-th px-4 py-3 text-left font-medium text-gray-500 uppercase text-xs">ID</th>
@@ -297,14 +297,14 @@ function GrievanceList({ scope, categories, onOpen }: { scope: 'mine' | 'all'; c
             <tbody className="divide-y divide-gray-200 bg-white">
               {grievances.map((g: any) => (
                 <tr key={g.grievanceId} onClick={() => onOpen(g.grievanceId)} className="hover:bg-gray-50 cursor-pointer">
-                  <td className="ui-table-td px-4 py-3 font-mono text-xs whitespace-nowrap">
+                  <td data-label="ID" className="ui-table-td px-4 py-3 font-mono text-xs whitespace-nowrap">
                     <button onClick={(e) => { e.stopPropagation(); onOpen(g.grievanceId); }} className="text-blue-600 hover:underline">{g.grievanceId}</button>
                   </td>
-                  {scope === 'all' && <td className="ui-table-td px-4 py-3 whitespace-nowrap">{g.employeeId?.name || '—'}</td>}
-                  <td className="ui-table-td px-4 py-3 whitespace-nowrap"><span className="block capitalize text-xs text-gray-500 mb-1">{g.feedbackType || "concern"}</span>{g.category}</td>
-                  <td className="ui-table-td px-4 py-3 max-w-xs truncate">{g.subject}</td>
-                  <td className="ui-table-td px-4 py-3"><StatusBadge status={g.status} /></td>
-                  <td className="ui-table-td px-4 py-3 whitespace-nowrap">{formatDate(g.createdAt)}</td>
+                  {scope === 'all' && <td data-label="Raised by" className="ui-table-td px-4 py-3 whitespace-nowrap">{g.employeeId?.name || '—'}</td>}
+                  <td data-label="Type / category" className="ui-table-td px-4 py-3 whitespace-nowrap"><div><span className="block capitalize text-xs text-gray-500 mb-1">{g.feedbackType || "concern"}</span>{g.category}</div></td>
+                  <td data-label="Subject" className="ui-table-td px-4 py-3 max-w-xs truncate">{g.subject}</td>
+                  <td data-label="Status" className="ui-table-td px-4 py-3"><StatusBadge status={g.status} /></td>
+                  <td data-label="Raised on" className="ui-table-td px-4 py-3 whitespace-nowrap">{formatDate(g.createdAt)}</td>
                 </tr>
               ))}
             </tbody>
@@ -520,7 +520,7 @@ function GrievanceSummary({ onOpen }: { onOpen?: (id: string) => void }) {
             <p className="card-body text-sm text-gray-500">Nothing open.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="ui-table min-w-full text-sm">
+              <table className="ui-table ui-table-cards min-w-full text-sm">
                 <thead className="ui-table-head bg-gray-50">
                   <tr>
                     <th className="ui-table-th px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">ID</th>
@@ -532,12 +532,12 @@ function GrievanceSummary({ onOpen }: { onOpen?: (id: string) => void }) {
                 <tbody className="divide-y divide-gray-200">
                   {data.open.map((g: any) => (
                     <tr key={g.grievanceId}>
-                      <td className="ui-table-td px-4 py-2 font-mono text-xs whitespace-nowrap">
+                      <td data-label="ID" className="ui-table-td px-4 py-2 font-mono text-xs whitespace-nowrap">
                         {onOpen ? <button onClick={() => onOpen(g.grievanceId)} className="text-blue-600 hover:underline">{g.grievanceId}</button> : g.grievanceId}
                       </td>
-                      <td className="ui-table-td px-4 py-2 whitespace-nowrap">{g.category}</td>
-                      <td className="ui-table-td px-4 py-2"><StatusBadge status={g.status} /></td>
-                      <td className={`ui-table-td ${`px-4 py-2 text-right whitespace-nowrap ${g.ageDays > 14 ? 'text-red-600 font-medium' : 'text-gray-700'}`}`}>{g.ageDays} d</td>
+                      <td data-label="Category" className="ui-table-td px-4 py-2 whitespace-nowrap">{g.category}</td>
+                      <td data-label="Status" className="ui-table-td px-4 py-2"><StatusBadge status={g.status} /></td>
+                      <td data-label="Age" className={`ui-table-td ${`px-4 py-2 text-right whitespace-nowrap ${g.ageDays > 14 ? 'text-red-600 font-medium' : 'text-gray-700'}`}`}>{g.ageDays} d</td>
                     </tr>
                   ))}
                 </tbody>

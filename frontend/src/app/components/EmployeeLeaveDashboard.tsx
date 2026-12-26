@@ -191,7 +191,7 @@ export default function EmployeeLeaveDashboard({ userId, forceView }: EmployeeLe
               <button
                 aria-pressed={viewMode === 'calendar'}
                 onClick={() => setViewMode('calendar')}
-                className={`flex items-center px-3 py-2 rounded-md text-sm font-medium transition-colors ${viewMode === 'calendar'
+                className={`flex items-center min-h-[44px] px-3 py-2 rounded-md text-sm font-medium transition-colors ${viewMode === 'calendar'
                   ? 'bg-blue-100 text-blue-700'
                   : 'text-gray-500 hover:text-gray-700'
                   }`}

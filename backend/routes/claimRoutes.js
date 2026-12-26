@@ -14,6 +14,8 @@ import {
   getCurrentPolicy,
 } from "../services/policyValidation.js";
 import storageService from "../services/storage.js";
+import { decodeFileName } from "../services/uploadNames.js";
+import { businessUnitLabel } from "../lib/categoryMaster.js";
 import { prepareClaimUpdate, assertCanAttach, fileAssignment } from "../services/claimSecurity.js";
 import { createAuditLog } from "../controllers/authController.js";
 import {
@@ -38,10 +40,11 @@ const upload = multer({
   storage: multer.memoryStorage(),
   limits: {
     fileSize: 4 * 1024 * 1024, // 4MB limit for Vercel free tier compatibility
-    files: 10, // Max 10 files per request
+    files: 45, // 15 expense lines with up to 3 receipts each, as the claim form allows
     fieldSize: 4 * 1024 * 1024, // 4MB field size limit
   },
   fileFilter: (req, file, cb) => {
+    file.originalname = decodeFileName(file.originalname);
     debug("Multer processing file:", {
       originalname: file.originalname,
       mimetype: file.mimetype,
@@ -83,7 +86,7 @@ const upload = multer({
  *               claimData:
  *                 type: string
  *                 description: JSON string containing claim data
- *                 example: '{"businessUnit":"Coinnovation","category":"Travel","lineItems":[{"date":"2024-01-15","subCategory":"Meals","description":"Business lunch","amount":1500,"gstTotal":270}]}'
+ *                 example: '{"businessUnit":"Client Space Travel","category":"Travel","lineItems":[{"date":"2024-01-15","subCategory":"Meals","description":"Business lunch","amount":1500,"gstTotal":270}]}'
  *               fileMapping:
  *                 type: string
  *                 description: JSON string mapping files to line items
@@ -136,6 +139,7 @@ router.post("/", auth, upload.array("files", 50), async (req, res) => {
     const fileMapping = JSON.parse(req.body.fileMapping || "{}");
     claimData.employeeId = req.user._id;
     claimData.createdBy = req.user._id;
+    claimData.businessUnit = businessUnitLabel(claimData.businessUnit); // older clients may still send the old name
 
     debug("Claim creation request:", {
       body: req.body,
@@ -233,7 +237,8 @@ router.post("/", auth, upload.array("files", 50), async (req, res) => {
     }
 
     const finalValidation = await validateAgainstPolicy(claimData, policy);
-    if (!finalValidation.isValid) return res.status(400).json({ error: "Validation failed", violations: finalValidation.violations });
+    // Only blocking errors are reported; warnings (e.g. soft cap overruns) don't stop a claim.
+    if (!finalValidation.isValid) return res.status(400).json({ error: "Validation failed", violations: finalValidation.violations.filter((v) => v.level === "error") });
     claimData.policyVersion = policy.version;
     claimData.violations = finalValidation.violations;
 
@@ -434,7 +439,7 @@ router.get("/export", auth, async (req, res) => {
         employee: claim.employeeId?.name || "Unknown",
         department: claim.employeeId?.department || "Unknown",
         category: claim.category,
-        businessUnit: claim.businessUnit,
+        businessUnit: businessUnitLabel(claim.businessUnit),
         purpose: claim.purpose || "",
         status: claim.status,
         lineItems: claim.lineItems?.length || 0,
@@ -536,7 +541,7 @@ router.get("/stats", auth, async (req, res) => {
         $group: {
           _id: "$status",
           count: { $sum: 1 },
-          totalAmount: { $sum: "$grandTotal" },
+          totalAmount: { $sum: { $ifNull: ["$grandTotal", 0] } },
         },
       },
     ]);
@@ -544,13 +549,32 @@ router.get("/stats", auth, async (req, res) => {
     const totalClaims = await Claim.countDocuments(filter);
     const totalAmount = await Claim.aggregate([
       { $match: filter },
-      { $group: { _id: null, total: { $sum: "$grandTotal" } } },
+      {
+        $group: {
+          _id: null,
+          total: { $sum: { $ifNull: ["$grandTotal", 0] } },
+        },
+      },
     ]);
+
+    const roundCurrency = (value) =>
+      Math.round((Number(value) || 0) * 100) / 100;
+    const amountFor = (status) =>
+      roundCurrency(stats.find((item) => item._id === status)?.totalAmount || 0);
+    const totalClaimed = roundCurrency(totalAmount[0]?.total || 0);
 
     res.json({
       statusStats: stats,
       totalClaims,
-      totalAmount: totalAmount[0]?.total || 0,
+      totalAmount: totalClaimed,
+      amountSummary: {
+        totalClaimed,
+        awaitingReview: amountFor("submitted"),
+        approvedByFinance: amountFor("finance_approved"),
+        paid: amountFor("paid"),
+        rejected: amountFor("rejected"),
+        done: amountFor("done"),
+      },
     });
   } catch (error) {
     console.error("Get stats error:", error);
@@ -856,7 +880,8 @@ router.patch(
       // existingClaim is already available from canAccessClaim middleware
 
       const finalValidation = await validateAgainstPolicy({ ...mergedData, ...updateData }, policy);
-      if (!finalValidation.isValid) return res.status(400).json({ error: "Validation failed", violations: finalValidation.violations });
+      // Only blocking errors are reported; warnings (e.g. soft cap overruns) don't stop an edit.
+      if (!finalValidation.isValid) return res.status(400).json({ error: "Validation failed", violations: finalValidation.violations.filter((v) => v.level === "error") });
       updateData.policyVersion = policy.version;
       updateData.violations = finalValidation.violations;
 

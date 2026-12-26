@@ -84,15 +84,18 @@ test('date rules use the India calendar and the edit window', withWindow(7, () =
 test('the timesheet stays switched off until it is enabled, and needs a login', async () => {
   assert.equal((await request('/api/timesheets')).status, 401);
   process.env.TIMESHEET_ENABLED = 'false';
-  try { assert.equal((await request('/api/timesheets', { user: employee })).status, 404); } finally { process.env.TIMESHEET_ENABLED = 'true'; }
+  try {
+    assert.equal((await request('/api/timesheets', { user: employee })).status, 404);
+    assert.deepEqual(await json(await request('/api/timesheets/status', { user: employee })), { enabled: false }, 'the menu can ask whether it is on');
+  } finally { process.env.TIMESHEET_ENABLED = 'true'; }
   assert.equal((await request('/api/timesheets', { user: employee })).status, 200);
+  assert.deepEqual(await json(await request('/api/timesheets/status', { user: employee })), { enabled: true });
 });
 
 test('an employee adds, lists, edits and deletes their own entries', async () => {
   const created = await add({ hours: 3.5 });
   assert.equal(created.status, 201);
-  const { created: isNew, entry } = await json(created);
-  assert.equal(isNew, true);
+  const { entry } = await json(created);
   assert.equal(entry.source, 'web');
   assert.equal(entry.version, 1);
   assert.equal(entry.project.name, 'Alpha');
@@ -115,6 +118,9 @@ test('an employee adds, lists, edits and deletes their own entries', async () =>
   assert.equal(after.version, 2);
 
   assert.equal((await request(`/api/timesheets/${second.entry._id}`, { user: employee, method: 'DELETE' })).status, 200);
+  const gone = await request(`/api/timesheets/${second.entry._id}`, { user: employee, method: 'PATCH', body: { version: 1, hours: 1 } });
+  assert.equal(gone.status, 404);
+  assert.equal((await json(gone)).code, 'ENTRY_DELETED');
   assert.equal(await TimesheetEntry.countDocuments({ employeeId: employee._id, date: today() }), 1);
   await TimesheetEntry.deleteMany({});
 });
@@ -165,19 +171,41 @@ test('a day can never go over 24 hours', async () => {
   await TimesheetEntry.deleteMany({});
 });
 
-test('writing the same entry twice updates it and never duplicates it', async () => {
-  const first = await add({ hours: 2, taskRef: 'OP-7' });
-  assert.equal(first.status, 201);
-  const again = await add({ hours: 3, taskRef: 'OP-7', description: 'Corrected note' });
-  assert.equal(again.status, 200);
+test('adding the same entry twice never duplicates it or replaces it silently', async () => {
+  const first = await json(await add({ hours: 2, taskRef: 'OP-7', description: 'Morning work' }));
+  const again = await add({ hours: 3, taskRef: 'OP-7', description: 'Afternoon work' });
+  assert.equal(again.status, 409);
   const body = await json(again);
-  assert.equal(body.created, false);
-  assert.equal(body.entry.hours, 3);
-  assert.equal(body.entry.version, 2);
-  assert.equal(await TimesheetEntry.countDocuments(), 1);
+  assert.equal(body.code, 'ENTRY_EXISTS');
+  assert.equal(body.current._id, first.entry._id);
+  assert.equal(body.current.description, 'Morning work', 'the caller is shown what is already there');
+  assert.equal(body.current.project.name, 'Alpha');
+  const stored = await TimesheetEntry.find();
+  assert.deepEqual(stored.map(entry => [entry.hours, entry.description]), [[2, 'Morning work']], 'nothing was overwritten');
+  // Combining goes through an ordinary edit, with the version just received.
+  const combined = await request(`/api/timesheets/${body.current._id}`, { user: employee, method: 'PATCH', body: { version: body.current.version, hours: 5, description: 'Morning work\nAfternoon work' } });
+  assert.equal(combined.status, 200);
   // A different task on the same project and activity is a different entry.
   assert.equal((await add({ hours: 1, taskRef: 'OP-8' })).status, 201);
   assert.equal(await TimesheetEntry.countDocuments(), 2);
+  await TimesheetEntry.deleteMany({});
+});
+
+test('two identical saves at the same moment keep exactly one entry', async () => {
+  await TimesheetEntry.init();
+  const statuses = (await Promise.all([add({ hours: 2 }), add({ hours: 2 })])).map(response => response.status).sort();
+  assert.deepEqual(statuses, [201, 409]);
+  assert.equal(await TimesheetEntry.countDocuments(), 1);
+  await TimesheetEntry.deleteMany({});
+});
+
+test('an entry stays editable after its activity is moved to another project', async () => {
+  const moving = await Activity.create({ name: 'Moving', projectId: project._id });
+  const { entry } = await json(await add({ activityId: String(moving._id), hours: 2 }));
+  await Activity.updateOne({ _id: moving._id }, { projectId: otherProject._id });
+  const body = { version: 1, projectId: String(project._id), activityId: String(moving._id), hours: 3 };
+  assert.equal((await request(`/api/timesheets/${entry._id}`, { user: employee, method: 'PATCH', body })).status, 200);
+  assert.equal((await add({ activityId: String(moving._id), taskRef: 'new' })).status, 400, 'it cannot be picked for new work');
   await TimesheetEntry.deleteMany({});
 });
 
@@ -189,7 +217,10 @@ test('edits need the current version, so stale writes are refused', async () => 
   assert.equal((await patch({ version: 1, hours: 3 })).status, 200);
   const stale = await patch({ version: 1, hours: 4 });
   assert.equal(stale.status, 409);
-  assert.match((await json(stale)).error, /changed elsewhere/);
+  const conflict = await json(stale);
+  assert.equal(conflict.code, 'VERSION_CONFLICT');
+  assert.equal(conflict.current.hours, 3);
+  assert.equal((await patch({ version: conflict.current.version, hours: 3 })).status, 200, 'the answer carries what is needed to save again');
   assert.equal((await TimesheetEntry.findById(entry._id)).hours, 3);
 
   // Moving an entry onto another entry's key is refused rather than merged.
@@ -231,6 +262,7 @@ test('entries outside the edit window cannot be changed or deleted', withWindow(
 }));
 
 test('the list range is checked', withWindow(7, async () => {
+  for (const day of ['garbage', '2026-13-01']) assert.equal((await request(`/api/timesheets?to=${day}`, { user: employee })).status, 400, `to=${day}`);
   assert.equal((await request('/api/timesheets?from=2026-13-01', { user: employee })).status, 400);
   assert.equal((await request('/api/timesheets?from=2026-12-10&to=2026-12-01', { user: employee })).status, 400);
   assert.equal((await request('/api/timesheets?from=2026-01-01&to=2026-12-31', { user: employee })).status, 400);

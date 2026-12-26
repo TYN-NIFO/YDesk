@@ -500,6 +500,9 @@ export const api = createApi({
     }),
 
     // Timesheet entries of the signed-in employee
+    getTimesheetStatus: builder.query<{ enabled: boolean }, void>({
+      query: () => '/timesheets/status',
+    }),
     getTimesheet: builder.query({
       query: (params = {}) => ({ url: '/timesheets', params }),
       providesTags: ['Timesheet'],
@@ -677,6 +680,7 @@ export const {
   useUpdateActivityMutation,
 
   // Timesheet
+  useGetTimesheetStatusQuery,
   useGetTimesheetQuery,
   useGetTimesheetSummaryQuery,
   useGetEmployeeTimesheetQuery,

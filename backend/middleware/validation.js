@@ -64,7 +64,7 @@ export const validateUser = [
 // Claim validation
 export const validateClaim = [
   body('businessUnit')
-    .isIn(['Coinnovation', 'General'])
+    .isIn(['Client Space Travel', 'General', 'Coinnovation']) // 'Coinnovation' is the legacy name
     .withMessage('Invalid business unit'),
   body('category')
     .trim()

@@ -26,6 +26,9 @@ const TABS: { id: Kind; label: string; singular: string; hint: string }[] = [
   { id: 'activities', label: 'Activities', singular: 'activity', hint: 'The kind of work done. An activity with no project is shared by every project.' },
 ];
 
+const LIST_LIMIT = 1000; // the server's maximum; search and filters below work on the whole list
+const NONE: Item[] = [];
+
 const errorText = (error: any, fallback: string) => error?.data?.error || fallback;
 
 function Editor({ kind, item, clients, projects, people, onClose }: { kind: Kind; item: Item | null; clients: Item[]; projects: Item[]; people: Person[]; onClose: () => void }) {
@@ -79,7 +82,7 @@ function Editor({ kind, item, clients, projects, people, onClose }: { kind: Kind
         <Field label="Code" htmlFor="md-code" hint="Optional. A short reference such as TYN-HR. If you add one, it must be unique."><input id="md-code" className="ui-control" value={code} onChange={event => setCode(event.target.value)} maxLength={40} /></Field>
         {kind === 'projects' && <>
           <Field label="Client" htmlFor="md-client"><select id="md-client" className="ui-control" value={clientId} onChange={event => setClientId(event.target.value)}>
-            <option value="">No client</option>{clients.map(client => <option key={client._id} value={client._id}>{client.name}</option>)}
+            <option value="">No client</option>{clients.map(client => <option key={client._id} value={client._id}>{client.name}{client.active ? '' : ' (inactive)'}</option>)}
           </select></Field>
           <Field label="Project manager" htmlFor="md-manager" hint="Optional. A manager. They see this project's progress, their team's daily reports, and approve their team's leave."><select id="md-manager" className="ui-control" value={managerId} onChange={event => setManagerId(event.target.value)}>
             <option value="">No manager</option>
@@ -114,7 +117,8 @@ function ProjectsAdmin() {
   const [category, setCategory] = useState('');
   const [editing, setEditing] = useState<Item | null>(null);
   const [adding, setAdding] = useState(false);
-  const params = { includeInactive: showInactive ? 'true' : 'false', limit: 200 };
+  // Inactive items are always loaded, so a project still shows the name of a client that was switched off.
+  const params = { includeInactive: 'true', limit: LIST_LIMIT };
   const clientsQuery = useGetClientsQuery(params);
   const projectsQuery = useGetProjectsQuery(params);
   const activitiesQuery = useGetActivitiesQuery(params);
@@ -125,9 +129,9 @@ function ProjectsAdmin() {
   const peopleQuery = useGetUsersQuery({ status: 'active' }, { skip: kind !== 'projects' });
   const people: Person[] = useMemo(() => [...(peopleQuery.data || [])].sort((a: Person, b: Person) => a.name.localeCompare(b.name)), [peopleQuery.data]);
 
-  const clients: Item[] = clientsQuery.data?.items || [];
-  const projects: Item[] = projectsQuery.data?.items || [];
-  const activities: Item[] = activitiesQuery.data?.items || [];
+  const clients: Item[] = clientsQuery.data?.items || NONE;
+  const projects: Item[] = projectsQuery.data?.items || NONE;
+  const activities: Item[] = activitiesQuery.data?.items || NONE;
   const clientName = useMemo(() => new Map(clients.map(client => [client._id, client.name])), [clients]);
   const projectName = useMemo(() => new Map(projects.map(project => [project._id, project.name])), [projects]);
   const tab = TABS.find(entry => entry.id === kind)!;
@@ -137,19 +141,24 @@ function ProjectsAdmin() {
   const categorised = kind !== 'clients';
   const present = new Set(all.map(row => categoryOf(row).key));
   const rows = all
+    .filter(row => showInactive || row.active)
     .filter(row => !search.trim() || `${row.name} ${row.code || ''}`.toLowerCase().includes(search.trim().toLowerCase()))
     .filter(row => !categorised || !category || categoryOf(row).key === category)
     .sort((a, b) => categorised ? (CATEGORIES.findIndex(c => c.key === categoryOf(a).key) - CATEGORIES.findIndex(c => c.key === categoryOf(b).key)) || a.name.localeCompare(b.name) : 0);
   const { visible: pageRows, pager } = usePaged(rows, 20, `${kind}|${search}|${category}|${showInactive}`);
   const truncated = (query.data?.total || 0) > (query.data?.items?.length || 0);
 
+  const [changing, setChanging] = useState<string | null>(null);
   const toggle = async (row: Item) => {
+    setChanging(row._id);
     const update = { clients: updateClient, projects: updateProject, activities: updateActivity }[kind] as any;
     try {
       await update({ id: row._id, active: !row.active }).unwrap();
       toast.success(`${row.name} ${row.active ? 'deactivated' : 'activated'}`);
     } catch (error) {
       toast.error(errorText(error, 'Could not change the status'));
+    } finally {
+      setChanging(null);
     }
   };
 
@@ -171,10 +180,10 @@ function ProjectsAdmin() {
         <label className="flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" checked={showInactive} onChange={event => setShowInactive(event.target.checked)} />Show inactive</label>
         <span className="text-sm text-gray-500">{rows.length} shown</span>
       </div>
-      {truncated && <p className="text-sm text-amber-700 mb-3" role="status">Showing the first {query.data?.items?.length} of {query.data?.total}. Use search to narrow the list.</p>}
+      {truncated && <p className="text-sm text-amber-700 mb-3" role="status">Showing the first {query.data?.items?.length} of {query.data?.total}. Deactivated items count too.</p>}
       <div className="ui-panel bg-white shadow overflow-x-auto sm:rounded-md">
         {query.isLoading ? <p className="p-6 text-sm text-gray-500">Loading…</p> : query.isError ? <p className="p-6 text-sm text-red-600" role="alert">Could not load the {tab.label.toLowerCase()}.</p> : rows.length === 0 ? <p className="p-6 text-sm text-gray-500">No {tab.label.toLowerCase()} found.</p> : (
-          <table className="ui-table min-w-full divide-y divide-gray-200">
+          <table className="ui-table ui-table-cards min-w-full divide-y divide-gray-200">
             <thead className="ui-table-head bg-gray-50"><tr>
               <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Name</th>
               {categorised && <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Category</th>}
@@ -186,21 +195,21 @@ function ProjectsAdmin() {
             </tr></thead>
             <tbody className="bg-white divide-y divide-gray-200">{pageRows.map(row => (
               <tr key={row._id} className={row.active ? '' : 'opacity-60'}>
-                <td className="ui-table-td px-6 py-3 text-sm font-medium text-gray-900">{row.name}</td>
-                {categorised && <td className="ui-table-td px-6 py-3 text-sm"><CategoryChip item={row} /></td>}
-                <td className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.code || '—'}</td>
-                {kind === 'projects' && <><td className="ui-table-td px-6 py-3 text-sm text-gray-600">{(row.clientId && clientName.get(row.clientId)) || '—'}</td><td className="ui-table-td px-6 py-3 text-sm">{row.manager ? <span className="text-gray-900">{row.manager.name || 'Unknown'}</span> : <span className="text-amber-600">Not assigned</span>}</td><td className="ui-table-td px-6 py-3 text-sm text-gray-600" title={(row.members || []).map(member => member.name).filter(Boolean).join(", ")}>{(row.memberIds || []).length ? `${row.memberIds!.length} people` : "—"}</td><td className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.openProjectId || '—'}</td></>}
-                {kind === 'activities' && <td className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.projectId ? (projectName.get(row.projectId) || '—') : 'All projects'}</td>}
-                <td className="ui-table-td px-6 py-3 text-sm">{row.active ? 'Active' : 'Inactive'}</td>
-                <td className="ui-table-td px-6 py-3 text-sm text-right whitespace-nowrap">
+                <td data-label="Name" className="ui-table-td px-6 py-3 text-sm font-medium text-gray-900">{row.name}</td>
+                {categorised && <td data-label="Category" className="ui-table-td px-6 py-3 text-sm"><CategoryChip item={row} /></td>}
+                <td data-label="Code" className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.code || '—'}</td>
+                {kind === 'projects' && <><td data-label="Client" className="ui-table-td px-6 py-3 text-sm text-gray-600">{(row.clientId && clientName.get(row.clientId)) || '—'}</td><td data-label="Manager" className="ui-table-td px-6 py-3 text-sm">{row.manager ? <span className="text-gray-900">{row.manager.name || 'Unknown'}</span> : <span className="text-amber-600">Not assigned</span>}</td><td data-label="Team" className="ui-table-td px-6 py-3 text-sm text-gray-600" title={(row.members || []).map(member => member.name).filter(Boolean).join(", ")}>{(row.memberIds || []).length ? `${row.memberIds!.length} people` : "—"}</td><td data-label="OpenProject" className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.openProjectId || '—'}</td></>}
+                {kind === 'activities' && <td data-label="Project" className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.projectId ? (projectName.get(row.projectId) || '—') : 'All projects'}</td>}
+                <td data-label="Status" className="ui-table-td px-6 py-3 text-sm">{row.active ? 'Active' : 'Inactive'}</td>
+                <td data-label="Actions" className="ui-table-td px-6 py-3 text-sm text-right whitespace-nowrap"><div>
                   <button className="ui-button ui-button-secondary mr-2" onClick={() => setEditing(row)}>Edit</button>
-                  <button className="ui-button ui-button-secondary" onClick={() => toggle(row)}>{row.active ? 'Deactivate' : 'Activate'}</button>
-                </td>
+                  <button className="ui-button ui-button-secondary" disabled={changing === row._id} onClick={() => toggle(row)}>{row.active ? 'Deactivate' : 'Activate'}</button>
+                </div></td>
               </tr>))}</tbody>
           </table>)}
       </div>
       <Pager {...pager} label={tab.label.toLowerCase()} />
-      {(adding || editing) && <Editor key={editing?._id || 'new'} kind={kind} item={editing} clients={clients} projects={projects.filter(project => project.active)} people={people} onClose={() => { setAdding(false); setEditing(null); }} />}
+      {(adding || editing) && <Editor key={editing?._id || 'new'} kind={kind} item={editing} clients={clients.filter(client => client.active || client._id === editing?.clientId)} projects={projects.filter(project => project.active || project._id === editing?.projectId)} people={people} onClose={() => { setAdding(false); setEditing(null); }} />}
     </div>
   );
 }
