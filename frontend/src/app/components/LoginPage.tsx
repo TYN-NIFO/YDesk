@@ -7,7 +7,7 @@ import { useSelector } from 'react-redux';
 import { ArrowRight, Eye, EyeOff, FileText, CalendarDays, ShieldCheck, Loader2 } from 'lucide-react';
 import { RootState } from '@/lib/store';
 import authService from '@/lib/authService';
-import { roleConfig } from '@/lib/roles';
+import { homeFor } from '@/lib/roles';
 import { beginGoogleSignIn } from '@/lib/googleSignIn';
 
 export default function LoginPage() {
@@ -19,9 +19,9 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [googleEnabled, setGoogleEnabled] = useState(false);
-  const destination = (role: string) => roleConfig(role).home;
+  const destination = (person: Parameters<typeof homeFor>[0]) => homeFor(person);
 
-  useEffect(() => { if (isAuthenticated && user) router.replace(destination(user.role)); }, [isAuthenticated, user, router]);
+  useEffect(() => { if (isAuthenticated && user) router.replace(destination(user)); }, [isAuthenticated, user, router]);
   useEffect(() => {
     const controller = new AbortController();
     fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'}/auth/google/config`, { signal: controller.signal })
@@ -44,7 +44,7 @@ export default function LoginPage() {
       const result = await authService.authenticate({ email: email.trim(), password });
       authService.setupAutoRefresh();
       const next = new URLSearchParams(window.location.search).get('next');
-      router.replace(next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\') ? next : destination(result.user.role));
+      router.replace(next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\') ? next : destination(result.user));
     } catch (failure: any) { setError(failure.message || 'Could not sign in. Please try again.'); }
     finally { setBusy(false); }
   };

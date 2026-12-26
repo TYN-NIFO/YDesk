@@ -39,7 +39,7 @@ before(async () => {
     return user.save();
   };
 
-  supervisor = await makeUser('supervisor', 'supervisor-stats');
+  supervisor = await makeUser('manager', 'manager-stats');
   employee = await makeUser('employee', 'employee-stats');
   subordinate = await makeUser('employee', 'subordinate-stats', {
     assignedSupervisor1: supervisor._id,

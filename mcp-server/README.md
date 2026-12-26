@@ -12,7 +12,7 @@ Users authenticate via individual accounts. The MCP server and backend Express m
 | Role | Permitted Actions |
 | :--- | :--- |
 | **`employee`** | Submit claims with receipt attachments, view own claims, view claim details, view company expense policies. |
-| **`supervisor`** | Employee actions + view team member claims. |
+| **`manager`** | Employee actions + view team member claims. |
 | **`finance_manager`** | Full company claim management, finance approval, mark as paid / settled, view analytics & stats. |
 | **`admin`** | Full access to all actions, policies, and claims. |
 

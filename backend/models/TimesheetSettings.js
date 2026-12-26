@@ -12,7 +12,7 @@ const timesheetSettingsSchema = new mongoose.Schema({
   // Days before this never count as missing, so the days before go-live are not held against anyone.
   trackingFrom: { type: String, match: /^\d{4}-\d{2}-\d{2}$/, default: null },
   // Roles that are not expected to fill in a timesheet.
-  exemptRoles: { type: [String], default: ['executive'] },
+  exemptRoles: { type: [String], default: ['hr'] }, // former executives are HR now and were exempt before
   // Off: hours count as soon as they are logged. On: people submit each week and an approver decides on it.
   weeklyApproval: { type: Boolean, default: false },
   updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null }

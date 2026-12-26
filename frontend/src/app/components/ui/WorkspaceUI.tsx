@@ -34,8 +34,8 @@ export function Field({ label, htmlFor, hint, error, required, children }: {
   return <div className="ui-field"><label htmlFor={htmlFor}>{label}{required && <span aria-hidden="true" className="ui-required"> *</span>}</label>{children}{error ? <p className="ui-field-error" role="alert">{error}</p> : hint && <p className="ui-field-hint">{hint}</p>}</div>;
 }
 
-export function Dialog({ title, description, onClose, busy = false, wide = false, children, showHeader = true }: {
-  title: string; description?: string; onClose: () => void; busy?: boolean; wide?: boolean; showHeader?: boolean; children: ReactNode;
+export function Dialog({ title, description, onClose, busy = false, wide = false, extraWide = false, children, showHeader = true }: {
+  title: string; description?: string; onClose: () => void; busy?: boolean; wide?: boolean; extraWide?: boolean; showHeader?: boolean; children: ReactNode;
 }) {
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
@@ -65,7 +65,7 @@ export function Dialog({ title, description, onClose, busy = false, wide = false
   }, []);
   if (typeof document === 'undefined') return null;
   return createPortal(<div className="ui-dialog-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !busy) onClose(); }}>
-    <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-busy={busy} tabIndex={-1} className={`ui-dialog ${wide ? 'ui-dialog-wide' : ''}`}>
+    <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-busy={busy} tabIndex={-1} className={`ui-dialog ${wide ? 'ui-dialog-wide' : ''} ${extraWide ? 'ui-dialog-xwide' : ''}`}>
       {showHeader ? <div className="ui-dialog-header"><div><h2 id={titleId}>{title}</h2>{description && <p>{description}</p>}</div><button type="button" aria-label="Close dialog" onClick={onClose} disabled={busy} className="ui-icon-button"><X size={20} /></button></div> : <h2 id={titleId} className="sr-only">{title}</h2>}
       <div className="ui-dialog-body">{children}</div>
     </div>

@@ -5,6 +5,8 @@ import { Dialog } from "./ui/WorkspaceUI";
 import { useState } from 'react';
 import { useApproveLeaveMutation } from '@/lib/api';
 import toast from 'react-hot-toast';
+import LeaveHours from './LeaveHours';
+import { isApprovedByManager, managerApprovalNote } from '@/lib/leaveStage';
 
 interface LeaveApprovalModalProps {
   leave: any;
@@ -126,6 +128,19 @@ export default function LeaveApprovalModal({
                 </div>
               )}
 
+              {isApprovedByManager(leave) && (
+                <div className="md:col-span-2">
+                  <p className="text-sm font-medium text-gray-500">Manager</p>
+                  <p className="text-sm text-blue-700">{managerApprovalNote(leave)}{leave.approval?.managerNotes ? ` Notes: ${leave.approval.managerNotes}` : ''}</p>
+                </div>
+              )}
+
+              {leave.timesheet && (
+                <div className="md:col-span-2">
+                  <LeaveHours timesheet={leave.timesheet} />
+                </div>
+              )}
+
               <div>
                 <p className="text-sm font-medium text-gray-500">Submitted On</p>
                 <p className="text-sm text-gray-900">{formatDate(leave.createdAt)}</p>
@@ -148,7 +163,7 @@ export default function LeaveApprovalModal({
                     className="ui-check mr-2 text-green-600 focus:ring-green-500"
                     disabled={isLoading}
                   />
-                  <span className="text-sm text-gray-900">Approve</span>
+                  <span className="text-sm text-gray-900">{leave?.step === 'manager' ? 'Approve (goes on to the final approval)' : 'Approve'}</span>
                 </label>
                 <label className="flex items-center">
                   <input
@@ -226,7 +241,7 @@ export default function LeaveApprovalModal({
                     Processing...
                   </span>
                 ) : (
-                  action === 'approve' ? 'Approve Leave' : 'Reject Leave'
+                  action === 'approve' ? (leave?.step === 'manager' ? 'Approve and send on' : 'Approve Leave') : 'Reject Leave'
                 )}
               </button>
             </div>

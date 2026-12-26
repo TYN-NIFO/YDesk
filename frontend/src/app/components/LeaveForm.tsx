@@ -116,19 +116,8 @@ export default function LeaveForm({
           const state = store.getState() as any;
           const currentUser = state.auth.user;
 
-          switch (currentUser?.role) {
-            case 'executive':
-              router.push('/executive');
-              break;
-            case 'finance_manager':
-              router.push('/finance');
-              break;
-            case 'admin':
-              router.push('/admin');
-              break;
-            default:
-              router.push('/employee');
-          }
+          // Back to My workspace, where the new request shows
+          router.push('/employee');
         }, 1500);
       }
     } catch (error: any) {
@@ -214,7 +203,7 @@ export default function LeaveForm({
         {isSuccess && <p role="status" className="ui-note">Your request has been saved. Opening your workspace…</p>}
         <div className="ui-form-actions">{onCancel && <button type="button" className="ui-button ui-button-secondary" onClick={onCancel} disabled={isLoading}>Cancel</button>}<button type="submit" disabled={isFormDisabled} className="ui-button ui-button-primary">{isLoading ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}{isLoading ? 'Saving request…' : mode === 'create' ? 'Send request for approval' : 'Save request changes'}</button>{isSuccess && <button type="button" className="ui-button ui-button-secondary" onClick={resetForm}>Create another request</button>}</div>
       </div>
-      <aside className="ui-summary"><h2 className="ui-summary-heading">Request summary</h2><div className="ui-summary-content"><div className="ui-summary-row"><span>Type</span><strong>{formData.type || 'Not selected'}</strong></div><div className="ui-summary-row"><span>From</span><strong>{displayDate(formData.startDate)}</strong></div><div className="ui-summary-row"><span>Until</span><strong>{displayDate(formData.endDate)}</strong></div></div><div className="ui-summary-total"><p>Requested duration</p><strong aria-live="polite">{formData.type === 'Permission' ? `${formData.hours || 0} hours` : `${duration} ${duration === 1 ? 'day' : 'days'}`}</strong><small>Dates are recorded in {formData.timezone}.</small></div><div className="ui-summary-help"><h3>What happens next</h3><p>Your request goes to the executive team for review. You can edit or withdraw it while it is awaiting approval.</p><p className="mt-3">Check your team calendar and arrange a handover before taking time off.</p></div></aside>
+      <aside className="ui-summary"><h2 className="ui-summary-heading">Request summary</h2><div className="ui-summary-content"><div className="ui-summary-row"><span>Type</span><strong>{formData.type || 'Not selected'}</strong></div><div className="ui-summary-row"><span>From</span><strong>{displayDate(formData.startDate)}</strong></div><div className="ui-summary-row"><span>Until</span><strong>{displayDate(formData.endDate)}</strong></div></div><div className="ui-summary-total"><p>Requested duration</p><strong aria-live="polite">{formData.type === 'Permission' ? `${formData.hours || 0} hours` : `${duration} ${duration === 1 ? 'day' : 'days'}`}</strong><small>Dates are recorded in {formData.timezone}.</small></div><div className="ui-summary-help"><h3>What happens next</h3><p>Your request goes to your manager for review. You can edit or withdraw it while it is awaiting approval.</p><p className="mt-3">Check your team calendar and arrange a handover before taking time off.</p></div></aside>
     </form>
   </div>;
 }

@@ -15,7 +15,7 @@ const fixAdminPassword = async () => {
     console.log('✅ Connected to MongoDB');
 
     // Find admin user
-    const adminUser = await User.findOne({ role: 'admin' });
+    const adminUser = await User.findOne({ roles: 'admin' });
     if (!adminUser) {
       console.log('❌ No admin user found');
       return;

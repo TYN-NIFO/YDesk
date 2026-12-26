@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useDispatch } from 'react-redux';
-import { loadStoredAuth } from '../../lib/slices/authSlice';
+import { markInitialized } from '../../lib/slices/authSlice';
 import authService from '@/lib/authService';
 
 export function AuthInitializer({ children }: { children: React.ReactNode }) {
@@ -10,11 +10,15 @@ export function AuthInitializer({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     let active = true;
-    dispatch(loadStoredAuth());
-    if (window.location.pathname === '/auth/google') { setReady(true); return; }
+    // Older versions kept the access token in localStorage. Remove it, so a token saved there is gone for good.
+    try { localStorage.removeItem('auth'); } catch { /* storage may be unavailable */ }
+    if (window.location.pathname === '/auth/google') { dispatch(markInitialized()); setReady(true); return; }
+    // The access token is only in memory, so after a page load it is gone. The httpOnly refresh cookie gets a new one;
+    // nothing is shown until that has finished, so a signed-in person never sees the login page flash up.
     const initialize = async () => {
       if (!authService.getAccessToken()) await authService.refreshToken();
       else authService.setupAutoRefresh();
+      dispatch(markInitialized());
       if (active) setReady(true);
     };
     initialize();

@@ -1,5 +1,6 @@
 'use client';
 
+import Pager, { usePaged } from '../../components/ui/Pager';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useGetUsersQuery, useCreateUserMutation, useUpdateUserMutation, useDeactivateUserMutation, useResetUserPasswordMutation, useDeleteUserMutation } from '@/lib/api';
@@ -7,12 +8,14 @@ import { UserPlus, Trash2, Eye, Edit, Key, Menu, X, Users, Settings, FileText, C
 import toast from 'react-hot-toast';
 import { Dialog, PageHeading } from '@/app/components/ui/WorkspaceUI';
 import AuthWrapper from '@/app/components/AuthWrapper';
+import RolePicker from '@/app/components/RolePicker';
 
 interface User {
   _id: string;
   name: string;
   email: string;
   role: string;
+  roles?: string[];
   department: string;
   isActive: boolean;
   createdAt: string;
@@ -24,7 +27,7 @@ interface CreateUserForm {
   email: string;
   password: string;
   confirmPassword: string;
-  role: string;
+  roles: string[];
   department: string;
   supervisorLevel?: number;
 }
@@ -32,7 +35,7 @@ interface CreateUserForm {
 interface EditUserForm {
   name: string;
   email: string;
-  role: string;
+  roles: string[];
   department: string;
   supervisorLevel?: number;
 }
@@ -67,14 +70,14 @@ function UserManagement() {
     email: '',
     password: '',
     confirmPassword: '',
-    role: 'employee',
+    roles: ['employee'],
     department: ''
   });
 
   const [editForm, setEditForm] = useState<EditUserForm>({
     name: '',
     email: '',
-    role: 'employee',
+    roles: ['employee'],
     department: ''
   });
 
@@ -86,7 +89,8 @@ function UserManagement() {
   const [formErrors, setFormErrors] = useState<FormErrors>({});
 
   // RTK Query hooks
-  const { data: users = [], isLoading, error: usersError, refetch: refetchUsers } = useGetUsersQuery({});
+  const { data: allUsers = [], isLoading, error: usersError, refetch: refetchUsers } = useGetUsersQuery({});
+  const { visible: users, pager: usersPager } = usePaged(allUsers as User[]);
   const [createUser] = useCreateUserMutation();
   const [updateUser] = useUpdateUserMutation();
   const [deactivateUser] = useDeactivateUserMutation();
@@ -129,8 +133,8 @@ function UserManagement() {
       errors.department = 'Department is required';
     }
 
-    if (createForm.role === 'supervisor' && (!createForm.supervisorLevel || createForm.supervisorLevel < 1 || createForm.supervisorLevel > 2)) {
-      errors.supervisorLevel = 'Supervisor level must be 1 or 2';
+    if (createForm.roles.includes('manager') && (!createForm.supervisorLevel || createForm.supervisorLevel < 1 || createForm.supervisorLevel > 2)) {
+      errors.supervisorLevel = 'Manager level must be 1 or 2';
     }
 
     setFormErrors(errors);
@@ -158,8 +162,8 @@ function UserManagement() {
       errors.department = 'Department is required';
     }
 
-    if (editForm.role === 'supervisor' && (!editForm.supervisorLevel || editForm.supervisorLevel < 1 || editForm.supervisorLevel > 2)) {
-      errors.supervisorLevel = 'Supervisor level must be 1 or 2';
+    if (editForm.roles.includes('manager') && (!editForm.supervisorLevel || editForm.supervisorLevel < 1 || editForm.supervisorLevel > 2)) {
+      errors.supervisorLevel = 'Manager level must be 1 or 2';
     }
 
     setFormErrors(errors);
@@ -201,9 +205,9 @@ function UserManagement() {
         name: createForm.name.trim(),
         email: createForm.email.trim().toLowerCase(),
         password: createForm.password,
-        role: createForm.role,
+        roles: createForm.roles,
         department: createForm.department.trim(),
-        supervisorLevel: createForm.role === 'supervisor' ? createForm.supervisorLevel : undefined
+        supervisorLevel: createForm.roles.includes('manager') ? createForm.supervisorLevel : undefined
       };
 
       await createUser(userData).unwrap();
@@ -213,7 +217,7 @@ function UserManagement() {
         email: '',
         password: '',
         confirmPassword: '',
-        role: 'employee',
+        roles: ['employee'],
         department: ''
       });
       setFormErrors({});
@@ -240,9 +244,9 @@ function UserManagement() {
       const userData = {
         name: editForm.name.trim(),
         email: editForm.email.trim().toLowerCase(),
-        role: editForm.role,
+        roles: editForm.roles,
         department: editForm.department.trim(),
-        supervisorLevel: editForm.role === 'supervisor' ? editForm.supervisorLevel : undefined
+        supervisorLevel: editForm.roles.includes('manager') ? editForm.supervisorLevel : undefined
       };
 
       await updateUser({ id: selectedUser._id, ...userData }).unwrap();
@@ -326,14 +330,14 @@ function UserManagement() {
         email: '',
         password: '',
         confirmPassword: '',
-        role: 'employee',
+        roles: ['employee'],
         department: ''
       });
     } else if (mode === 'edit' && user) {
       setEditForm({
         name: user.name,
         email: user.email,
-        role: user.role,
+        roles: user.roles?.length ? user.roles : ['employee', user.role].filter((value, index, list) => list.indexOf(value) === index),
         department: user.department || '',
         supervisorLevel: user.supervisorLevel
       });
@@ -449,20 +453,7 @@ function UserManagement() {
                 <p className="mt-1 text-sm text-red-600">{formErrors.confirmPassword}</p>
               )}
             </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700">Role *</label>
-              <select aria-label="Role"
-                value={createForm.role}
-                onChange={(e) => handleInputChange('create', 'role', e.target.value)}
-                className="ui-control mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-              >
-                <option value="employee">Employee</option>
-                <option value="supervisor">Supervisor</option>
-                <option value="finance_manager">Finance Manager</option>
-                <option value="executive">Executive</option>
-                <option value="admin">Admin</option>
-              </select>
-            </div>
+            <RolePicker value={createForm.roles} onChange={(roles) => setCreateForm(prev => ({ ...prev, roles }))} />
             <div>
               <label className="block text-sm font-medium text-gray-700">Department *</label>
               <input aria-label="Department"
@@ -478,10 +469,10 @@ function UserManagement() {
                 <p className="mt-1 text-sm text-red-600">{formErrors.department}</p>
               )}
             </div>
-            {createForm.role === 'supervisor' && (
+            {createForm.roles.includes('manager') && (
               <div>
-                <label className="block text-sm font-medium text-gray-700">Supervisor Level *</label>
-                <select aria-label="Supervisor Level"
+                <label className="block text-sm font-medium text-gray-700">Manager Level *</label>
+                <select aria-label="Manager Level"
                   value={createForm.supervisorLevel || 1}
                   onChange={(e) => handleInputChange('create', 'supervisorLevel', parseInt(e.target.value))}
                   className={`ui-control ${`mt-1 block w-full rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 ${formErrors.supervisorLevel ? 'border-red-300' : 'border-gray-300'
@@ -547,20 +538,7 @@ function UserManagement() {
                 <p className="mt-1 text-sm text-red-600">{formErrors.email}</p>
               )}
             </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700">Role *</label>
-              <select aria-label="Role"
-                value={editForm.role}
-                onChange={(e) => handleInputChange('edit', 'role', e.target.value)}
-                className="ui-control mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
-              >
-                <option value="employee">Employee</option>
-                <option value="supervisor">Supervisor</option>
-                <option value="finance_manager">Finance Manager</option>
-                <option value="executive">Executive</option>
-                <option value="admin">Admin</option>
-              </select>
-            </div>
+            <RolePicker value={editForm.roles} onChange={(roles) => setEditForm(prev => ({ ...prev, roles }))} />
             <div>
               <label className="block text-sm font-medium text-gray-700">Department *</label>
               <input aria-label="Department"
@@ -576,10 +554,10 @@ function UserManagement() {
                 <p className="mt-1 text-sm text-red-600">{formErrors.department}</p>
               )}
             </div>
-            {editForm.role === 'supervisor' && (
+            {editForm.roles.includes('manager') && (
               <div>
-                <label className="block text-sm font-medium text-gray-700">Supervisor Level *</label>
-                <select aria-label="Supervisor Level"
+                <label className="block text-sm font-medium text-gray-700">Manager Level *</label>
+                <select aria-label="Manager Level"
                   value={editForm.supervisorLevel || 1}
                   onChange={(e) => handleInputChange('edit', 'supervisorLevel', parseInt(e.target.value))}
                   className={`ui-control ${`mt-1 block w-full rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 ${formErrors.supervisorLevel ? 'border-red-300' : 'border-gray-300'
@@ -626,7 +604,7 @@ function UserManagement() {
             <div>
               <label className="block text-sm font-medium text-gray-700">Role</label>
               <p className="mt-1 text-sm text-gray-900">
-                {selectedUser?.role.replace('_', ' ').toUpperCase()}
+                {(selectedUser?.roles?.length ? selectedUser.roles : [selectedUser?.role || 'employee']).map(role => role.replace('_', ' ').toUpperCase()).join(' · ')}
                 {selectedUser?.supervisorLevel && ` (L${selectedUser.supervisorLevel})`}
               </p>
             </div>
@@ -836,13 +814,12 @@ function UserManagement() {
                           {user.email}
                         </td>
                         <td data-label="Role" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                          <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${user.role === 'admin' ? 'bg-red-100 text-red-800' :
-                              user.role === 'finance_manager' ? 'bg-purple-100 text-purple-800' :
-                                user.role === 'supervisor' ? 'bg-green-100 text-green-800' :
-                                  'bg-blue-100 text-blue-800'
-                            }`}>
-                            {user.role.replace('_', ' ').toUpperCase()}
-                            {user.supervisorLevel && ` (L${user.supervisorLevel})`}
+                          <span className="inline-flex flex-wrap gap-1">
+                            {(user.roles?.length ? user.roles : [user.role]).filter(role => role !== 'employee' || (user.roles?.length ?? 1) <= 1).map(role => (
+                              <span key={role} className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${role === 'admin' ? 'bg-red-100 text-red-800' : role === 'hr' ? 'bg-amber-100 text-amber-800' : role === 'finance_manager' ? 'bg-purple-100 text-purple-800' : role === 'manager' ? 'bg-green-100 text-green-800' : 'bg-blue-100 text-blue-800'}`}>
+                                {role.replace('_', ' ').toUpperCase()}{role === 'manager' && user.supervisorLevel ? ` (L${user.supervisorLevel})` : ''}
+                              </span>
+                            ))}
                           </span>
                         </td>
                         <td data-label="Department" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-500">
@@ -930,6 +907,7 @@ function UserManagement() {
                     ))}
                   </tbody>
                 </table>
+                <Pager {...usersPager} label="people" />
               </div>
             </div>
             )}

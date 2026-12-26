@@ -416,7 +416,7 @@ export function registerClaimTools(server, apiClient) {
           };
         }
 
-        if (!apiClient.hasRole('finance_manager', 'admin', 'executive')) {
+        if (!apiClient.hasRole('finance_manager', 'admin')) {
           return {
             content: [{
               type: 'text',

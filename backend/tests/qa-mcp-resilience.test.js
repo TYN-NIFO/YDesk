@@ -45,12 +45,12 @@ before(async () => {
     user.password = 'TestPassword123!';
     return user.save();
   };
-  supervisor = await makeUser('supervisor', 'qa10-supervisor');
+  supervisor = await makeUser('manager', 'qa10-supervisor');
   employee = await makeUser('employee', 'qa10-employee', { assignedSupervisor1: supervisor._id });
   other = await makeUser('employee', 'qa10-other');
   finance = await makeUser('finance_manager', 'qa10-finance');
   admin = await makeUser('admin', 'qa10-admin');
-  executive = await makeUser('executive', 'qa10-executive');
+  executive = await makeUser('hr', 'qa10-executive');
   await Policy.create({ claimCategories: validCategories, requiredDocuments: { default: [] }, exchangeRates: { USD: 80, EUR: 90 } });
   storage.save = originalSave;
   storage.remove = async key => { removed.push(key); };
@@ -160,7 +160,7 @@ test('MCP: get_current_user describes the token owner, not someone else', async 
   const r = await call(finance, 'get_current_user');
   assert.equal(r.isError, false);
   assert.match(r.text, /qa10-finance@example\.test/);
-  assert.match(r.text, /Role: finance_manager/);
+  assert.match(r.text, /Roles: employee, finance_manager/);
 });
 
 test('MCP: schema rejects bad arguments before any API call (negative amount, empty lines, bad status)', async () => {

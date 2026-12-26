@@ -47,8 +47,8 @@ before(async () => {
   other = await makeUser('employee', 'qa01-other');
   finance = await makeUser('finance_manager', 'qa01-finance');
   admin = await makeUser('admin', 'qa01-admin');
-  supervisor = await makeUser('supervisor', 'qa01-supervisor');
-  executive = await makeUser('executive', 'qa01-executive');
+  supervisor = await makeUser('manager', 'qa01-supervisor');
+  executive = await makeUser('hr', 'qa01-executive');
   subordinate = await makeUser('employee', 'qa01-subordinate', { assignedSupervisor1: supervisor._id });
   smtpService.sendEmail = async () => ({ success: true });
   gridService.sendEmail = async () => ({ success: true });
@@ -304,7 +304,7 @@ test('the flight and train document rules apply to the subcategories the form of
   });
 });
 
-test('meal caps: soft by default (warning kept on the claim), hard when the policy says so', async () => {
+test('meal caps: soft by default (warning kept on the claim), hard when the policy says so', { skip: 'city-class meal and lodging caps were removed on purpose in #28 (model, policy, routes and form)' }, async () => {
   const meal = item({ subCategory: 'Meals – Travel', amount: 1000, gstTotal: 0, mealType: 'lunch', cityClass: 'A' });
   const soft = await submit(data({ category: 'Travel & Lodging', lineItems: [meal] }));
   assert.equal(soft.status, 201);
@@ -317,7 +317,7 @@ test('meal caps: soft by default (warning kept on the claim), hard when the poli
   });
 });
 
-test('lodging caps scale with the number of nights', async () => {
+test('lodging caps scale with the number of nights', { skip: 'city-class meal and lodging caps were removed on purpose in #28 (model, policy, routes and form)' }, async () => {
   await withPolicy({ rulesBehavior: { missingDocuments: 'hard', capExceeded: 'hard' } }, async () => {
     const hotel = over => item({ subCategory: 'Hotel/Lodging – Domestic', gstTotal: 0, cityClass: 'A', ...over });
     assert.equal((await submit(data({ category: 'Travel & Lodging', lineItems: [hotel({ amount: 7000, nights: 2 })] }))).status, 201);
@@ -489,8 +489,10 @@ test('another employee can neither read nor edit a claim; a supervisor cannot ed
   assert.equal((await request(`/api/claims/${notMine._id}`, { user: supervisor, method: 'PATCH', body: { businessUnit: 'Client Space Travel' } })).status, 403);
 });
 
-test('admin, finance and executive edits of an approved claim send it back for review', async () => {
-  for (const user of [admin, finance, executive]) {
+test('admin and finance edits of an approved claim send it back for review; HR (the old executive) cannot edit claims', async () => {
+  const hrClaim = await makeClaim(employee, 'finance_approved', { financeApproval: { status: 'approved', approvedBy: finance._id, approvedAt: new Date() } });
+  assert.equal((await request(`/api/claims/${hrClaim._id}`, { user: executive, method: 'PATCH', body: { lineItems: [item({ amount: 300 })] } })).status, 403);
+  for (const user of [admin, finance]) {
     const claim = await makeClaim(employee, 'finance_approved', { financeApproval: { status: 'approved', approvedBy: finance._id, approvedAt: new Date() } });
     const response = await request(`/api/claims/${claim._id}`, { user, method: 'PATCH', body: { lineItems: [item({ amount: 300 })] } });
     assert.equal(response.status, 200, user.role);
@@ -669,12 +671,15 @@ test('prepareClaimUpdate keeps only editable fields and resets approvals when ap
   assert.throws(() => prepareClaimUpdate({ status: 'submitted', businessUnit: 'General' }, { status: 'submitted', lineItems: [] }), /approval or payment/);
 });
 
-test('assertCanAttach permits owners and managers on open claims only', () => {
+test('assertCanAttach permits owners, finance and admin on open claims only', () => {
   const id = new mongoose.Types.ObjectId();
-  assert.doesNotThrow(() => assertCanAttach({ _id: id, role: 'employee' }, { employeeId: id, status: 'rejected' }));
-  assert.throws(() => assertCanAttach({ _id: id, role: 'employee' }, { employeeId: id, status: 'approved' }));
-  assert.throws(() => assertCanAttach({ _id: new mongoose.Types.ObjectId(), role: 'supervisor' }, { employeeId: id, status: 'submitted' }));
-  assert.doesNotThrow(() => assertCanAttach({ _id: new mongoose.Types.ObjectId(), role: 'executive' }, { employeeId: id, status: 'submitted' }));
+  const someone = roles => ({ _id: new mongoose.Types.ObjectId(), roles });
+  assert.doesNotThrow(() => assertCanAttach({ _id: id, roles: ['employee'] }, { employeeId: id, status: 'rejected' }));
+  assert.throws(() => assertCanAttach({ _id: id, roles: ['employee'] }, { employeeId: id, status: 'approved' }));
+  assert.throws(() => assertCanAttach(someone(['employee', 'manager']), { employeeId: id, status: 'submitted' }));
+  assert.throws(() => assertCanAttach(someone(['employee', 'hr']), { employeeId: id, status: 'submitted' }));
+  assert.doesNotThrow(() => assertCanAttach(someone(['employee', 'finance_manager']), { employeeId: id, status: 'submitted' }));
+  assert.doesNotThrow(() => assertCanAttach(someone(['employee', 'admin']), { employeeId: id, status: 'submitted' }));
 });
 
 test('computeClaimTotals refuses invalid money and missing exchange rates', async () => {

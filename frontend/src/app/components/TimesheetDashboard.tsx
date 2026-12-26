@@ -2,13 +2,16 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { ChevronLeft, ChevronRight, Clock, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ClipboardList, Clock, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import { Dialog, Field, PageHeading } from './ui/WorkspaceUI';
 import CategorySelect from './CategorySelect';
 import { DailyStatusCard, LateRequest, MonthCard, PinButton, QuickFill, WeekBar } from './worklog/MyWork';
 import { CATEGORIES, categoryOf } from '@/lib/listCategories';
 import { useGetMyWeekQuery } from '@/lib/worklogApi';
 import styles from './worklog/worklog.module.css';
+import TimesheetUpload from './TimesheetUpload';
+import TimesheetSheet from './TimesheetSheet';
+import { addDays, hoursText, istToday, roundHours, show, weekStart } from '@/lib/timesheetDays';
 import {
   useGetTimesheetQuery, useSaveTimesheetEntryMutation, useUpdateTimesheetEntryMutation, useDeleteTimesheetEntryMutation,
   useGetProjectsQuery, useGetActivitiesQuery,
@@ -24,13 +27,6 @@ const MAX_DAY_HOURS = 24;
 const MAX_DESCRIPTION = 1000;
 const LIST_LIMIT = 1000; // the server's maximum page, so the pickers hold the whole list
 
-// Days are India calendar days written as YYYY-MM-DD, the same as the server uses.
-const istToday = () => new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
-const addDays = (day: string, count: number) => { const date = new Date(`${day}T00:00:00Z`); date.setUTCDate(date.getUTCDate() + count); return date.toISOString().slice(0, 10); };
-const weekStart = (day: string) => addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7)); // Monday
-const show = (day: string, options: Intl.DateTimeFormatOptions) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-IN', { timeZone: 'UTC', ...options });
-const roundHours = (hours: number) => Math.round(hours * 100) / 100;
-const hoursText = (hours: number) => `${roundHours(hours)}`;
 const label = (item: Named | null | undefined) => (item ? (item.code ? `${item.name} (${item.code})` : item.name) : '—');
 const message = (error: any, fallback: string) => error?.data?.error || fallback;
 
@@ -160,6 +156,8 @@ export default function TimesheetDashboard() {
   const [editing, setEditing] = useState<Entry | null>(null);
   const [adding, setAdding] = useState(false);
   const [preset, setPreset] = useState<Preset | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [removing, setRemoving] = useState<Entry | null>(null);
   const start = weekStart(selected);
   const end = addDays(start, 6);
@@ -170,7 +168,7 @@ export default function TimesheetDashboard() {
   const [remove, removal] = useDeleteTimesheetEntryMutation();
 
   const today: string = data?.today || istToday();
-  const editableFrom: string = data?.editableFrom || addDays(today, -7);
+  const editableFrom: string = data?.editableFrom || '2020-01-01';
   const isLoading = !currentData && isFetching;
   const items: Entry[] = currentData?.items || [];
   const totals: Record<string, number> = currentData?.totals || {};
@@ -214,6 +212,11 @@ export default function TimesheetDashboard() {
           <button type="button" aria-label="Next week" disabled={addDays(start, 7) > today} onClick={() => setSelected(addDays(selected, 7) > today ? today : addDays(selected, 7))}><ChevronRight size={20} /></button>
         </div>
       </header>
+
+      <div className="flex flex-wrap gap-2 mb-4" role="group" aria-label="More ways to add time">
+        <button type="button" className="ui-button ui-button-secondary" onClick={() => setSheetOpen(true)} disabled={!currentData}><ClipboardList size={16} />Quick entry sheet</button>
+        <button type="button" className="ui-button ui-button-secondary" onClick={() => setUploading(true)}><Upload size={16} />Upload from Excel</button>
+      </div>
 
       <section className={styles.week} aria-label="Your week">
         <div className={styles.days} role="group" aria-label="Days of the week">
@@ -286,6 +289,8 @@ export default function TimesheetDashboard() {
       {isFetching && !isLoading && <p className="sr-only" role="status">Updating…</p>}
 
       {(adding || editing) && <EntryDialog key={editing?._id || 'new'} day={selected} entry={editing} preset={preset} dayHours={dayHours} onClose={() => { setAdding(false); setEditing(null); }} onConflict={refetch} />}
+      {sheetOpen && data && <TimesheetSheet today={data.today} editableFrom={data.editableFrom} onClose={() => setSheetOpen(false)} />}
+      {uploading && <TimesheetUpload onClose={() => setUploading(false)} />}
       {removing && (
         <Dialog title="Delete this entry?" description={`${label(removing.project)} · ${hoursText(removing.hours)} h on ${show(removing.date, { day: 'numeric', month: 'short' })}`} onClose={() => setRemoving(null)} busy={removal.isLoading}>
           <div className="flex justify-end gap-3">

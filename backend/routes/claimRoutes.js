@@ -5,9 +5,10 @@ import fs from "fs";
 import path from "path";
 import ExcelJS from "exceljs";
 import { auth } from "../middleware/auth.js";
-import { rbac, canAccessClaim } from "../middleware/rbac.js";
+import { rbac, canAccessClaim, claimOwnerIds } from "../middleware/rbac.js";
 import Claim from "../models/Claim.js";
 import User from "../models/User.js";
+import { hasRole } from "../lib/roles.js";
 import {
   validateAgainstPolicy,
   computeClaimTotals,
@@ -381,7 +382,7 @@ router.get("/", auth, async (req, res) => {
       id: user._id,
       name: user.name,
       email: user.email,
-      role: user.role,
+      roles: user.roles,
     });
     debug("Query params:", { status, category, page, limit });
 
@@ -390,26 +391,11 @@ router.get("/", auth, async (req, res) => {
     if (category) filter.category = category;
 
     // Role-based filtering - RESTRICT BY DEFAULT
-    if (user.role === "admin" || user.role === "executive" || user.role === "finance_manager") {
-      // High-level roles see all claims
-      debug(`${user.role} - no filter applied (authorized for all)`);
-    } else if (user.role === "supervisor") {
-      // Supervisors see their own claims + those of their assigned employees
-      const subordinates = await User.find({
-        $or: [
-          { assignedSupervisor1: user._id },
-          { assignedSupervisor2: user._id }
-        ]
-      }).select("_id");
-      
-      const subordinateIds = subordinates.map(s => s._id);
-      filter.employeeId = { $in: [user._id, ...subordinateIds] };
-      debug("Supervisor filter applied (own + subordinates):", filter);
-    } else {
-      // Default / Employee / Unexpected roles only see their own claims
-      filter.employeeId = user._id;
-      debug(`${user.role || 'Unknown role'} filter applied (own claims only):`, filter);
-    }
+    // Admin and finance see all claims. A manager sees their own plus their team's (the team leave and timesheets use).
+    // Everyone else sees only their own.
+    const owners = await claimOwnerIds(user);
+    if (owners) filter.employeeId = { $in: owners };
+    debug("Claim owners filter applied:", filter);
 
     debug("Final filter:", JSON.stringify(filter, null, 2));
 
@@ -459,20 +445,8 @@ router.get("/export", auth, async (req, res) => {
     if (category) filter.category = category;
 
     // Role-based filtering - RESTRICT BY DEFAULT
-    if (user.role === "admin" || user.role === "executive" || user.role === "finance_manager") {
-      // No filter
-    } else if (user.role === "supervisor") {
-      const subordinates = await User.find({
-        $or: [
-          { assignedSupervisor1: user._id },
-          { assignedSupervisor2: user._id }
-        ]
-      }).select("_id");
-      const subordinateIds = subordinates.map(s => s._id);
-      filter.employeeId = { $in: [user._id, ...subordinateIds] };
-    } else {
-      filter.employeeId = user._id;
-    }
+    const owners = await claimOwnerIds(user);
+    if (owners) filter.employeeId = { $in: owners };
 
     const claims = await Claim.find(filter)
       .populate("employeeId", "name email department")
@@ -595,23 +569,9 @@ router.get("/stats", auth, async (req, res) => {
     // Role-based filtering - RESTRICT BY DEFAULT
     if (scope === "own") {
       filter.employeeId = user._id;
-    } else if (
-      user.role === "admin" ||
-      user.role === "executive" ||
-      user.role === "finance_manager"
-    ) {
-      // No filter
-    } else if (user.role === "supervisor") {
-      const subordinates = await User.find({
-        $or: [
-          { assignedSupervisor1: user._id },
-          { assignedSupervisor2: user._id },
-        ],
-      }).select("_id");
-      const subordinateIds = subordinates.map((s) => s._id);
-      filter.employeeId = { $in: [user._id, ...subordinateIds] };
     } else {
-      filter.employeeId = user._id;
+      const owners = await claimOwnerIds(user);
+      if (owners) filter.employeeId = { $in: owners };
     }
 
     const stats = await Claim.aggregate([
@@ -859,13 +819,10 @@ router.patch(
 
       // Check permissions - allow updates if:
       // - Admin
-      // - Finance manager or Executive (full override)
+      // - Finance manager (full override)
       // - Owner before finance approval (submitted/rejected)
-      const isExecutive = user.role === "executive";
       const canEdit =
-        user.role === "admin" ||
-        user.role === "finance_manager" ||
-        isExecutive ||
+        hasRole(user, "admin", "finance_manager") ||
         (existingClaim.employeeId.toString() === user._id.toString() &&
           ["submitted", "rejected"].includes(existingClaim.status));
 
@@ -1010,8 +967,8 @@ router.patch(
  * /claims/{id}/approve:
  *   post:
  *     tags: [Claim Approval]
- *     summary: Approve or reject claim (Supervisor)
- *     description: Supervisor approval/rejection of a claim
+ *     summary: Approve or reject claim (Manager)
+ *     description: Manager approval/rejection of a claim
  *     security:
  *       - bearerAuth: []
  *     parameters:
@@ -1072,7 +1029,7 @@ router.patch(
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  *       403:
- *         description: Forbidden - Supervisor access required
+ *         description: Forbidden - Manager access required
  *         content:
  *           application/json:
  *             schema:
@@ -1481,28 +1438,23 @@ router.delete("/:id", auth, async (req, res) => {
     let canDelete = false;
     let reason = "";
 
-    if (user.role === "admin") {
+    if (hasRole(user, "admin")) {
       canDelete = true;
       reason = "Admin can delete any claim";
-    } else if (user.role === "employee" || user.role === "supervisor") {
-      // Employees can delete their own claims if not yet approved
-      if (claim.employeeId.toString() === user._id.toString()) {
-        if (["submitted", "rejected"].includes(claim.status)) {
-          canDelete = true;
-          reason = "Employee can delete own claim before approval";
-        } else {
-          reason = `Cannot delete claim with status: ${claim.status}`;
-        }
-      } else {
-        reason = "Can only delete own claims";
-      }
-    } else if (
-      user.role === "finance_manager" ||
-      user.role === "executive"
-    ) {
-      // Finance managers and executives can delete any claim at any time
+    } else if (hasRole(user, "finance_manager")) {
+      // Finance managers can delete any claim at any time
       canDelete = true;
-      reason = `${user.role} can delete any claim`;
+      reason = "finance_manager can delete any claim";
+    } else if (claim.employeeId.toString() === user._id.toString()) {
+      // Everyone can delete their own claims if not yet approved
+      if (["submitted", "rejected"].includes(claim.status)) {
+        canDelete = true;
+        reason = "Employee can delete own claim before approval";
+      } else {
+        reason = `Cannot delete claim with status: ${claim.status}`;
+      }
+    } else {
+      reason = "Can only delete own claims";
     }
 
     if (!canDelete) {
@@ -1546,7 +1498,7 @@ router.delete("/:id", auth, async (req, res) => {
     });
 
     debug(
-      `Claim ${claimId} deleted by ${user.role} ${user.name} - ${reason}`
+      `Claim ${claimId} deleted by ${(user.roles || []).join("+")} ${user.name} - ${reason}`
     );
 
     res.json({
@@ -1610,23 +1562,20 @@ const canAccessFile = async (req, res, next) => {
     }
 
     // Admin can access all files
-    if (user.role === "admin") {
+    if (hasRole(user, "admin")) {
       req.claim = claim;
       return next();
     }
 
-    // Employee can only access files from their own claims
-    if (
-      user.role === "employee" &&
-      claim.employeeId.toString() === user._id.toString()
-    ) {
+    // Everyone can access files from their own claims
+    if (claim.employeeId.toString() === user._id.toString()) {
       req.claim = claim;
       return next();
     }
 
-    // Finance manager and executives can access files from all claims for complete oversight
-    if (user.role === "finance_manager" || user.role === "executive") {
-      // Finance managers and executives should have access to all claim files for complete oversight
+    // Finance managers can access files from all claims for complete oversight
+    if (hasRole(user, "finance_manager")) {
+      // Finance managers should have access to all claim files for complete oversight
       req.claim = claim;
       return next();
     }

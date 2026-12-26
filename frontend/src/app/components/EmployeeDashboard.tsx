@@ -50,11 +50,9 @@ export default function EmployeeDashboard() {
     refetch: refetchStats,
   } = useGetClaimStatsQuery({ scope: 'own' });
   const allClaims = claimsData?.claims || [];
-  // GET /claims also returns subordinates' claims for supervisors (and every claim for
-  // executives), so 'My claims' must only list the signed-in user's own rows.
+  // This is My workspace: only the person's own claims. A manager's team claims are in the Manager workspace.
   const isOwnClaim = (claim: any) => String(claim.employeeId?._id ?? claim.employeeId) === String(user?._id);
   const claims = allClaims.filter(isOwnClaim);
-  const teamClaims = user?.role === 'supervisor' ? allClaims.filter((claim: any) => !isOwnClaim(claim)) : [];
   const router = useRouter();
 
   const stats = parseClaimStats(claimStats);
@@ -103,8 +101,7 @@ export default function EmployeeDashboard() {
           { key: 'claims' as ViewMode, label: 'Claims', icon: FileText },
           { key: 'leaves' as ViewMode, label: 'Leaves', icon: List },
           { key: 'travel-guidelines' as ViewMode, label: 'Travel guidelines', icon: Plane },
-          { key: 'my-calendar' as ViewMode, label: 'My calendar', icon: Calendar },
-          ...(user?.role === 'executive' ? [{ key: 'leave-dashboard' as ViewMode, label: 'Leave dashboard', icon: Calendar }] : [])
+          { key: 'my-calendar' as ViewMode, label: 'My calendar', icon: Calendar }
         ].map((tab) => (
           <button
             key={tab.key}
@@ -265,67 +262,6 @@ export default function EmployeeDashboard() {
             )}
           </section>
 
-          {teamClaims.length > 0 && (
-            <section className="ui-form-section">
-              <div className="ui-section-heading">
-                <div className="ui-section-title">
-                  <span className="ui-section-icon"><Receipt size={18} /></span>
-                  <div>
-                    <h2>Team claims</h2>
-                    <p>Claims from the people you supervise</p>
-                  </div>
-                </div>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="ui-table ui-table-cards">
-                  <thead className="ui-table-head">
-                    <tr>
-                      {['Claim ID', 'Employee', 'Category', 'Amount', 'Status', 'Submitted', ''].map((label, i) => (
-                        <th key={label || i} className={`ui-table-th ${label === 'Amount' ? 'text-right' : 'text-left'}`}>
-                          {label || <span className="sr-only">Actions</span>}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {teamClaims.map((claim: any) => (
-                      <tr key={claim._id}>
-                        <td data-label="Claim ID" className="ui-table-td whitespace-nowrap">
-                          <button type="button" onClick={() => router.push(`/claims/${claim._id}`)} className="inline-flex min-h-10 items-center font-medium text-[var(--ui-ink)] hover:underline">
-                            {claim.claimId || claim._id.slice(-8)}
-                          </button>
-                        </td>
-                        <td data-label="Employee" className="ui-table-td">{claim.employeeId?.name || '—'}</td>
-                        <td data-label="Category" className="ui-table-td">{claim.category}</td>
-                        <td data-label="Amount" className="ui-table-td whitespace-nowrap text-right tabular-nums font-medium text-[var(--ui-ink)]">
-                          {formatCurrency(claim.grandTotal || 0, 'INR')}
-                        </td>
-                        <td data-label="Status" className="ui-table-td whitespace-nowrap">
-                          <span className={`status-badge ${statusClasses[claim.status] || 'bg-gray-100 text-gray-700'}`}>
-                            {statusLabels[claim.status] || claim.status}
-                          </span>
-                        </td>
-                        <td data-label="Submitted" className="ui-table-td whitespace-nowrap">{format(new Date(claim.createdAt), 'dd MMM yyyy')}</td>
-                        <td data-label="Actions" className="ui-table-td whitespace-nowrap">
-                          <div className="flex justify-end gap-1">
-                            <button
-                              type="button"
-                              onClick={() => router.push(`/claims/${claim._id}`)}
-                              className="ui-icon-button"
-                              aria-label={`View ${claim.claimId || 'claim'}`}
-                              title="View details"
-                            >
-                              <Eye size={16} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          )}
         </div>
       )}
 

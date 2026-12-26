@@ -1,19 +1,22 @@
 import User from '../models/User.js';
 import ProjectAssignment from '../models/ProjectAssignment.js';
 
-const PERSON = 'name email role department assignedSupervisor1 assignedSupervisor2 createdAt isActive';
-export const TEAM_ROLES = ['supervisor', 'executive', 'admin'];
-export const COMPANY_ROLES = ['executive', 'admin'];
+import { hasRole } from '../lib/roles.js';
+import { teamIdsOf } from './teams.js';
 
-// Whose timesheets this person may look at: a supervisor sees assigned employees, executives and administrators see everyone.
-const scopeFilter = (viewer) => {
-  if (COMPANY_ROLES.includes(viewer.role)) return {};
-  if (viewer.role === 'supervisor') return { $or: [{ assignedSupervisor1: viewer._id }, { assignedSupervisor2: viewer._id }] };
+const PERSON = 'name email role roles department assignedSupervisor1 assignedSupervisor2 createdAt isActive';
+export const TEAM_ROLES = ['manager', 'hr', 'admin'];
+export const COMPANY_ROLES = ['hr', 'admin'];
+
+// Whose timesheets this person may look at: a manager sees their team (same definition as leave and claims), HR and administrators see everyone.
+const scopeFilter = async (viewer) => {
+  if (hasRole(viewer, COMPANY_ROLES)) return {};
+  if (hasRole(viewer, 'manager')) return { _id: { $in: await teamIdsOf(viewer) } };
   return null;
 };
 
 export async function teamOf(viewer, { includeInactive = false } = {}) {
-  const scope = scopeFilter(viewer);
+  const scope = await scopeFilter(viewer);
   if (!scope) return [];
   return User.find({ ...scope, ...(includeInactive ? {} : { isActive: true }) }, PERSON).sort({ name: 1 }).lean();
 }

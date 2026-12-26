@@ -37,9 +37,10 @@ before(async () => {
   server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   base = `http://127.0.0.1:${server.address().port}`;
-  for (const role of ['employee', 'supervisor', 'admin', 'finance_manager', 'executive']) users[role] = await makeUser(role);
+  for (const role of ['employee', 'manager', 'admin', 'finance_manager', 'hr']) users[role] = await makeUser(role);
   users.other = await makeUser('employee');
-  users.executive2 = await makeUser('executive');
+  users.executive2 = await makeUser('hr');
+  users.executive = users.hr; users.supervisor = users.manager; // old role names: HR does what executives did, Manager is the renamed Supervisor
 });
 
 after(async () => {
@@ -107,11 +108,10 @@ describe('create leave request', () => {
     assert.equal(new Set(results.map(r => r.data.leave.leaveId)).size, 8);
   });
 
-  test('executive requests are approved automatically', async () => {
+  test('an HR request is not approved automatically: another approver decides it', async () => {
     const res = await create(users.executive, { type: 'Planned Leave', startDate: '2026-06-01', endDate: '2026-06-02' });
     assert.equal(res.status, 201);
-    assert.equal(res.data.leave.status, 'approved');
-    assert.equal(String(res.data.leave.approval.approvedBy), String(users.executive._id));
+    assert.equal(res.data.leave.status, 'submitted');
   });
 
   test('an unauthenticated caller cannot create or list requests', async () => {
@@ -353,11 +353,13 @@ describe('delete leave request', () => {
 
 // ---------------------------------------------------------------- approve / reject
 describe('approve and reject', () => {
-  test('only executives can approve, list pending or see analytics', async () => {
+  test('only approvers (manager, HR, admin) decide or list pending; only admins see analytics and bulk upload', async () => {
     const created = await create(users.employee, { type: 'OD', startDate: '2026-09-07', endDate: '2026-09-07' });
-    for (const role of ['employee', 'supervisor', 'admin', 'finance_manager']) {
+    for (const role of ['employee', 'finance_manager']) {
       assert.equal((await decide(users[role], created.data.leave._id, 'approve')).status, 403, role);
       assert.equal((await request('/api/leaves/pending', { user: users[role] })).status, 403, role);
+    }
+    for (const role of ['employee', 'manager', 'hr', 'finance_manager']) {
       assert.equal((await request('/api/leaves/analytics', { user: users[role] })).status, 403, role);
       assert.equal((await request('/api/leaves/bulk', { user: users[role], method: 'POST', body: { leaves: [] } })).status, 403, role);
     }
@@ -426,7 +428,7 @@ describe('approve and reject', () => {
     assert.ok(ids.includes(p.data.leave._id));
     assert.ok(!ids.includes(a._id));
     assert.ok(res.data.leaves.every(l => l.status === 'submitted'));
-    assert.equal(res.data.pagination.total, await Leave.countDocuments({ status: 'submitted' }));
+    assert.equal(res.data.pagination.total, await Leave.countDocuments({ status: 'submitted', employeeId: { $ne: users.executive._id } }), 'everyone else\'s submitted requests (not the approver\'s own)');
   });
 });
 
@@ -596,7 +598,7 @@ describe('analytics and bulk upload', () => {
     const user = await makeUser('employee');
     await approved(user, { type: 'Planned Leave', startDate: '2026-05-18', endDate: '2026-05-19' });
     await create(user, { type: 'Planned Leave', startDate: '2026-05-20', endDate: '2026-05-20' });
-    const res = await request('/api/leaves/analytics?year=2026&month=5', { user: users.executive });
+    const res = await request('/api/leaves/analytics?year=2026&month=5', { user: users.admin });
     assert.equal(res.status, 200);
     const row = res.data.summary.employeeSummaries.find(e => e.employee.email === user.email);
     assert.equal(row.plannedLeaveDays, 2);
@@ -605,7 +607,7 @@ describe('analytics and bulk upload', () => {
 
   test('bulk upload creates approved rows and reports per-row failures', async () => {
     const target = await makeUser('employee');
-    const res = await request('/api/leaves/bulk', { user: users.executive, method: 'POST', body: { leaves: [
+    const res = await request('/api/leaves/bulk', { user: users.admin, method: 'POST', body: { leaves: [
       { employeeEmail: target.email, startDate: '2026-06-08', endDate: '2026-06-08', leaveType: 'WFH', reason: 'qa03-leave bulk' },
       { employeeEmail: target.email, startDate: '2026-06-09', endDate: '2026-06-09', leaveType: 'Permission', hours: 2 },
       { employeeEmail: 'nobody@example.test', startDate: '2026-06-08', endDate: '2026-06-08', leaveType: 'WFH' },
@@ -622,55 +624,55 @@ describe('analytics and bulk upload', () => {
 
   test('bulk upload matches employee email regardless of case', async () => {
     const target = await makeUser('employee');
-    const res = await request('/api/leaves/bulk', { user: users.executive, method: 'POST', body: { leaves: [
+    const res = await request('/api/leaves/bulk', { user: users.admin, method: 'POST', body: { leaves: [
       { employeeEmail: target.email.toUpperCase(), startDate: '2026-06-15', endDate: '2026-06-15', leaveType: 'WFH' }
     ] } });
     assert.equal(res.data.summary.successful, 1, JSON.stringify(res.data.results));
   });
 
   test('bulk upload rejects empty and oversized batches', async () => {
-    assert.equal((await request('/api/leaves/bulk', { user: users.executive, method: 'POST', body: { leaves: [] } })).status, 400);
+    assert.equal((await request('/api/leaves/bulk', { user: users.admin, method: 'POST', body: { leaves: [] } })).status, 400);
     const many = Array.from({ length: 101 }, () => ({ employeeEmail: 'x@example.test', startDate: '2026-06-08', endDate: '2026-06-08', leaveType: 'WFH' }));
-    assert.equal((await request('/api/leaves/bulk', { user: users.executive, method: 'POST', body: { leaves: many } })).status, 400);
+    assert.equal((await request('/api/leaves/bulk', { user: users.admin, method: 'POST', body: { leaves: many } })).status, 400);
   });
 });
 
 // ---------------------------------------------------------------- holidays
 describe('holidays', () => {
-  test('everyone can read holidays; only executives can change them', async () => {
+  test('everyone can read holidays; only admins can change them', async () => {
     assert.equal((await request('/api/holidays?year=2026', { user: users.employee })).status, 200);
-    for (const role of ['employee', 'supervisor', 'admin', 'finance_manager']) {
+    for (const role of ['employee', 'manager', 'hr', 'finance_manager']) {
       assert.equal((await request('/api/holidays', { user: users[role], method: 'POST', body: { name: 'qa03-leave x', date: '2026-10-02' } })).status, 403, role);
     }
   });
 
   test('executive creates, renames, moves and deletes a holiday; duplicates are refused', async () => {
-    const created = await request('/api/holidays', { user: users.executive, method: 'POST', body: { name: 'qa03-leave Gandhi Jayanti', date: '2026-10-02', isFlexi: false } });
+    const created = await request('/api/holidays', { user: users.admin, method: 'POST', body: { name: 'qa03-leave Gandhi Jayanti', date: '2026-10-02', isFlexi: false } });
     assert.equal(created.status, 201);
     assert.equal(created.data.year, 2026);
-    const dup = await request('/api/holidays', { user: users.executive, method: 'POST', body: { name: 'qa03-leave dup', date: '2026-10-02' } });
+    const dup = await request('/api/holidays', { user: users.admin, method: 'POST', body: { name: 'qa03-leave dup', date: '2026-10-02' } });
     assert.equal(dup.status, 400);
     const list = await request('/api/holidays?year=2026', { user: users.employee });
     assert.ok(list.data.some(h => h._id === created.data._id));
-    const moved = await request(`/api/holidays/${created.data._id}`, { user: users.executive, method: 'PUT', body: { name: 'qa03-leave Moved', date: '2027-01-26', isFlexi: true } });
+    const moved = await request(`/api/holidays/${created.data._id}`, { user: users.admin, method: 'PUT', body: { name: 'qa03-leave Moved', date: '2027-01-26', isFlexi: true } });
     assert.equal(moved.status, 200);
     assert.equal(moved.data.year, 2027);
     assert.equal(moved.data.isFlexi, true);
-    assert.equal((await request(`/api/holidays/${created.data._id}`, { user: users.executive, method: 'DELETE' })).status, 200);
-    assert.equal((await request(`/api/holidays/${created.data._id}`, { user: users.executive, method: 'DELETE' })).status, 404);
+    assert.equal((await request(`/api/holidays/${created.data._id}`, { user: users.admin, method: 'DELETE' })).status, 200);
+    assert.equal((await request(`/api/holidays/${created.data._id}`, { user: users.admin, method: 'DELETE' })).status, 404);
   });
 
   test('missing, blank or invalid holiday input is a 400, not a 500', async () => {
     const wrong = [];
     for (const body of [{ date: '2026-10-03' }, { name: 'qa03-leave' }, { name: '   ', date: '2026-10-04' }, { name: 'qa03-leave bad', date: 'not-a-date' }]) {
-      const res = await request('/api/holidays', { user: users.executive, method: 'POST', body });
+      const res = await request('/api/holidays', { user: users.admin, method: 'POST', body });
       if (res.status !== 400) wrong.push(`${JSON.stringify(body)} -> ${res.status}`);
     }
     assert.deepEqual(wrong, []);
   });
 
   test('a holiday entered as India midnight on 1 January belongs to that year', async () => {
-    const res = await request('/api/holidays', { user: users.executive, method: 'POST', body: { name: 'qa03-leave New Year', date: '2027-01-01T00:00:00+05:30' } });
+    const res = await request('/api/holidays', { user: users.admin, method: 'POST', body: { name: 'qa03-leave New Year', date: '2027-01-01T00:00:00+05:30' } });
     assert.equal(res.status, 201);
     assert.equal(res.data.year, 2027, `stored with year ${res.data.year}`);
     await Holiday.deleteOne({ _id: res.data._id });
@@ -678,7 +680,7 @@ describe('holidays', () => {
 
   test('malformed holiday ids give 400/404, not 500', async () => {
     for (const method of ['PUT', 'DELETE']) {
-      const res = await request('/api/holidays/zzz', { user: users.executive, method, body: method === 'PUT' ? { name: 'x' } : undefined });
+      const res = await request('/api/holidays/zzz', { user: users.admin, method, body: method === 'PUT' ? { name: 'x' } : undefined });
       assert.ok([400, 404].includes(res.status), `${method} -> ${res.status}`);
     }
   });

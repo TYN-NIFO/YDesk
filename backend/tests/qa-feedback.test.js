@@ -52,8 +52,8 @@ before(async () => {
   await make('employee', 'employee');
   await make('colleague', 'employee');
   await make('handler', 'admin', 'handler');
-  await make('handler2', 'supervisor', 'handler');
-  await make('leader', 'executive', 'summary');
+  await make('handler2', 'manager', 'handler');
+  await make('leader', 'hr', 'summary');
   await make('finance', 'finance_manager');
   await make('admin', 'admin');
   smtpService.sendEmail = gridService.sendEmail = resendService.sendEmail = async message => { mail.push(message); return { success: true }; };

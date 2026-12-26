@@ -2,9 +2,9 @@ import { ok } from './result.js';
 
 const ROLE_PERMISSIONS = {
   employee: 'Can submit, view, and track own claims; view company expense policies.',
-  supervisor: 'Can submit claims and view claims of assigned team members.',
+  manager: 'Can view the claims of the team they manage.',
+  hr: 'Can give the final approval on leave and WFH.',
   finance_manager: 'Can approve claims, settle/mark claims as paid, view all claims, and view analytics.',
-  executive: 'Can view all claims and analytics.',
   admin: 'Full system access (all claims, users, policies, audit logs).'
 };
 
@@ -18,10 +18,10 @@ export function registerSessionTools(server, { user }) {
       'Current Session:',
       `- Name: ${user.name}`,
       `- Email: ${user.email}`,
-      `- Role: ${user.role}`,
+      `- Roles: ${(user.roles || []).join(', ')}`,
       `- Department: ${user.department || 'N/A'}`,
       `- User ID: ${user._id}`,
-      `- Permissions: ${ROLE_PERMISSIONS[user.role] || user.role}`
+      `- Permissions: ${(user.roles || []).map(role => ROLE_PERMISSIONS[role] || role).join(' ')}`
     ].join('\n'))
   );
 }

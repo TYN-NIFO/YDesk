@@ -1,10 +1,10 @@
-import { roleConfig } from './roles';
+import { homeFor } from './roles';
 export const GOOGLE_VERIFIER_KEY = 'ydesk-google-login-verifier';
 export const GOOGLE_NEXT_KEY = 'ydesk-google-login-next';
 const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...Array.from(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-export function safeLoginDestination(path: string | null, role: string) {
-  const fallback = roleConfig(role).home;
+export function safeLoginDestination(path: string | null, user: Parameters<typeof homeFor>[0]) {
+  const fallback = homeFor(user);
   if (!path || !path.startsWith('/') || path.startsWith('//') || path.includes('\\')) return fallback;
   try {
     const url = new URL(path, window.location.origin);

@@ -38,13 +38,13 @@ export async function start() {
     user.createdBy = user._id;
     return user.save();
   };
-  world.boss = await make('boss', 'supervisor');
-  world.otherBoss = await make('otherboss', 'supervisor');
+  world.boss = await make('boss', 'manager');
+  world.otherBoss = await make('otherboss', 'manager');
   world.asha = await make('asha', 'employee', { assignedSupervisor1: world.boss._id, department: 'Engineering' });
   world.ravi = await make('ravi', 'employee', { assignedSupervisor2: world.boss._id, department: 'Design' });
   world.outsider = await make('outsider', 'employee', { assignedSupervisor1: world.otherBoss._id });
   world.finance = await make('finance', 'finance_manager');
-  world.exec = await make('exec', 'executive');
+  world.exec = await make('exec', 'hr'); // the retired executive role's duties are HR's now
   world.admin = await make('admin', 'admin');
   world.alpha = await Project.create({ name: 'Alpha', code: 'ALP' });
   world.beta = await Project.create({ name: 'Beta', code: 'BET' });

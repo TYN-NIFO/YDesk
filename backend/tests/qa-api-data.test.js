@@ -50,12 +50,12 @@ before(async () => {
     user.password = 'TestPassword123!';
     return user.save();
   };
-  supervisor = await makeUser('supervisor', 'qa07supervisor', { supervisorLevel: 1 });
+  supervisor = await makeUser('manager', 'qa07supervisor', { supervisorLevel: 1 });
   employee = await makeUser('employee', 'qa07employee', { assignedSupervisor1: supervisor._id });
   other = await makeUser('employee', 'qa07other');
   finance = await makeUser('finance_manager', 'qa07finance');
   admin = await makeUser('admin', 'qa07admin', { grievanceAccess: 'handler' });
-  executive = await makeUser('executive', 'qa07executive');
+  executive = await makeUser('hr', 'qa07executive');
   smtpService.sendEmail = async () => ({ success: true });
   gridService.sendEmail = async () => ({ success: true });
   await Policy.create({ claimCategories: validCategories, requiredDocuments: { default: [] }, exchangeRates: { USD: 80, EUR: 90 } });
@@ -313,7 +313,7 @@ describe('bad input is answered with 4xx, never 500', () => {
   });
 
   test('creating a holiday with an unparseable date is a 400', async () => {
-    const response = await request('/api/holidays', { user: executive, method: 'POST', body: { name: 'qa07 bad date', date: 'not-a-date' } });
+    const response = await request('/api/holidays', { user: admin, method: 'POST', body: { name: 'qa07 bad date', date: 'not-a-date' } }); // holidays are admin-only
     assert.equal(response.status, 400, `answered ${response.status}`);
   });
 
@@ -503,6 +503,9 @@ describe('audit logs are written for changes', () => {
   test('leave create, approve and delete are audited', async () => {
     const created = await json(await request('/api/leaves', { user: employee, method: 'POST', body: { type: 'WFH', startDate: '2027-02-02', endDate: '2027-02-02', reason: 'qa07 audit' } }));
     assert.ok(await latest('LEAVE_CREATE', { 'details.leaveId': created.leave.leaveId }));
+    // Two steps: the employee's manager first, then HR gives the final approval. Both are audited.
+    assert.equal((await request(`/api/leaves/${created.leave._id}/approve`, { user: supervisor, method: 'POST', body: { action: 'approve' } })).status, 200);
+    assert.ok(await latest('LEAVE_MANAGER_APPROVE', { 'details.leaveId': created.leave.leaveId }));
     assert.equal((await request(`/api/leaves/${created.leave._id}/approve`, { user: executive, method: 'POST', body: { action: 'approve' } })).status, 200);
     assert.ok(await latest('LEAVE_APPROVE', { 'details.leaveId': created.leave.leaveId }));
     const removable = await json(await request('/api/leaves', { user: employee, method: 'POST', body: { type: 'WFH', startDate: '2027-02-03', endDate: '2027-02-03', reason: 'qa07 audit' } }));
@@ -524,11 +527,11 @@ describe('audit logs are written for changes', () => {
   });
 
   test('holiday create, update and delete (they change everyone\'s leave calendar) are audited', async () => {
-    const created = await request('/api/holidays', { user: executive, method: 'POST', body: { name: 'qa07 Holiday', date: '2027-08-16' } });
+    const created = await request('/api/holidays', { user: admin, method: 'POST', body: { name: 'qa07 Holiday', date: '2027-08-16' } });
     assert.equal(created.status, 201);
     const holiday = await json(created);
-    assert.equal((await request(`/api/holidays/${holiday._id}`, { user: executive, method: 'PUT', body: { name: 'qa07 Holiday renamed' } })).status, 200);
-    assert.equal((await request(`/api/holidays/${holiday._id}`, { user: executive, method: 'DELETE' })).status, 200);
+    assert.equal((await request(`/api/holidays/${holiday._id}`, { user: admin, method: 'PUT', body: { name: 'qa07 Holiday renamed' } })).status, 200);
+    assert.equal((await request(`/api/holidays/${holiday._id}`, { user: admin, method: 'DELETE' })).status, 200);
     const trail = await AuditLog.find({ resource: { $in: ['HOLIDAY', 'Holiday', 'holiday'] } }).lean();
     assert.ok(trail.length >= 3, `holiday changes wrote ${trail.length} audit entries`);
   });
@@ -547,8 +550,8 @@ describe('state changes under concurrency', () => {
     const created = await json(await request('/api/leaves', { user: employee, method: 'POST', body: { type: 'WFH', startDate: '2027-04-05', endDate: '2027-04-05', reason: 'qa07 race' } }));
     const id = created.leave._id;
     const [approve, reject] = await Promise.all([
-      request(`/api/leaves/${id}/approve`, { user: executive, method: 'POST', body: { action: 'approve' } }),
-      request(`/api/leaves/${id}/approve`, { user: executive, method: 'POST', body: { action: 'reject', rejectionReason: 'qa07' } })
+      request(`/api/leaves/${id}/approve`, { user: supervisor, method: 'POST', body: { action: 'approve' } }),
+      request(`/api/leaves/${id}/approve`, { user: supervisor, method: 'POST', body: { action: 'reject', rejectionReason: 'qa07' } })
     ]);
     const ok = [approve.status, reject.status].filter(s => s === 200).length;
     assert.equal(ok, 1, `approve=${approve.status} reject=${reject.status}: both decisions were accepted, the last write silently wins`);
@@ -595,7 +598,7 @@ describe('MCP tools (backend/mcp/tools)', () => {
   });
 
   test('get_current_user and get_company_policy describe the caller and the policy', async () => {
-    assert.match(text(await call(employee, 'get_current_user')), /Role: employee/);
+    assert.match(text(await call(employee, 'get_current_user')), /Roles: employee/);
     const policy = text(await call(employee, 'get_company_policy'));
     assert.match(policy, /Allowed Expense Categories/);
     assert.ok(policy.includes(validCategories[0]));

@@ -6,6 +6,7 @@ import { useGetClaimQuery } from '@/lib/api';
 import { RootState } from '@/lib/store';
 import { ArrowLeft } from 'lucide-react';
 import ImprovedClaimForm from '@/app/components/ImprovedClaimForm';
+import { homeFor } from '@/lib/roles';
 
 export default function ClaimEditPage() {
   const params = useParams();
@@ -16,15 +17,7 @@ export default function ClaimEditPage() {
   const { data: claim, isLoading, error } = useGetClaimQuery(claimId);
 
   const handleClose = () => {
-    const dashboardRoutes = {
-      employee: '/employee',
-      executive: '/executive',
-      finance_manager: '/finance',
-      admin: '/admin'
-    };
-    
-    const route = dashboardRoutes[user?.role as keyof typeof dashboardRoutes] || '/employee';
-    router.push(route);
+    router.push(homeFor(user));
   };
 
   if (isLoading) {

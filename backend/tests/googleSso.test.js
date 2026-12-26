@@ -22,8 +22,8 @@ const originalProvider = googleIdentityProvider.verifyAuthorizationCode;
 before(async () => {
   database = await MongoMemoryServer.create(); await mongoose.connect(database.getUri());
   users = [];
-  for (const role of ['employee', 'supervisor', 'finance_manager', 'admin', 'executive']) {
-    const user = new User({ _id: new mongoose.Types.ObjectId(), name: role, email: `${role}@company.test`, role, grievanceAccess: role === 'executive' ? 'summary' : null });
+  for (const role of ['employee', 'manager', 'finance_manager', 'admin']) {
+    const user = new User({ _id: new mongoose.Types.ObjectId(), name: role, email: `${role}@company.test`, role, grievanceAccess: null });
     user.createdBy = user._id; user.password = 'GoogleSsoFixturePassword!'; await user.save(); users.push(user);
   }
   googleIdentityProvider.verifyAuthorizationCode = async (code, attempt) => {
@@ -73,7 +73,7 @@ test('Google callback rejects a missing or wrong browser state before contacting
   const response = await fetch(`${base}/callback?state=${attempt.state}&code=fixture`, { redirect: 'manual' });
   assert.ok(response.headers.get('location').includes('invalid_state')); assert.equal(googleCalls, count);
 });
-for (const role of ['employee', 'supervisor', 'finance_manager', 'admin', 'executive']) {
+for (const role of ['employee', 'manager', 'finance_manager', 'admin']) {
   test(`${role}: Google login retains the existing account, password, role and feedback access`, async () => {
     const user = users.find(user => user.role === role); const before = await User.findById(user._id).lean();
     const attempt = await authorize(user); assert.ok(attempt.params.get('code')); assert.ok(!attempt.location.search); assert.ok(!attempt.location.href.includes('accessToken'));
@@ -117,7 +117,7 @@ test('expired attempts and handoffs are refused even before TTL cleanup', async 
   const handoff = await authorize(users[0]); await GoogleLoginCode.updateOne({ codeHash: hashLoginSecret(handoff.params.get('code')) }, { expiresAt: new Date(0) }); assert.equal((await exchange(handoff.params.get('code'), handoff.verifier)).status, 401);
 });
 test('administrator-approved Google aliases retain the existing login, while mail delivery aliases do not grant login', async () => {
-  const user = new User({ _id: new mongoose.Types.ObjectId(), name: 'Alias fixture', email: 'legacy@example.test', role: 'executive', googleLoginEmail: 'approved@company.test', weeklySummaryEmail: 'delivery-only@company.test' }); user.createdBy = user._id; user.password = 'AliasFixturePassword!'; await user.save();
+  const user = new User({ _id: new mongoose.Types.ObjectId(), name: 'Alias fixture', email: 'legacy@example.test', role: 'finance_manager', googleLoginEmail: 'approved@company.test', weeklySummaryEmail: 'delivery-only@company.test' }); user.createdBy = user._id; user.password = 'AliasFixturePassword!'; await user.save();
   const denied = await authorize(user, { sub: 'not-linked-yet', email: 'delivery-only@company.test' }); assert.equal(denied.params.get('error'), 'account_unavailable');
   const approved = await authorize(user, { email: 'approved@company.test' }); const response = await exchange(approved.params.get('code'), approved.verifier); assert.equal(response.status, 200); assert.equal((await response.json()).user.email, user.email);
 });

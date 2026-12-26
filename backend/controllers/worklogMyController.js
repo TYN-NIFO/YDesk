@@ -9,11 +9,12 @@ import LateEntryRequest from '../models/LateEntryRequest.js';
 import DailyStatus from '../models/DailyStatus.js';
 import Project from '../models/Project.js';
 import Activity from '../models/Activity.js';
+import { isExempt } from '../services/worklogInsights.js';
 import { checkLists, overDay, present } from './timesheetController.js';
 import { addDays, istToday, roundHours } from '../services/timesheetRules.js';
 import { entryDayProblem } from '../services/worklogGuards.js';
 import { decidableIds } from '../services/worklogAccess.js';
-import { getSettings } from '../services/worklogSettings.js';
+import { earliestOpenDay, getSettings, windowText } from '../services/worklogSettings.js';
 import { countedDays, daysIn, loadCalendar, weekStartOf } from '../services/worklogCalendar.js';
 import { hoursByProject } from '../services/worklogInsights.js';
 import { HttpError, audit, calendarDay, parse, run } from '../services/worklogHttp.js';
@@ -38,7 +39,7 @@ export const myWeek = run('Load your week', async (req) => {
     TimesheetEntry.distinct('date', { employeeId: me, date: { $gte: weekStart, $lte: weekEnd } })
   ]);
   const requestByDay = new Map(requests.map(request => [request.date, request])); // the newest one wins
-  const counted = new Set(settings.exemptRoles.includes(req.user.role) ? [] : countedDays(req.user, weekStart, weekEnd, settings, today));
+  const counted = new Set(isExempt(req.user, settings) ? [] : countedDays(req.user, weekStart, weekEnd, settings, today));
   const days = await Promise.all(daysIn(weekStart, weekEnd).map(async day => {
     const { kind, label, expected } = calendar.day(me, day);
     const problem = await entryDayProblem(me, day);
@@ -108,11 +109,11 @@ export const myStatus = run('Load your plan', async (req) => {
     TimesheetEntry.find({ employeeId: req.user._id, date }).sort({ createdAt: 1 }).lean(),
     DailyStatus.findOne({ employeeId: req.user._id, date: { $lt: date, $gte: addDays(date, -7) }, next: { $ne: '' } }, 'date next').sort({ date: -1 }).lean()
   ]);
-  const { editWindowDays } = await getSettings();
+  const settings = await getSettings();
   return {
     date, status, previous: previous ? { date: previous.date, next: previous.next } : null,
     done: (await present(entries)).map(entry => ({ _id: entry._id, project: entry.project?.name || '', activity: entry.activity?.name || '', hours: entry.hours, description: entry.description })),
-    editable: date <= istToday() && date >= addDays(istToday(), -editWindowDays)
+    editable: date <= istToday() && date >= earliestOpenDay(settings)
   };
 });
 
@@ -125,8 +126,8 @@ const statusSchema = z.object({
 export const saveStatus = run('Save your plan', async (req) => {
   const { date, next, blocker, blockerProjectId } = parse(statusSchema, req.body);
   calendarDay(date);
-  const { editWindowDays } = await getSettings();
-  if (date > istToday() || date < addDays(istToday(), -editWindowDays)) throw new HttpError(400, `A status can only be written for the last ${editWindowDays} days`);
+  const settings = await getSettings();
+  if (date > istToday() || date < earliestOpenDay(settings)) throw new HttpError(400, date > istToday() ? 'A status cannot be written for a future day' : windowText(settings).replace('Entries', 'Statuses'));
   if (blocker && blockerProjectId && !(await Project.exists({ _id: blockerProjectId }))) throw new HttpError(400, 'Project not found');
   const key = { employeeId: req.user._id, date };
   const before = await DailyStatus.findOne(key).lean();

@@ -9,7 +9,7 @@ dotenv.config({ path: './config.env' });
 const EMPLOYEE_PASSWORD = seedPassword('EMPLOYEE_PASSWORD');
 const ADMIN_EMAIL = 'admin@theyellow.network';
 const ADMIN_PASSWORD = seedPassword('ADMIN_PASSWORD');
-const SUPERVISOR_EMAIL = 'supervisor@theyellow.network';
+const SUPERVISOR_EMAIL = 'manager@theyellow.network';
 const SUPERVISOR_PASSWORD = seedPassword('SUPERVISOR_PASSWORD');
 const FINANCE_EMAIL = 'finance@theyellow.network';
 const FINANCE_PASSWORD = seedPassword('FINANCE_PASSWORD');
@@ -122,12 +122,12 @@ async function main() {
     // 1) Upsert Admin (self-referential createdBy)
     const admin = await upsertAdminSelf();
 
-    // 2) Upsert Supervisor (level 1)
-    const supervisor = await upsertUser({
-      name: 'Default Supervisor',
+    // 2) Upsert Manager (level 1)
+    const manager = await upsertUser({
+      name: 'Default Manager',
       email: SUPERVISOR_EMAIL,
       password: SUPERVISOR_PASSWORD,
-      role: 'supervisor',
+      role: 'manager',
       department: 'Operations',
       createdBy: admin._id,
       supervisorLevel: 1,

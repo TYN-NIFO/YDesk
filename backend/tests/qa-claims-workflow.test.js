@@ -40,8 +40,8 @@ before(async () => {
     user.password = 'TestPassword123!';
     return user.save();
   };
-  supervisor = await makeUser('supervisor', 'qa02-supervisor');
-  otherSupervisor = await makeUser('supervisor', 'qa02-supervisor-b');
+  supervisor = await makeUser('manager', 'qa02-supervisor');
+  otherSupervisor = await makeUser('manager', 'qa02-supervisor-b');
   employee = await makeUser('employee', 'qa02-employee');
   other = await makeUser('employee', 'qa02-other');
   sub1 = await makeUser('employee', 'qa02-sub-one', { assignedSupervisor1: supervisor._id });
@@ -49,7 +49,7 @@ before(async () => {
   finance = await makeUser('finance_manager', 'qa02-finance');
   finance2 = await makeUser('finance_manager', 'qa02-finance-b');
   admin = await makeUser('admin', 'qa02-admin');
-  executive = await makeUser('executive', 'qa02-executive');
+  executive = await makeUser('hr', 'qa02-executive');
   smtpService.sendEmail = async () => ({ success: true });
   gridService.sendEmail = async () => ({ success: true });
   await Policy.create({ claimCategories: validCategories, requiredDocuments: { default: [] }, exchangeRates: { USD: 80, EUR: 90 } });
@@ -362,9 +362,10 @@ test('claim detail visibility follows the role rules', async () => {
   assert.equal((await api(`/api/claims/${subClaim._id}`, { user: otherSupervisor })).status, 403);
   assert.equal((await api(`/api/claims/${otherClaim._id}`, { user: supervisor })).status, 403);
   assert.equal((await api(`/api/claims/${otherClaim._id}`, { user: employee })).status, 403);
-  for (const user of [finance, executive, admin]) {
+  for (const user of [finance, admin]) {
     assert.equal((await api(`/api/claims/${otherClaim._id}`, { user })).status, 200);
   }
+  assert.equal((await api(`/api/claims/${otherClaim._id}`, { user: executive })).status, 403, 'HR (the retired executive role) does not see other people\'s claims');
   const detail = await (await api(`/api/claims/${otherClaim._id}`, { user: finance })).json();
   assert.equal(detail.employeeId.name, 'qa02-other');
   assert.equal(detail.employeeId.passwordHash, undefined);
@@ -418,7 +419,8 @@ test('claim lists are scoped by role', async () => {
   assert.equal(team.length, 3);
   assert.deepEqual(new Set(team), new Set([String(sub1._id), String(sub2._id), String(supervisor._id)]));
   assert.equal((await ids(otherSupervisor)).length, 0);
-  for (const user of [finance, executive, admin]) assert.equal((await ids(user)).length, 6);
+  for (const user of [finance, admin]) assert.equal((await ids(user)).length, 6);
+  assert.equal((await ids(executive)).length, 0, 'HR sees only their own claims');
 });
 
 test('status and category filters narrow the list and the total', async () => {
@@ -486,9 +488,8 @@ test('organisation statistics add up per status and in total', async () => {
   assert.deepEqual(stats.amountSummary, { totalClaimed: 3840.85, awaitingReview: 300.3, approvedByFinance: 1000, paid: 2500.55, rejected: 40, done: 0 });
   const counts = Object.fromEntries(stats.statusStats.map(s => [s._id, s.count]));
   assert.deepEqual(counts, { submitted: 2, finance_approved: 1, paid: 1, rejected: 1 });
-  for (const user of [executive, admin]) {
-    assert.equal((await (await api('/api/claims/stats', { user })).json()).totalAmount, 3840.85);
-  }
+  assert.equal((await (await api('/api/claims/stats', { user: admin })).json()).totalAmount, 3840.85);
+  assert.equal((await (await api('/api/claims/stats', { user: executive })).json()).totalAmount, 0, 'HR gets their own (empty) statistics');
 });
 
 test('stats are scoped: employee own, supervisor team, scope=own for everyone', async () => {
@@ -602,7 +603,7 @@ test('payment-ready Excel report shows each line amount including GST and no fic
   await Claim.deleteMany({});
   const created = await makeClaim(employee, 'submitted');
   await approve(created._id, finance);
-  const response = await api('/api/excel/getClaimsExcel', { user: executive });
+  const response = await api('/api/excel/getClaimsExcel', { user: finance });
   assert.equal(response.status, 200);
   const { headers, rows } = await readWorkbook(response);
   assert.equal(rows.length, 1);

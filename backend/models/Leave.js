@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { hasRole } from '../lib/roles.js';
 import { getNextLeaveSequence } from '../services/counterService.js';
 
 const LeaveSchema = new mongoose.Schema({
@@ -86,7 +87,14 @@ const LeaveSchema = new mongoose.Schema({
       type: String,
       trim: true,
       default: ''
-    }
+    },
+    // Step 1: the Manager's approval. The request is still waiting after it, for the final approver.
+    managerApprovedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    managerApprovedByName: { type: String, trim: true },
+    managerApprovedAt: { type: Date },
+    managerNotes: { type: String, trim: true, default: '' },
+    // Which step made the final decision (approved or rejected): 'manager' or 'final'.
+    decidedStep: { type: String, enum: ['manager', 'final', null], default: null }
   },
 
   // Timezone for accurate date handling
@@ -159,17 +167,24 @@ LeaveSchema.pre('save', async function (next) {
 
 // Instance method to check if user can edit this leave
 LeaveSchema.methods.canEdit = function (userId) {
-  return this.employeeId.toString() === userId.toString() && this.status === 'submitted';
+  return this.employeeId.toString() === userId.toString() && this.status === 'submitted' && !this.approval?.managerApprovedAt;
 };
 
 // Instance method to check if user can delete this leave
 LeaveSchema.methods.canDelete = function (userId) {
-  return this.employeeId.toString() === userId.toString() && this.status === 'submitted';
+  return this.employeeId.toString() === userId.toString() && this.status === 'submitted' && !this.approval?.managerApprovedAt;
 };
 
 // Instance method to check if user can approve this leave
 LeaveSchema.methods.canApprove = function (user) {
-  return user.role === 'executive' && this.status === 'submitted';
+  // Managers, HR and admins approve; the controller also checks whose leave it is and which step it is at.
+  return hasRole(user, 'manager', 'hr', 'admin') && this.status === 'submitted';
+};
+
+// Where the request is: waiting for a decision, approved by the Manager (waiting for the final approver), approved or rejected.
+LeaveSchema.methods.stage = function () {
+  if (this.status !== 'submitted') return this.status;
+  return this.approval?.managerApprovedAt ? 'approved_by_manager' : 'submitted';
 };
 
 // Instance method to get public JSON (for employee view)
@@ -177,6 +192,7 @@ LeaveSchema.methods.toPublicJSON = function () {
   const leave = this.toObject({ virtuals: true });
   return {
     ...leave,
+    stage: this.stage(),
     durationInDays: this.durationInDays
   };
 };

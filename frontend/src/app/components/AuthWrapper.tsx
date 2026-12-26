@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useSelector, useDispatch } from 'react-redux';
+import { useSelector } from 'react-redux';
 import { RootState } from '@/lib/store';
-import { loadStoredAuth, logout } from '@/lib/slices/authSlice';
 import authService from '@/lib/authService';
+import { hasRole } from '@/lib/roles';
 
 interface AuthWrapperProps {
   children: React.ReactNode;
@@ -15,15 +15,13 @@ interface AuthWrapperProps {
 
 const AuthWrapper = ({ children, allowedRoles, redirectTo = '/login' }: AuthWrapperProps) => {
   const router = useRouter();
-  const dispatch = useDispatch();
   const { isAuthenticated, user, isLoading, isInitialized: authInitialized } = useSelector((state: RootState) => state.auth);
   const [componentInitialized, setComponentInitialized] = useState(false);
 
   useEffect(() => {
-    // Load stored authentication data on mount
-    dispatch(loadStoredAuth());
+    // The session itself is restored once, by AuthInitializer, before any page is shown.
     setComponentInitialized(true);
-  }, [dispatch]);
+  }, []);
 
   useEffect(() => {
     if (!componentInitialized || !authInitialized) return;
@@ -35,9 +33,9 @@ const AuthWrapper = ({ children, allowedRoles, redirectTo = '/login' }: AuthWrap
     }
 
     if (allowedRoles && user) {
-      // Check role-based access exact match
-      if (!allowedRoles.includes(user.role)) {
-        // User doesn't have required role, redirect to unauthorized page
+      // A person passes when ANY of their roles is allowed (an account holds several roles)
+      if (!hasRole(user, ...allowedRoles)) {
+        // User doesn't have a required role, redirect to unauthorized page
         router.push('/unauthorized');
         return;
       }
@@ -90,7 +88,7 @@ const AuthWrapper = ({ children, allowedRoles, redirectTo = '/login' }: AuthWrap
 
   // Show unauthorized message if role is insufficient
   if (allowedRoles && user) {
-    if (!allowedRoles.includes(user.role)) {
+    if (!hasRole(user, ...allowedRoles)) {
       return (
         <div className="min-h-screen flex items-center justify-center px-4">
           <div className="text-center">

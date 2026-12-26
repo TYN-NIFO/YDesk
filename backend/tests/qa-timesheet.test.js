@@ -11,7 +11,7 @@ process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'isolated-tests-only-secret-not-for-deployment';
 process.env.RATE_LIMIT_MAX_REQUESTS = '5000';
 process.env.TIMESHEET_ENABLED = 'true';
-delete process.env.TIMESHEET_EDIT_WINDOW_DAYS;
+process.env.TIMESHEET_EDIT_WINDOW_DAYS = '7'; // the window tests below describe a 7-day limit; unset means no limit
 delete process.env.RESEND_API_KEY;
 delete process.env.RESEND_FROM;
 
@@ -39,7 +39,7 @@ before(async () => {
   server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   base = `http://127.0.0.1:${server.address().port}`;
-  for (const role of ['employee', 'supervisor', 'finance_manager', 'admin', 'executive']) {
+  for (const role of ['employee', 'manager', 'finance_manager', 'admin', 'hr']) {
     const user = new User({ _id: new mongoose.Types.ObjectId(), name: `qa ${role}`, email: `qa-${role}@example.test`, role });
     user.createdBy = user._id;
     user.password = 'TestPassword123!';
@@ -140,8 +140,8 @@ describe('India day boundaries', () => {
 
 // ---------------------------------------------------------------- edit window configuration
 describe('edit window', () => {
-  test('the window comes from TIMESHEET_EDIT_WINDOW_DAYS within 0..60, otherwise 7', async () => {
-    for (const [value, expected] of [[undefined, 7], ['0', 0], ['3', 3], ['60', 60], ['61', 7], ['-1', 7], ['abc', 7], ['', 7]]) {
+  test('the window comes from TIMESHEET_EDIT_WINDOW_DAYS within 0..3650, otherwise no limit (null)', async () => {
+    for (const [value, expected] of [[undefined, null], ['0', 0], ['3', 3], ['60', 60], ['3650', 3650], ['3651', null], ['-1', null], ['abc', null], ['', null]]) {
       await withEnv('TIMESHEET_EDIT_WINDOW_DAYS', value, async () => assert.equal(rules.editWindowDays(), expected, `value ${value}`));
     }
   });
@@ -353,7 +353,7 @@ describe('entry input and ownership', () => {
 
   test('no role can see or change another person\'s entries, including admins and supervisors', async () => {
     const { entry } = await json(await add({}));
-    for (const role of ['other', 'supervisor', 'admin', 'finance_manager', 'executive']) {
+    for (const role of ['other', 'manager', 'admin', 'finance_manager', 'hr']) {
       const list = await json(await request(`/api/timesheets?from=${today()}&to=${today()}`, { user: users[role] }));
       assert.equal(list.items.length, 0, role);
       assert.equal((await patch(entry._id, { version: 1, hours: 9 }, users[role])).status, 404, role);
@@ -364,7 +364,7 @@ describe('entry input and ownership', () => {
   });
 
   test('every role can keep their own timesheet', async () => {
-    for (const role of ['supervisor', 'admin', 'finance_manager', 'executive']) assert.equal((await add({}, users[role])).status, 201, role);
+    for (const role of ['manager', 'admin', 'finance_manager', 'hr']) assert.equal((await add({}, users[role])).status, 201, role);
     await clean();
   });
 
@@ -481,7 +481,7 @@ describe('master data permissions', () => {
   test('only admins can create or change; every other role gets 403 and nothing changes', async () => {
     for (const [path, body] of Object.entries(kinds)) {
       const created = await json(await request(`/api/${path}`, { user: users.admin, method: 'POST', body }));
-      for (const role of ['employee', 'supervisor', 'finance_manager', 'executive']) {
+      for (const role of ['employee', 'manager', 'finance_manager', 'hr']) {
         assert.equal((await request(`/api/${path}`, { user: users[role], method: 'POST', body: { name: `QA ${role}` } })).status, 403, `${role} POST ${path}`);
         assert.equal((await request(`/api/${path}/${created._id}`, { user: users[role], method: 'PATCH', body: { active: false } })).status, 403, `${role} PATCH ${path}`);
       }
@@ -493,7 +493,7 @@ describe('master data permissions', () => {
 
   test('includeInactive is only honoured for admins', async () => {
     const hidden = await json(await request('/api/clients', { user: users.admin, method: 'POST', body: { name: 'QA hidden client', active: false } }));
-    for (const role of ['employee', 'supervisor', 'finance_manager', 'executive']) {
+    for (const role of ['employee', 'manager', 'finance_manager', 'hr']) {
       const list = await json(await request('/api/clients?includeInactive=true&q=QA%20hidden', { user: users[role] }));
       assert.equal(list.items.length, 0, role);
     }

@@ -20,7 +20,7 @@ const checkUsers = async () => {
     });
 
     // Check specifically for admin
-    const adminUser = await User.findOne({ role: 'admin' });
+    const adminUser = await User.findOne({ roles: 'admin' });
     if (adminUser) {
       console.log('\n👑 Admin user found:');
       console.log(`- Name: ${adminUser.name}`);

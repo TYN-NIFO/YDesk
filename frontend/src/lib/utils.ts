@@ -67,8 +67,10 @@ export const getRoleDisplayName = (role: string): string => {
   switch (role) {
     case 'finance_manager':
       return 'Finance Manager';
-    case 'supervisor':
-      return 'Supervisor';
+    case 'manager':
+      return 'Manager';
+    case 'hr':
+      return 'HR';
     case 'employee':
       return 'Employee';
     case 'admin':

@@ -1,3 +1,4 @@
+import { ROLES } from "../lib/roles.js";
 import express from "express";
 const router = express.Router();
 import rateLimit from "express-rate-limit";
@@ -40,12 +41,20 @@ const userValidation = [
     .normalizeEmail()
     .withMessage("Valid email is required"),
   body("role")
-    .isIn(["employee", "supervisor", "finance_manager", "executive", "admin"])
+    .optional()
+    .isIn(ROLES)
     .withMessage("Valid role is required"),
+  body("roles")
+    .optional()
+    .isArray({ min: 1 })
+    .withMessage("Roles must be a list with at least one role")
+    .bail()
+    .custom(list => list.every(role => ROLES.includes(role)))
+    .withMessage("Valid roles are required"),
   body("supervisorLevel")
     .optional()
     .isInt({ min: 1, max: 2 })
-    .withMessage("Supervisor level must be 1 or 2"),
+    .withMessage("Manager level must be 1 or 2"),
   body("department")
     .optional()
     .trim()
@@ -75,7 +84,7 @@ const passwordValidation = [
  *         name: role
  *         schema:
  *           type: string
- *           enum: [employee, supervisor, finance_manager, admin]
+ *           enum: [employee, manager, hr, finance_manager, admin]
  *         description: Filter by user role
  *       - in: query
  *         name: isActive
@@ -119,16 +128,16 @@ router.get("/", auth, requireAdmin, getUsers);
 
 /**
  * @swagger
- * /users/supervisors:
+ * /users/managers:
  *   get:
  *     tags: [User Management]
- *     summary: Get supervisors list
- *     description: Get list of users with supervisor role for assignment (Admin only)
+ *     summary: Get managers list
+ *     description: Get list of users with manager role for assignment (Admin only)
  *     security:
  *       - bearerAuth: []
  *     responses:
  *       200:
- *         description: Supervisors retrieved successfully
+ *         description: Managers retrieved successfully
  *         content:
  *           application/json:
  *             schema:
@@ -137,7 +146,7 @@ router.get("/", auth, requireAdmin, getUsers);
  *                 success:
  *                   type: boolean
  *                   example: true
- *                 supervisors:
+ *                 managers:
  *                   type: array
  *                   items:
  *                     $ref: '#/components/schemas/User'
@@ -154,7 +163,7 @@ router.get("/", auth, requireAdmin, getUsers);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-router.get("/supervisors", auth, requireAdmin, getSupervisors);
+router.get("/managers", auth, requireAdmin, getSupervisors);
 
 /**
  * @swagger
@@ -338,7 +347,7 @@ router.post("/", auth, requireAdmin, userValidation, passwordValidation, createU
  *                 example: "john.doe@company.com"
  *               role:
  *                 type: string
- *                 enum: [employee, supervisor, finance_manager, admin]
+ *                 enum: [employee, manager, hr, finance_manager, admin]
  *                 example: "employee"
  *               department:
  *                 type: string
