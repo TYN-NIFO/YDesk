@@ -3,6 +3,7 @@ import TimesheetEntry from '../models/TimesheetEntry.js';
 import DailyStatus from '../models/DailyStatus.js';
 import Project from '../models/Project.js';
 import Client from '../models/Client.js';
+import User from '../models/User.js';
 import { addDays, istToday, roundHours } from './timesheetRules.js';
 import { countedDays, daysIn, loadCalendar, weekStartOf } from './worklogCalendar.js';
 
@@ -80,7 +81,10 @@ export async function companyInsights(people, from, to, settings, today = istTod
 
   const byClient = new Map();
   for (const project of projects) add(byClient, clientName.get(String(project.clientId)) || 'No client', project.hours);
+  // Hours of people who have left since still belong to their department, so look up everyone who logged time.
   const person = new Map(people.map(row => [String(row._id), row]));
+  const others = byPerson.map(row => row._id).filter(id => !person.has(String(id)));
+  if (others.length) for (const row of await User.find({ _id: { $in: others } }, 'department').lean()) person.set(String(row._id), row);
   const byDepartment = new Map();
   for (const row of byPerson) add(byDepartment, person.get(String(row._id))?.department || 'No department', row.hours);
   const trend = new Map(Array.from({ length: 8 }, (_, index) => [addDays(trendStart, index * 7), 0]));

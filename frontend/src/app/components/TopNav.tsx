@@ -63,6 +63,7 @@ export default function TopNav() {
     finance_manager: [
       { href: '/finance', label: 'Claims', icon: Receipt },
       { href: '/timesheet/overview', label: 'Timesheets', icon: Clock },
+      { href: '/team/reports', label: 'Team reports', icon: ClipboardList },
       ...(showProjects ? [{ href: '/projects', label: 'Projects', icon: Briefcase }] : [])
     ],
     admin: [

@@ -205,11 +205,11 @@ export default function TimesheetSheet({ today, editableFrom, onClose }: { today
                       <td className={`${cell} bg-gray-50 px-1 py-2 text-center text-xs text-gray-500`}>{index + 1}</td>
                       <td className={cell}><input aria-label={`Row ${index + 1} date`} type="date" className={bare} value={row.date} min={editableFrom} max={today} onChange={event => change(row.key, { date: event.target.value })} /></td>
                       <td className={cell}>
-                        <CategorySelect grid id={`p-${row.key}`} value={row.projectId} items={projectList} placeholder={projects.isLoading ? 'Loading…' : 'Choose project'}
+                        <CategorySelect grid id={`p-${row.key}`} label={`Row ${index + 1} project`} value={row.projectId} items={projectList} placeholder={projects.isLoading ? 'Loading…' : 'Choose project'}
                           onChange={next => change(row.key, { projectId: next, activityId: activitiesFor(next).some(item => item._id === row.activityId) ? row.activityId : '' })} />
                       </td>
                       <td className={cell}>
-                        <CategorySelect grid id={`a-${row.key}`} value={row.activityId} items={options} disabled={!row.projectId} onChange={next => change(row.key, { activityId: next })}
+                        <CategorySelect grid id={`a-${row.key}`} label={`Row ${index + 1} activity`} value={row.activityId} items={options} disabled={!row.projectId} onChange={next => change(row.key, { activityId: next })}
                           placeholder={!row.projectId ? 'Project first' : activities.isLoading ? 'Loading…' : 'Choose activity'} />
                       </td>
                       <td className={cell}><input aria-label={`Row ${index + 1} task number`} className={bare} maxLength={40} value={row.taskRef} onChange={event => change(row.key, { taskRef: event.target.value })} /></td>

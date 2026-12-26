@@ -68,7 +68,7 @@ function Editor({ kind, item, clients, projects, people, onClose }: { kind: Kind
         const create = { clients: createClient, projects: createProject, activities: createActivity }[kind];
         await (create as any)(body).unwrap();
       }
-      toast.success(`${tab.label.slice(0, -1)} ${item ? 'updated' : 'added'}`);
+      toast.success(`${tab.singular.charAt(0).toUpperCase()}${tab.singular.slice(1)} ${item ? 'updated' : 'added'}`);
       onClose();
     } catch (error) {
       toast.error(errorText(error, `Could not save the ${tab.singular}`));

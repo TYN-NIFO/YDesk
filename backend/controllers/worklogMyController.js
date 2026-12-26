@@ -17,7 +17,7 @@ import { decidableIds } from '../services/worklogAccess.js';
 import { earliestOpenDay, getSettings, windowText } from '../services/worklogSettings.js';
 import { countedDays, daysIn, loadCalendar, weekStartOf } from '../services/worklogCalendar.js';
 import { hoursByProject } from '../services/worklogInsights.js';
-import { HttpError, audit, calendarDay, parse, run } from '../services/worklogHttp.js';
+import { HttpError, audit, calendarDay, calendarMonth, parse, run } from '../services/worklogHttp.js';
 
 const objectId = z.string().refine(value => mongoose.isValidObjectId(value), 'Invalid id');
 const monday = (value) => {
@@ -196,8 +196,7 @@ export const copyEntries = run('Copy entries', async (req) => {
 });
 
 const monthRange = (value) => {
-  const month = value || istToday().slice(0, 7);
-  calendarDay(`${month}-01`, 'month');
+  const month = calendarMonth(value || istToday().slice(0, 7));
   const [year, number] = month.split('-').map(Number);
   return { month, from: `${month}-01`, to: addDays(new Date(Date.UTC(year, number, 1)).toISOString().slice(0, 10), -1) };
 };
@@ -212,8 +211,9 @@ export const exportSummary = run('Export your summary', async (req, res) => {
   const entries = await present(await TimesheetEntry.find({ employeeId: req.user._id, date: { $gte: from, $lte: to } }).sort({ date: 1, createdAt: 1 }).lean());
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('Timesheet');
-  sheet.columns = [{ header: 'Date', key: 'date', width: 12 }, { header: 'Project', key: 'project', width: 32 }, { header: 'Activity', key: 'activity', width: 26 }, { header: 'Task', key: 'task', width: 14 }, { header: 'Hours', key: 'hours', width: 9 }, { header: 'Work done', key: 'description', width: 70 }];
-  for (const entry of entries) sheet.addRow({ date: entry.date, project: entry.project?.name || '', activity: entry.activity?.name || '', task: entry.taskRef, hours: entry.hours, description: entry.description });
+  sheet.columns = [{ header: 'Date', key: 'date', width: 12, style: { numFmt: 'yyyy-mm-dd' } }, { header: 'Project', key: 'project', width: 32 }, { header: 'Activity', key: 'activity', width: 26 }, { header: 'Task', key: 'task', width: 14 }, { header: 'Hours', key: 'hours', width: 9 }, { header: 'Work done', key: 'description', width: 70 }];
+  // A real Excel date: midnight UTC of the calendar day, so no time zone moves it to the day before.
+  for (const entry of entries) sheet.addRow({ date: new Date(`${entry.date}T00:00:00Z`), project: entry.project?.name || '', activity: entry.activity?.name || '', task: entry.taskRef, hours: entry.hours, description: entry.description });
   sheet.addRow({ project: 'Total', hours: roundHours(entries.reduce((sum, entry) => sum + entry.hours, 0)) }).font = { bold: true };
   sheet.getRow(1).font = { bold: true };
   res.set({ 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="timesheet-${month}.xlsx"` });

@@ -146,6 +146,25 @@ export const removeEntry = run('Delete the entry', async (req) => {
   return { success: true };
 });
 
+// A short line for actions whose details are not about one entry, week or item.
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const shortDay = day => (isCalendarDay(day) ? `${Number(day.slice(8, 10))} ${MONTH_NAMES[Number(day.slice(5, 7)) - 1]}` : '');
+const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+export const historySummary = (action, details = {}) => {
+  if (action === 'IMPORT_TIMESHEET_ENTRIES') {
+    const people = Array.isArray(details.employeeIds) ? details.employeeIds.length : 0;
+    const span = details.from && details.to ? (details.from === details.to ? shortDay(details.from) : `${shortDay(details.from)}–${shortDay(details.to)}`) : '';
+    const year = details.to ? ` ${details.to.slice(0, 4)}` : '';
+    const what = `${plural(details.created || 0, 'entry', 'entries')}${people ? ` for ${plural(people, 'person', 'people')}` : ''}`;
+    return [what, span && `${span}${year}`, details.skipped ? `${details.skipped} already there` : ''].filter(Boolean).join(', ');
+  }
+  if (action === 'UPDATE_TIMESHEET_SETTINGS') {
+    const changed = Object.keys(details).filter(key => key !== 'updatedBy');
+    return changed.length ? `changed: ${changed.join(', ')}` : '';
+  }
+  return '';
+};
+
 const HISTORY = ['TIMESHEET', 'TIMESHEET_ENTRY', 'TIMESHEET_WEEK', 'LATE_ENTRY_REQUEST', 'DAILY_STATUS', 'TIMESHEET_SETTINGS', 'PROJECT', 'CLIENT', 'ACTIVITY'];
 export const history = run('Load the history', async (req) => {
   const limit = 50;
@@ -167,7 +186,8 @@ export const history = run('Load the history', async (req) => {
     page, total, pages: Math.max(Math.ceil(total / limit), 1),
     items: rows.map(({ _id, action, resource, createdAt, userId, details = {} }) => ({
       _id, action, resource, createdAt, by: userId?.name || 'Deleted account', employee: people.get(String(details?.employeeId)) || null,
-      reason: details?.reason || '', name: details?.name || '', weekStart: details?.weekStart || '', ...readable(details), before: readable(details?.before), after: readable(details?.after)
+      // summary is also shown as the name, so screens that show the name get the line without a change.
+      summary: historySummary(action, details || {}), reason: details?.reason || '', name: details?.name || historySummary(action, details || {}), weekStart: details?.weekStart || '', ...readable(details), before: readable(details?.before), after: readable(details?.after)
     }))
   };
 });

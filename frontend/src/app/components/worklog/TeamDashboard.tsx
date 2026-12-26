@@ -38,7 +38,8 @@ function Today() {
   const filters = [{ key: '' as const, label: 'Everyone', total: people.length }, ...ORDER.map(key => ({ key, label: STATES[key].label, total: count(key) })).filter(item => item.total)];
   return <>
     <div className={styles.bar}><Stepper value={date} today={istToday()} step="day" onChange={day => { setDate(day); setState(''); }} />
-      {count('missing') > 0 && <button type="button" className="ui-button ui-button-secondary" disabled={!data?.canRemind || reminding.isLoading} title={data && !data.canRemind ? 'Email is not set up on this server' : undefined} onClick={() => send()}><Bell size={16} />Remind {count('missing')} not updated</button>}</div>
+      {count('missing') > 0 && <button type="button" className="ui-button ui-button-secondary" disabled={!data?.canRemind || reminding.isLoading} title={data && !data.canRemind ? 'Email is not set up on this server' : undefined} onClick={() => send()}><Bell size={16} />Remind {count('missing')} not updated</button>}
+      {count('missing') > 0 && data && !data.canRemind && <p className="text-sm text-gray-600">Reminders need email to be set up on the server.</p>}</div>
     {people.length > 0 && <div className={styles.filters} role="group" aria-label="Show">{filters.map(item => <button key={item.key} type="button" aria-pressed={state === item.key} onClick={() => setState(item.key)}>{item.label}<b>{item.total}</b></button>)}</div>}
     <section className={styles.panel} aria-label="Everyone's day">
       <State query={{ isLoading: !data && query.isFetching, isError: query.isError, refetch: query.refetch }} empty={!people.length ? 'No one is assigned to you yet. An administrator sets this on the People page.' : !shown.length && 'Nobody matches.'}>

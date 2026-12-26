@@ -65,17 +65,17 @@ function ProjectDialog({ row, from, to, onClose }: { row: Row; from: string; to:
             <h3 className="mb-2 text-sm font-semibold text-gray-900">Team and who is working on it</h3>
             {members.length === 0 ? <p className="text-sm text-gray-500">Nobody is on this project's team and nobody logged hours in this period.</p> : (
               <div className="overflow-x-auto rounded-lg border border-gray-200">
-                <table className="ui-table min-w-full divide-y divide-gray-200">
+                <table className="ui-table ui-table-cards min-w-full divide-y divide-gray-200">
                   <thead className="ui-table-head bg-gray-50"><tr>{['Person', 'Hours (period)', 'Share', 'Days', 'Last entry', 'Work done (period)', 'Total on project'].map(head => <th key={head} className={th}>{head}</th>)}</tr></thead>
                   <tbody className="divide-y divide-gray-200 bg-white">{members.map(member => (
                     <tr key={member.employee._id}>
-                      <td className="ui-table-td px-6 py-3 text-sm"><div className="font-medium text-gray-900">{member.employee.name}{!member.employee.active && <span className="ml-2 text-xs font-normal text-gray-500">(inactive)</span>}{member.onTeam === false && <span className="ml-2 text-xs font-normal text-gray-500">(not on the team)</span>}</div>{member.employee.email && <div className="text-xs text-gray-500">{member.employee.email}</div>}</td>
-                      <td className="ui-table-td px-6 py-3 text-sm font-semibold text-gray-900">{hoursText(member.hours)} h</td>
-                      <td className="ui-table-td px-6 py-3 text-sm text-gray-600">{summary.hours ? `${Math.round((member.hours / summary.hours) * 100)}%` : '—'}</td>
-                      <td className="ui-table-td px-6 py-3 text-sm text-gray-600">{member.days}</td>
-                      <td className="ui-table-td px-6 py-3 text-sm text-gray-600">{lastText(member.lastDate)}</td>
-                      <td className="ui-table-td px-6 py-3 text-sm text-gray-600">{member.activities.map(activity => `${activity.name} ${hoursText(activity.hours)} h`).join(' · ') || '—'}</td>
-                      <td className="ui-table-td px-6 py-3 text-sm text-gray-600">{hoursText(member.totalHours)} h</td>
+                      <td data-label="Person" className="ui-table-td px-6 py-3 text-sm"><div className="font-medium text-gray-900">{member.employee.name}{!member.employee.active && <span className="ml-2 text-xs font-normal text-gray-500">(inactive)</span>}{member.onTeam === false && <span className="ml-2 text-xs font-normal text-gray-500">(not on the team)</span>}</div>{member.employee.email && <div className="ui-break-anywhere text-xs text-gray-500">{member.employee.email}</div>}</td>
+                      <td data-label="Hours (period)" className="ui-table-td px-6 py-3 text-sm font-semibold text-gray-900">{hoursText(member.hours)} h</td>
+                      <td data-label="Share" className="ui-table-td px-6 py-3 text-sm text-gray-600">{summary.hours ? `${Math.round((member.hours / summary.hours) * 100)}%` : '—'}</td>
+                      <td data-label="Days" className="ui-table-td px-6 py-3 text-sm text-gray-600">{member.days}</td>
+                      <td data-label="Last entry" className="ui-table-td px-6 py-3 text-sm text-gray-600">{lastText(member.lastDate)}</td>
+                      <td data-label="Work done (period)" className="ui-table-td px-6 py-3 text-sm text-gray-600">{member.activities.map(activity => `${activity.name} ${hoursText(activity.hours)} h`).join(' · ') || '—'}</td>
+                      <td data-label="Total on project" className="ui-table-td px-6 py-3 text-sm text-gray-600">{hoursText(member.totalHours)} h</td>
                     </tr>))}</tbody>
                 </table>
               </div>)}
@@ -129,21 +129,21 @@ export default function ProjectProgress() {
 
       <div className="ui-panel overflow-x-auto bg-white shadow sm:rounded-md">
         {problem ? null : isLoading ? <p className="p-6 text-sm text-gray-500">Loading…</p> : error ? <p className="p-6 text-sm text-red-600" role="alert">Could not load the projects.</p> : rows.length === 0 ? <p className="p-6 text-sm text-gray-500">{seeAll ? 'No projects found.' : 'You are not managing any project yet. An administrator can assign you one.'}</p> : (
-          <table className="ui-table min-w-full divide-y divide-gray-200">
+          <table className="ui-table ui-table-cards min-w-full divide-y divide-gray-200">
             <thead className="ui-table-head bg-gray-50"><tr>
               {['Project', 'Client', 'Manager', 'Hours (period)', 'People', 'Total hours', 'Last entry'].map(head => <th key={head} className={th}>{head}</th>)}
               <th className="ui-table-th px-6 py-3 text-right text-xs font-medium uppercase text-gray-500">Progress</th>
             </tr></thead>
             <tbody className="divide-y divide-gray-200 bg-white">{pageRows.map(row => (
               <tr key={row.project._id}>
-                <td className="ui-table-td px-6 py-3 text-sm"><div className="flex flex-wrap items-center gap-2 font-medium text-gray-900"><CategoryChip item={row.project} />{row.project.name}</div>{row.project.code && <div className="text-xs text-gray-500">{row.project.code}</div>}</td>
-                <td className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.project.client || '—'}</td>
-                <td className="ui-table-td px-6 py-3 text-sm">{row.project.manager ? <span className="text-gray-900">{row.project.manager.name || 'Unknown'}</span> : <span className="text-amber-600">Not assigned</span>}</td>
-                <td className={`ui-table-td px-6 py-3 text-sm ${row.hours > 0 ? 'font-semibold text-gray-900' : 'text-gray-400'}`}>{row.hours > 0 ? `${hoursText(row.hours)} h` : 'No hours'}</td>
-                <td className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.people}</td>
-                <td className="ui-table-td px-6 py-3 text-sm text-gray-600">{hoursText(row.totalHours)} h</td>
-                <td className="ui-table-td px-6 py-3 text-sm text-gray-600">{lastText(row.lastDate)}</td>
-                <td className="ui-table-td px-6 py-3 text-right text-sm"><button className="ui-button ui-button-secondary" onClick={() => setViewing(row)} aria-label={`View progress of ${row.project.name}`}><Eye size={16} />View</button></td>
+                <td data-label="Project" className="ui-table-td px-6 py-3 text-sm"><div className="flex flex-wrap items-center gap-2 font-medium text-gray-900"><CategoryChip item={row.project} />{row.project.name}</div>{row.project.code && <div className="text-xs text-gray-500">{row.project.code}</div>}</td>
+                <td data-label="Client" className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.project.client || '—'}</td>
+                <td data-label="Manager" className="ui-table-td px-6 py-3 text-sm">{row.project.manager ? <span className="text-gray-900">{row.project.manager.name || 'Unknown'}</span> : <span className="text-amber-600">Not assigned</span>}</td>
+                <td data-label="Hours (period)" className={`ui-table-td px-6 py-3 text-sm ${row.hours > 0 ? 'font-semibold text-gray-900' : 'text-gray-400'}`}>{row.hours > 0 ? `${hoursText(row.hours)} h` : 'No hours'}</td>
+                <td data-label="People" className="ui-table-td px-6 py-3 text-sm text-gray-600">{row.people}</td>
+                <td data-label="Total hours" className="ui-table-td px-6 py-3 text-sm text-gray-600">{hoursText(row.totalHours)} h</td>
+                <td data-label="Last entry" className="ui-table-td px-6 py-3 text-sm text-gray-600">{lastText(row.lastDate)}</td>
+                <td data-label="Actions" className="ui-table-td px-6 py-3 text-right text-sm"><button className="ui-button ui-button-secondary" onClick={() => setViewing(row)} aria-label={`View progress of ${row.project.name}`}><Eye size={16} />View</button></td>
               </tr>))}</tbody>
             <tfoot><tr><td className="px-6 py-3 text-sm font-semibold text-gray-900">Total{search.trim() ? ' (all projects)' : ''}</td><td className="px-6 py-3 text-sm font-semibold text-gray-900" colSpan={7}>{hoursText(data?.totalHours || 0)} h in this period</td></tr></tfoot>
           </table>)}

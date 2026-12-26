@@ -32,6 +32,8 @@ const schemas = {
   activity: z.object({ name, code, active: z.boolean().optional(), projectId: optionalRef }).strict()
 };
 
+const SEE_ALL_PROJECTS = ['admin', 'finance_manager', 'manager', 'hr'];
+
 const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const fail = (res, status, error) => res.status(status).json({ error });
 
@@ -64,6 +66,15 @@ const checkReferences = async (kind, data, current = null) => {
   return null;
 };
 
+// Two projects of the same client (or both without a client) may not share a name, whatever the case.
+const duplicateProjectName = async (name, clientId, exceptId = null) => {
+  const clash = await Project.exists({
+    name: new RegExp(`^${escapeRegex(name.trim())}$`, 'i'), clientId: clientId || null,
+    ...(exceptId ? { _id: { $ne: exceptId } } : {})
+  });
+  return clash ? `A project called "${name.trim()}" already exists for this client` : null;
+};
+
 const duplicateMessage = (error) => {
   if (error?.code !== 11000) return null;
   return 'openProjectId' in (error.keyPattern || {}) ? 'That OpenProject project is already linked to another YDesk project' : 'That code is already in use';
@@ -81,8 +92,10 @@ const makeHandlers = (kind, Model, label) => {
       const includeInactive = req.query.includeInactive === 'true' && hasRole(req.user, 'admin');
       if (!includeInactive) filter.active = true;
       if (kind === 'project' && req.query.clientId && mongoose.isValidObjectId(req.query.clientId)) filter.clientId = req.query.clientId;
-      // mine=true leaves out projects that are limited to other people (for the timesheet picker).
-      if (kind === 'project' && req.query.mine === 'true') filter._id = { $nin: await hiddenProjectIds(req.user._id) };
+      // mine=true leaves out projects that are limited to other people (for the timesheet picker). People who only
+      // log their own time always get that view; managers, HR, finance and administrators see every project
+      // (the projects screen and the reports need them all) unless they ask for mine=true.
+      if (kind === 'project' && (req.query.mine === 'true' || !hasRole(req.user, SEE_ALL_PROJECTS))) filter._id = { $nin: await hiddenProjectIds(req.user._id) };
       if (kind === 'activity' && req.query.projectId && mongoose.isValidObjectId(req.query.projectId)) {
         // Activities for a project = its own plus the shared ones.
         filter.$or = [{ projectId: req.query.projectId }, { projectId: null }];
@@ -122,6 +135,8 @@ const makeHandlers = (kind, Model, label) => {
       if (data.openProjectId === '') data.openProjectId = null;
       const referenceError = await checkReferences(kind, data);
       if (referenceError) return fail(res, 400, referenceError);
+      const sameName = kind === 'project' ? await duplicateProjectName(data.name, data.clientId) : null;
+      if (sameName) return fail(res, 409, sameName);
       const document = await Model.create(data);
       await audit(req, `CREATE_${upper}`, upper, document, { ...(data.managerId ? { managerId: data.managerId } : {}), ...(data.memberIds ? { members: data.memberIds.length } : {}) });
       res.status(201).json(document);
@@ -139,9 +154,13 @@ const makeHandlers = (kind, Model, label) => {
     if (!parsed.success) return fail(res, 400, parsed.error.issues.map(issue => issue.message).join('; '));
     if (!Object.keys(parsed.data).length) return fail(res, 400, 'Nothing to update');
     try {
-      const current = kind === 'project' ? await Model.findById(req.params.id).select('managerId memberIds').lean() : null;
+      const current = kind === 'project' ? await Model.findById(req.params.id).select('name clientId managerId memberIds').lean() : null;
       const referenceError = await checkReferences(kind, parsed.data, current);
       if (referenceError) return fail(res, 400, referenceError);
+      if (current && ('name' in parsed.data || 'clientId' in parsed.data)) {
+        const sameName = await duplicateProjectName(parsed.data.name ?? current.name, 'clientId' in parsed.data ? parsed.data.clientId : current.clientId, current._id);
+        if (sameName) return fail(res, 409, sameName);
+      }
       const changes = normalizeCode({ ...parsed.data });
       if (changes.memberIds) changes.memberIds = [...new Set(changes.memberIds)];
       if (changes.openProjectId === '') changes.openProjectId = null;
