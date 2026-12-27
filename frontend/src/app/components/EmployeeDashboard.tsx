@@ -20,7 +20,9 @@ import {
   List,
   Plane,
   LayoutDashboard,
-  Receipt
+  Receipt,
+  DollarSign,
+  CreditCard
 } from 'lucide-react';
 import ImprovedClaimForm from './ImprovedClaimForm';
 import LeaveMonthlyView from './LeaveMonthlyView';
@@ -75,13 +77,6 @@ export default function EmployeeDashboard() {
     );
   }
 
-  const statTiles = [
-    { label: 'Total claims', value: stats.total, icon: FileText, tone: 'slate' as const },
-    { label: 'Awaiting review', value: stats.pending, icon: Clock, tone: 'yellow' as const },
-    { label: 'Approved', value: stats.approved, icon: CheckCircle, tone: 'green' as const },
-    { label: 'Needs attention', value: stats.rejected, icon: AlertCircle, tone: 'red' as const },
-  ];
-
   return (
     <div className="ui-page">
       <PageHeading
@@ -121,7 +116,12 @@ export default function EmployeeDashboard() {
         <div className="space-y-6">
           {/* Statistics */}
           {statsLoading ? (
-            <KpiRow loading kpis={statTiles} />
+            <KpiRow loading kpis={[
+              { label: 'Total claimed', value: '', icon: DollarSign, tone: 'slate' },
+              { label: 'Awaiting review', value: '', icon: Clock, tone: 'yellow' },
+              { label: 'Approved by finance', value: '', icon: CheckCircle, tone: 'blue' },
+              { label: 'Amount paid', value: '', icon: CreditCard, tone: 'green' },
+            ]} />
           ) : statsError || !claimStats ? (
             <div className="ui-empty" role="alert">
               <span className="ui-empty-icon"><AlertCircle size={22} /></span>
@@ -133,10 +133,6 @@ export default function EmployeeDashboard() {
             </div>
           ) : (
           <>
-          <KpiRow
-            kpis={statTiles}
-          />
-
           <ClaimAmountBreakdown includeTotal stats={stats} />
           </>
           )}

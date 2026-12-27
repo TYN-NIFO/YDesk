@@ -162,8 +162,8 @@ export default function PendingLeaveApprovals({ asPage = false }: { asPage?: boo
                         }`}>
                           {leave.type}
                         </span>
-                        <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${leave.step === 'final' ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-700'}`}>
-                          {leave.step === 'final' ? (isApprovedByManager(leave) ? 'Approved by Manager · final approval' : 'No Manager · final approval') : 'Your approval'}
+                        <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${!leave.step ? 'bg-amber-100 text-amber-800' : leave.step === 'final' ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-700'}`}>
+                          {!leave.step ? 'Waiting for the Manager' : leave.step === 'final' ? (isApprovedByManager(leave) ? 'Approved by Manager · final approval' : 'No Manager · final approval') : 'Your approval'}
                         </span>
                       </div>
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1">
@@ -188,12 +188,12 @@ export default function PendingLeaveApprovals({ asPage = false }: { asPage?: boo
                   </div>
                 </div>
                 <div className="flex-shrink-0 flex space-x-2">
-                  <button
+                  {!leave.step ? <span className="text-sm text-gray-500">You can decide after the Manager</span> : <button
                     onClick={() => handleApprove(leave)}
                     className="ui-button ui-button-primary w-full sm:w-auto bg-blue-600 text-white px-3 py-1 rounded-md text-sm font-medium hover:bg-blue-700 transition-colors"
                   >
                     Review
-                  </button>
+                  </button>}
                 </div>
               </div>
             </li>

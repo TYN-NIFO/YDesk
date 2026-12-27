@@ -24,7 +24,7 @@ export default function LeaveApprovalsPage() {
       icon={CalendarDays}
       description={view === 'approvals'
         ? `${isFinal
-          ? 'Managers approve their team\'s leave first. Here you give the final approval: requests a Manager has approved, and requests from people who have no Manager.'
+          ? 'Every open request shows here from the day it is sent. A Manager approves first and the request is then marked "Approved by Manager"; you give the final approval after that, or at once for people who have no Manager.'
           : 'Leave requests from your team. You approve first, then the final approver decides.'}${hasRole(user, 'manager') && isFinal ? ' You also see your team\'s requests for your approval.' : ''}`
         : 'Organisation-wide leave figures and the holiday calendar.'} />
     {sections.length > 0 && <nav className="ui-tabs flex flex-wrap gap-7 border-b border-[var(--ui-line)]" aria-label="Leave sections">

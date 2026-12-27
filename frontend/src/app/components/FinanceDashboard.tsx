@@ -30,7 +30,7 @@ import { categoryMaster } from '@/lib/categoryMaster';
 import { parseClaimStats } from '@/lib/claimStats';
 import { formatCurrency } from '@/lib/currencyConverter';
 import ClaimAmountBreakdown from './ClaimAmountBreakdown';
-import KpiRow from './ui/KpiRow';
+
 import TravelGuidelines from './TravelGuidelines';
 
 export default function FinanceDashboard() {
@@ -235,15 +235,7 @@ export default function FinanceDashboard() {
           <>
             {/* Stats */}
             {!statsLoading && stats && (
-              <div className="space-y-5 mb-6">
-                <KpiRow
-                  kpis={[
-                    { label: 'Total claims', value: stats.totalClaims || 0, icon: FileText, tone: 'slate' },
-                    { label: 'Awaiting review', value: getStatusCount('submitted'), icon: Clock, tone: 'yellow' },
-                    { label: 'Approved by finance', value: parsedStats.financeApprovedCount, icon: CheckCircle, tone: 'blue' },
-                    { label: 'Paid claims', value: getStatusCount('paid'), icon: CreditCard, tone: 'green' },
-                  ]}
-                />
+              <div className="mb-6">
                 <ClaimAmountBreakdown includeTotal stats={parsedStats} />
               </div>
             )}

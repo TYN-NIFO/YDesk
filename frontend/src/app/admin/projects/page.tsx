@@ -44,7 +44,7 @@ function Editor({ kind, item, clients, projects, people, onClose }: { kind: Kind
   const [managerId, setManagerId] = useState(item?.managerId || '');
   const [memberIds, setMemberIds] = useState<string[]>(item?.memberIds || []);
   const [memberSearch, setMemberSearch] = useState('');
-  const managers = people.filter(person => (person.roles || [person.role]).includes('manager'));
+  const managers = people.filter(person => hasRole(person, 'manager'));
   const employees = people.filter(person => (person.roles || ['employee']).includes('employee'));
   // Anyone already on the team stays visible so they can be removed, even if they were deactivated since.
   const unlisted = (item?.members || []).filter(member => !employees.some(person => person._id === member._id));

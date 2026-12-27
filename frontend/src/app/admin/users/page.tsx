@@ -12,7 +12,7 @@ import toast from 'react-hot-toast';
 import { Dialog, PageHeading } from '@/app/components/ui/WorkspaceUI';
 import AuthWrapper from '@/app/components/AuthWrapper';
 import RolePicker from '@/app/components/RolePicker';
-import { ALL_ROLES, ROLE_CONFIG } from '@/lib/roles';
+import { ALL_ROLES, ROLE_CONFIG, rolesOf, roleWord } from '@/lib/roles';
 
 interface User {
   _id: string;
@@ -102,13 +102,13 @@ function UserManagement() {
   const [roleFilter, setRoleFilter] = useState('');
   const matching = (allUsers as User[]).filter(person => {
     if (statusFilter && (statusFilter === 'active') !== person.isActive) return false;
-    if (roleFilter && !(person.roles?.length ? person.roles : [person.role]).includes(roleFilter)) return false;
+    if (roleFilter && !rolesOf(person).includes(roleFilter)) return false;
     const text = search.trim().toLowerCase();
     return !text || `${person.name} ${person.email} ${person.department || ''}`.toLowerCase().includes(text);
   });
   const { visible: users, pager: usersPager } = usePaged(matching, 20, `${search}|${statusFilter}|${roleFilter}`);
   const isMe = (person: User) => person._id === (me as any)?._id;
-  const canChange = (person: User) => isAdmin || !(person.roles?.length ? person.roles : [person.role]).includes('admin');
+  const canChange = (person: User) => isAdmin || !rolesOf(person).includes('admin');
   const [activateUser] = useActivateUserMutation();
   const [createUser] = useCreateUserMutation();
   const [updateUser] = useUpdateUserMutation();
@@ -365,7 +365,7 @@ function UserManagement() {
       setEditForm({
         name: user.name,
         email: user.email,
-        roles: user.roles?.length ? user.roles : ['employee', user.role].filter((value, index, list) => list.indexOf(value) === index),
+        roles: rolesOf(user).length ? rolesOf(user) : ['employee'],
         department: user.department || '',
         supervisorLevel: user.supervisorLevel
       });
@@ -481,7 +481,7 @@ function UserManagement() {
                 <p className="mt-1 text-sm text-red-600">{formErrors.confirmPassword}</p>
               )}
             </div>
-            <RolePicker value={createForm.roles} hideAdmin={!isAdmin} onChange={(roles) => setCreateForm(prev => ({ ...prev, roles }))} />
+            <RolePicker value={createForm.roles} hideAdmin={!isAdmin} onChange={(roles) => setCreateForm(prev => ({ ...prev, roles, supervisorLevel: roles.includes('manager') ? prev.supervisorLevel || 1 : prev.supervisorLevel }))} />
             <div>
               <label className="block text-sm font-medium text-gray-700">Department *</label>
               <input aria-label="Department"
@@ -566,7 +566,7 @@ function UserManagement() {
                 <p className="mt-1 text-sm text-red-600">{formErrors.email}</p>
               )}
             </div>
-            <RolePicker value={editForm.roles} hideAdmin={!isAdmin} locked={!!selectedUser && isMe(selectedUser)} onChange={(roles) => setEditForm(prev => ({ ...prev, roles }))} />
+            <RolePicker value={editForm.roles} hideAdmin={!isAdmin} locked={!!selectedUser && isMe(selectedUser)} onChange={(roles) => setEditForm(prev => ({ ...prev, roles, supervisorLevel: roles.includes('manager') ? prev.supervisorLevel || 1 : prev.supervisorLevel }))} />
             <div>
               <label className="block text-sm font-medium text-gray-700">Department *</label>
               <input aria-label="Department"
@@ -632,7 +632,7 @@ function UserManagement() {
             <div>
               <label className="block text-sm font-medium text-gray-700">Role</label>
               <p className="mt-1 text-sm text-gray-900">
-                {(selectedUser?.roles?.length ? selectedUser.roles : [selectedUser?.role || 'employee']).map(role => role.replace('_', ' ').toUpperCase()).join(' · ')}
+                {(rolesOf(selectedUser).length ? rolesOf(selectedUser) : [undefined]).map(roleWord).join(' · ')}
                 {selectedUser?.supervisorLevel && ` (L${selectedUser.supervisorLevel})`}
               </p>
             </div>
@@ -830,9 +830,9 @@ function UserManagement() {
                         </td>
                         <td data-label="Role" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                           <span className="inline-flex flex-wrap gap-1">
-                            {(user.roles?.length ? user.roles : [user.role]).filter(role => role !== 'employee' || (user.roles?.length ?? 1) <= 1).map(role => (
-                              <span key={role} className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${role === 'admin' ? 'bg-red-100 text-red-800' : role === 'hr' ? 'bg-amber-100 text-amber-800' : role === 'finance_manager' ? 'bg-purple-100 text-purple-800' : role === 'manager' ? 'bg-green-100 text-green-800' : 'bg-blue-100 text-blue-800'}`}>
-                                {role.replace('_', ' ').toUpperCase()}{role === 'manager' && user.supervisorLevel ? ` (L${user.supervisorLevel})` : ''}
+                            {(rolesOf(user).length ? rolesOf(user) : [undefined]).filter(role => role !== 'employee' || rolesOf(user).length <= 1).map(role => (
+                              <span key={role || 'none'} className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${role === 'admin' ? 'bg-red-100 text-red-800' : role === 'hr' ? 'bg-amber-100 text-amber-800' : role === 'finance_manager' ? 'bg-purple-100 text-purple-800' : role === 'manager' ? 'bg-green-100 text-green-800' : !role ? 'bg-gray-100 text-gray-700' : 'bg-blue-100 text-blue-800'}`}>
+                                {roleWord(role)}{role === 'manager' && user.supervisorLevel ? ` (L${user.supervisorLevel})` : ''}
                               </span>
                             ))}
                           </span>

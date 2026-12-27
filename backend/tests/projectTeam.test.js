@@ -118,8 +118,9 @@ test('a person on approved leave is not listed as missing, and a pending request
   const weekend = !DEFAULTS.workingDays.includes(new Date(`${today}T00:00:00Z`).getUTCDay());
   if (weekend) { assert.equal(body.dayOff, 'Weekend'); assert.equal(status('Eve Assigned'), 'off'); }
   else assert.equal(status('Eve Assigned'), 'missing');
-  assert.equal(status('Ann Employee'), 'leave');
-  assert.equal(body.summary.onLeave, 1);
+  // On a weekend everybody is simply off, leave or not.
+  assert.equal(status('Ann Employee'), weekend ? 'off' : 'leave');
+  assert.equal(body.summary.onLeave, weekend ? 0 : 1);
 });
 
 test('only managers, finance and admin can open the team view; dates are validated', async () => {
@@ -145,7 +146,7 @@ test('leave of a project team member goes to the project manager; others do not 
   const pending = async user => (await json(await request('/api/leaves/pending', { user }))).leaves.map(leave => leave.employeeId.name).sort();
   assert.deepEqual(await pending(users.pam), ['Ann Employee', 'Bob Employee']);
   assert.deepEqual(await pending(users.quinn), ['Bob Employee', 'Cat Employee']);
-  assert.deepEqual(await pending(users.admin), ['Dan Alone'], 'admin covers only people nobody manages');
+  assert.deepEqual(await pending(users.admin), ['Ann Employee', 'Bob Employee', 'Cat Employee', 'Dan Alone'], 'admin sees every open request, and decides only after the Manager');
   const decide = (user, leave) => request(`/api/leaves/${leave._id}/approve`, { user, method: 'POST', body: { action: 'approve', notes: 'ok' } });
   assert.equal((await decide(users.quinn, ann)).status, 403);
   assert.equal((await decide(users.pam, ann)).status, 200);

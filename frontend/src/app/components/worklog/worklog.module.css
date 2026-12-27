@@ -210,6 +210,8 @@
 .tile.future strong, .tile.future { color: #9aa7ba; }
 .badge { display: flex; align-items: flex-end; min-height: 20px; }
 .badge b { padding: 1px 8px; border-radius: 4px; background: #d5dbe5; color: #3d4c63; font-size: 11px; font-weight: 650; white-space: nowrap; }
+.tile.holiday .badge b { background: #16a34a; color: #fff; }
+.tile.holiday { background: #eafbef; }
 .jump { padding: 0 16px 8px; text-align: right; }
 .listHead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 18px; border-top: 1px solid #e1e7f0; background: #f8fafd; }
 .listHead h2 { font-size: 15px; font-weight: 700; color: #0f2347; }
@@ -257,3 +259,4 @@
   .badge b { width: 6px; height: 6px; padding: 0; border-radius: 50%; font-size: 0; background: #8a97ad; }
   .badge { min-height: 10px; align-items: center; }
 }
+.tsCard .quick { padding: 10px 18px 12px; border-top: 1px solid #e8edf4; }

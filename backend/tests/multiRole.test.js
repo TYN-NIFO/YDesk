@@ -136,7 +136,7 @@ test('someone who is employee and manager: their own leave goes to THEIR manager
   assert.deepEqual(await pendingFor(u.mia), ['Ann Team'], 'Mia decides her team, never herself');
   assert.equal((await decide(u.mia, own)).status, 403, 'nobody approves their own request');
   assert.equal((await decide(u.sue, own)).status, 200);
-  assert.deepEqual(await pendingFor(u.a1), ['Mia Both'], 'then it waits for the final approver');
+  assert.deepEqual(await pendingFor(u.a1), ['Ann Team', 'Mia Both'], 'the final approver sees both; Mia\'s has the Manager\'s approval');
   assert.equal((await decide(u.a1, own)).status, 200);
   assert.equal((await Leave.findById(own._id)).status, 'approved');
   assert.equal((await decide(u.mia, team)).status, 200, 'Mia approves Ann as a Manager');

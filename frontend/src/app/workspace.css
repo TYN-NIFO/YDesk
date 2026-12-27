@@ -163,7 +163,7 @@ select.ui-control { padding-left: 11px; padding-right: 28px; }
 .leave-day-preview > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .leave-day-preview small { display: block; font-size: 11px; color: var(--ui-muted); }
 .leave-day-count { margin-top: auto; color: #725900; font-size: 11px; font-weight: 600; }
-.leave-holiday { color: #675082; font-size: 11px; overflow-wrap: anywhere; }
+.leave-holiday { font-size: 11px; overflow-wrap: anywhere; }
 .leave-request-section { padding: 0 24px 24px; }
 .leave-request-heading { padding-inline: 0; }
 .leave-request-list > li { display: flex; align-items: center; gap: 20px; padding: 18px 0; border-top: 1px solid var(--ui-line); }
@@ -340,3 +340,12 @@ body { background: var(--ui-bg); }
   .ui-kpi-card { padding: 10px 12px; gap: 6px; min-height: 0; }
   .ui-kpi-value { font-size: 17px; }
 }
+
+/* Holidays: a common holiday lights the whole day bright green; an optional one is a softer green. */
+.leave-day.is-holiday { background: #d4f8df; box-shadow: inset 0 4px 0 #16a34a; }
+.leave-day.is-holiday:hover { background: #c3f3d2; }
+.leave-day.is-optional-holiday { background: #f0fbf3; box-shadow: inset 0 4px 0 #86d9a0; }
+.leave-day.is-selected.is-holiday, .leave-day.is-selected.is-optional-holiday { box-shadow: inset 0 0 0 2px #16a34a; }
+.leave-holiday { display: inline-block; align-self: flex-start; max-width: 100%; padding: 2px 8px; border-radius: 4px; background: #16a34a; color: #fff; font-weight: 700; line-height: 1.35; }
+.leave-holiday.is-optional { background: #e3f6e9; color: #14672f; border: 1px dashed #4cb870; }
+@media (max-width: 760px) { .leave-holiday { display: none; } .leave-day.is-holiday .leave-day-number { background: #16a34a; color: #fff; border-radius: 50%; } }

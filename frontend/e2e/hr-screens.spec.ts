@@ -113,3 +113,43 @@ test('a Manager cannot open the people screen', async ({ page }) => {
   await page.waitForTimeout(1200);
   expect(page.url().includes('unauthorized') || /Access Denied/i.test(await page.locator('body').innerText())).toBe(true);
 });
+
+test('the people list still opens when an account has no role (the removed Executive)', async ({ page }) => {
+  await signIn(page, 'admin@example.test');
+  await page.goto(`${WEB}/admin/users`, { waitUntil: 'networkidle' });
+  await expect(page.getByRole('heading', { name: 'People' })).toBeVisible();
+  await expect(page.getByText('Unhandled Runtime Error')).toHaveCount(0);
+  await expect(page.locator('tr', { hasText: 'executive@example.test' })).toContainText('NO ROLE');
+});
+
+test('HR can give someone the Manager role without touching the Manager level (it starts at Level 1)', async ({ page, request }) => {
+  const email = `e2e-mgr-${Date.now()}@example.test`;
+  await signIn(page, 'hr@example.test');
+  await openHr(page);
+  await page.getByRole('link', { name: 'People', exact: true }).click();
+  await page.waitForURL(/\/admin\/users$/);
+  await page.getByRole('button', { name: 'Add User' }).click();
+  await page.getByPlaceholder('Enter full name').fill('E2E Future Manager');
+  await page.getByPlaceholder('Enter email address').fill(email);
+  await page.getByPlaceholder('Minimum 8 characters').fill('Joiner#Pass2026');
+  await page.getByPlaceholder('Confirm password').fill('Joiner#Pass2026');
+  await page.getByPlaceholder('Enter department').fill('Delivery');
+  await page.getByRole('button', { name: 'Create User' }).click();
+  try {
+    const row = page.locator('tr', { hasText: email });
+    await page.getByLabel('Search people').fill(email);
+    await expect(row).toBeVisible();
+    await row.getByRole('button', { name: 'Edit User' }).click();
+    await page.getByLabel('Manager', { exact: true }).check();
+    await page.getByRole('button', { name: 'Update User' }).click();
+    await expect(page.getByText('Manager level must be 1 or 2')).toHaveCount(0);
+    await expect(row).toContainText('MANAGER');
+  } finally {
+    const login = await request.post(`${API}/auth/token/`, { data: { email: 'admin@example.test', password: PASSWORD } });
+    const { accessToken } = await login.json();
+    const headers = { authorization: `Bearer ${accessToken}` };
+    const people = await (await request.get(`${API}/users`, { headers })).json();
+    const found = people.find((person: any) => person.email === email);
+    if (found) await request.delete(`${API}/users/${found._id}`, { headers });
+  }
+});

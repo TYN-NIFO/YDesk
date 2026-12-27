@@ -90,7 +90,7 @@ test('a manager decides their own team only, and an approval is the first of two
   assert.equal((await json(first)).leave.stage, 'approved_by_manager');
   assert.equal((await decide(users.sue, ann)).status, 403, 'the Manager cannot decide it a second time');
   assert.deepEqual(await pendingFor(users.sue), [], 'it leaves the Manager\'s list');
-  assert.deepEqual(await pendingFor(users.admin), ['Ann Employee', 'Dan Unassigned'].filter(name => name === 'Ann Employee'), 'it now waits for the final approver');
+  assert.ok((await pendingFor(users.admin)).includes('Ann Employee'), 'it waits for the final approver');
 });
 
 test('the final approver finishes a request the Manager approved', async () => {
@@ -168,8 +168,14 @@ test('an admin only covers employees who have no manager, and finance and employ
   await Leave.deleteMany({});
   const ann = await ask(users.ann);
   const dan = await ask(users.dan);
-  assert.deepEqual(await pendingFor(users.admin), ['Dan Unassigned']);
-  assert.equal((await decide(users.admin, ann)).status, 403, 'Ann has a manager');
+  // The final approver sees every open request at once, but decides only after the Manager (or at once for people nobody manages).
+  assert.deepEqual(await pendingFor(users.admin), ['Ann Employee', 'Dan Unassigned']);
+  const admin = await json(await request('/api/leaves/pending', { user: users.admin }));
+  assert.equal(admin.leaves.find(leave => leave.employeeId.name === 'Ann Employee').step, null, 'Ann is waiting for her Manager');
+  assert.equal(admin.leaves.find(leave => leave.employeeId.name === 'Dan Unassigned').step, 'final');
+  const waiting = await decide(users.admin, ann);
+  assert.equal(waiting.status, 403, 'Ann has a manager');
+  assert.equal((await json(waiting)).error, 'Waiting for the Manager');
   assert.equal((await decide(users.admin, dan)).status, 200);
   for (const user of [users.finance, users.ann, users.dan]) {
     assert.equal((await request('/api/leaves/pending', { user })).status, 403);

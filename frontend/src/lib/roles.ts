@@ -20,6 +20,8 @@ export const rolesOf = (user: WithRoles): string[] => {
   if (user?.roles?.length) return user.roles;
   return user?.role ? (user.role === 'employee' ? ['employee'] : ['employee', user.role]) : [];
 };
+// A role as a readable word (HR, FINANCE MANAGER). Never throws, so an account with no role cannot break a screen.
+export const roleWord = (role?: string | null) => (role ? role.replaceAll('_', ' ').toUpperCase() : 'NO ROLE');
 // True when the person holds at least one of these roles.
 export const hasRole = (user: WithRoles, ...wanted: string[]) => {
   const allowed = wanted.flat();

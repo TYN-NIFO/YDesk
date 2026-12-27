@@ -85,5 +85,5 @@ Verified on 10 November 2026: 72 fixture-based page/viewport/access checks acros
 
 1. The employee submits a request. It goes to the Manager of their team.
 2. The Manager approves or rejects. A rejection ends the request. An approval keeps it open and marks it **Approved by Manager** (name and date); the employee can no longer edit or delete it.
-3. The final approver (an admin or HR) approves or rejects. Only this approval makes the leave approved.
+3. The final approver (an admin or HR) approves or rejects. Only this approval makes the leave approved. HR and admins see every open request from the day it is sent: until the Manager decides it is marked "Waiting for the Manager" and cannot be decided; afterwards it is marked "Approved by Manager" and can.
 4. A person with no Manager skips step 1 and goes straight to the final approver. Nobody decides their own request, and a request already decided cannot be decided again.

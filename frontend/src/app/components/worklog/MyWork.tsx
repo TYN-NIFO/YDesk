@@ -2,12 +2,12 @@
 
 import { useState } from 'react';
 import toast from 'react-hot-toast';
-import { Check, ChevronLeft, ChevronRight, Clock, Copy, Download, Pin as PinIcon, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Clock, Download, Pin as PinIcon, X } from 'lucide-react';
 import { Dialog, Field } from '../ui/WorkspaceUI';
 import CategorySelect from '../CategorySelect';
 import { useGetProjectsQuery } from '@/lib/api';
 import {
-  downloadMonth, useCopyEntriesMutation, useGetMyStatusQuery, useGetMySummaryQuery, useGetPinsQuery, useRecallWeekMutation, useRequestLateEntryMutation,
+  downloadMonth, useGetMyStatusQuery, useGetMySummaryQuery, useGetPinsQuery, useRecallWeekMutation, useRequestLateEntryMutation,
   useSaveMyStatusMutation, useSavePinsMutation, useSubmitWeekMutation, type Day, type MyStatus, type MyWeek,
 } from '@/lib/worklogApi';
 import { addDays, errorText, istToday, showDay } from '@/lib/days';
@@ -39,26 +39,16 @@ export function WeekBar({ data, weekHours }: { data: MyWeek; weekHours: number }
   </div>;
 }
 
-// Copy earlier work, or start an entry from a pinned project.
-export function QuickFill({ day, onPick }: { day: string; onPick: (pin: { projectId: string; activityId: string }) => void }) {
+// Start an entry from a pinned project. Shows nothing until the person has pinned one.
+export function QuickFill({ day: _day, onPick }: { day: string; onPick: (pin: { projectId: string; activityId: string }) => void }) {
   const { data } = useGetPinsQuery();
   const [savePins] = useSavePinsMutation();
-  const [copy, copying] = useCopyEntriesMutation();
   const pins = data?.pins || [];
-  const run = async () => {
-    if (copying.isLoading) return;
-    try {
-      const { created, skipped } = await copy({ to: day }).unwrap();
-      const why = skipped.slice(0, 3).map(item => `${showDay(item.date)}: ${item.reason}`).join('\n');
-      if (created) toast.success(`${created} ${created === 1 ? 'entry' : 'entries'} copied. Check the descriptions.${why ? `\nSkipped:\n${why}` : ''}`, { duration: 6000 });
-      else toast(why ? `Nothing was copied.\n${why}` : 'Nothing to copy', { duration: 6000 });
-    } catch (error) { toast.error(errorText(error, 'Could not copy')); }
-  };
   const unpin = async (projectId: string, activityId: string) => {
     try { await savePins(pins.filter(pin => pin.projectId !== projectId || pin.activityId !== activityId).map(pin => ({ projectId: pin.projectId, activityId: pin.activityId }))).unwrap(); } catch (error) { toast.error(errorText(error, 'Could not remove the pin')); }
   };
-  return <div className={styles.quick} role="group" aria-label="Quick fill">
-    <button type="button" className={styles.link} aria-disabled={copying.isLoading || undefined} onClick={run}><Copy size={15} aria-hidden="true" />{copying.isLoading ? 'Copying…' : 'Copy last day'}</button>
+  if (!pins.length) return null;
+  return <div className={styles.quick} role="group" aria-label="Pinned projects">
     {pins.map(pin => <span key={`${pin.projectId}${pin.activityId}`} className={styles.pin}>
       <button type="button" className={styles.link} aria-label={`Add ${pin.project.name}, ${pin.activity.name}`} onClick={() => onPick(pin)}><i className={styles.dot} style={{ background: categoryOf(pin.project).solid }} aria-hidden="true" />{pin.project.name}, {pin.activity.name}</button>
       <button type="button" className={styles.unpin} aria-label={`Unpin ${pin.project.name}, ${pin.activity.name}`} onClick={() => unpin(pin.projectId, pin.activityId)}><X size={14} /></button>

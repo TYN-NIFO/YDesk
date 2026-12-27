@@ -11,7 +11,7 @@ import { useGetMyWeekQuery } from '@/lib/worklogApi';
 import styles from './worklog/worklog.module.css';
 import TimesheetUpload from './TimesheetUpload';
 import TimesheetSheet from './TimesheetSheet';
-import { addDays, hoursText, istToday, roundHours, show, weekStart } from '@/lib/timesheetDays';
+import { addDays, durationText, hoursText, istToday, parseHours, roundHours, show, weekStart } from '@/lib/timesheetDays';
 import {
   useGetTimesheetQuery, useSaveTimesheetEntryMutation, useUpdateTimesheetEntryMutation, useDeleteTimesheetEntryMutation,
   useGetProjectsQuery, useGetActivitiesQuery,
@@ -27,7 +27,7 @@ const MAX_DAY_HOURS = 24;
 const MAX_DESCRIPTION = 1000;
 const LIST_LIMIT = 1000; // the server's maximum page, so the pickers hold the whole list
 
-const label = (item: Named | null | undefined) => (item ? (item.code ? `${item.name} (${item.code})` : item.name) : '—');
+const label = (item: Named | null | undefined) => (item ? item.name : '—');
 const message = (error: any, fallback: string) => error?.data?.error || fallback;
 
 type Preset = { projectId: string; activityId: string };
@@ -38,7 +38,7 @@ function EntryDialog({ day, entry, preset, dayHours, onClose, onConflict }: { da
   const [projectId, setProjectId] = useState(entry?.projectId || preset?.projectId || '');
   const [activityId, setActivityId] = useState(entry?.activityId || preset?.activityId || '');
   const [taskRef, setTaskRef] = useState(entry?.taskRef || '');
-  const [hours, setHours] = useState(entry ? hoursText(entry.hours) : '');
+  const [hours, setHours] = useState(entry ? durationText(entry.hours) : '');
   const [description, setDescription] = useState(entry?.description || '');
   const [problem, setProblem] = useState('');
   const projects = useGetProjectsQuery({ limit: LIST_LIMIT, mine: true });
@@ -53,7 +53,7 @@ function EntryDialog({ day, entry, preset, dayHours, onClose, onConflict }: { da
   const forProject = ((activities.data?.items || []) as Named[]).filter(activity => !activity.projectId || activity.projectId === projectId);
   const activityOptions = withCurrent(forProject, entry && entry.projectId === projectId ? entry.activity : null);
   const others = roundHours(dayHours - (target?.hours || 0));
-  const typed = { hours: Number(hours), description: description.trim() };
+  const typed = { hours: parseHours(hours) ?? NaN, description: description.trim() };
 
   const handleFailure = (error: any) => {
     const { code, current } = error?.data || {};
@@ -70,7 +70,9 @@ function EntryDialog({ day, entry, preset, dayHours, onClose, onConflict }: { da
     event.preventDefault();
     if (!projectId) return setProblem('Choose a project');
     if (!activityId) return setProblem('Choose an activity');
-    if (!hours.trim() || !Number.isFinite(typed.hours) || typed.hours <= 0) return setProblem('Hours must be greater than 0');
+    if (!hours.trim()) return setProblem('Enter the hours, for example 2:34, 2h 30m or 1.5');
+    if (!Number.isFinite(typed.hours)) return setProblem('Hours not understood. Try 2:34, 2h 30m, 90m or 1.5');
+    if (typed.hours <= 0) return setProblem('Hours must be greater than 0');
     if (roundHours(others + typed.hours) > MAX_DAY_HOURS) return setProblem(`A day cannot have more than ${MAX_DAY_HOURS} hours (${hoursText(others)} already logged)`);
     if (!typed.description) return setProblem('Describe the work you did');
     setProblem('');
@@ -130,8 +132,8 @@ function EntryDialog({ day, entry, preset, dayHours, onClose, onConflict }: { da
             placeholder={!projectId ? 'Choose a project first' : activities.isLoading ? 'Loading…' : 'Choose an activity'} />
         </Field>
         <div className="grid grid-cols-2 gap-4">
-          <Field label="Hours" htmlFor="ts-hours" required hint={`${hoursText(Math.max(MAX_DAY_HOURS - others, 0))} h left on this day`}>
-            <input id="ts-hours" className="ui-control" type="number" inputMode="decimal" min="0" max="24" step="any" value={hours} onChange={event => setHours(event.target.value)} />
+          <Field label="Hours" htmlFor="ts-hours" required hint={`Type 2:34, 2h 30m, 90m or 1.5 · ${durationText(Math.max(MAX_DAY_HOURS - others, 0))} left today`}>
+            <input id="ts-hours" className="ui-control" type="text" inputMode="text" autoComplete="off" placeholder="e.g. 2:34" value={hours} onChange={event => setHours(event.target.value)} />
           </Field>
           <Field label="Task number" htmlFor="ts-task" hint="Optional, e.g. an OpenProject task">
             <input id="ts-task" className="ui-control" value={taskRef} maxLength={40} onChange={event => setTaskRef(event.target.value)} />
@@ -151,8 +153,7 @@ function EntryDialog({ day, entry, preset, dayHours, onClose, onConflict }: { da
   );
 }
 
-// 8.5 reads as 8h 30m, the way people count their day.
-const hm = (hours: number) => { const minutes = Math.round(hours * 60); return `${Math.floor(minutes / 60)}h ${minutes % 60}m`; };
+const hm = durationText;
 
 export default function TimesheetDashboard() {
   const [selected, setSelected] = useState(istToday);
@@ -229,7 +230,7 @@ export default function TimesheetDashboard() {
               return (
                 <button type="button" key={day} onClick={() => setSelected(day)} aria-pressed={day === selected} title={info?.label || undefined}
                   aria-label={`${show(day, { weekday: 'long', day: 'numeric', month: 'long' })}, ${hoursText(total)} hours${info?.label ? `, ${info.label}` : ''}`}
-                  className={`${styles.tile} ${day === selected ? styles.tileOn : ''} ${future ? styles.future : ''}`}>
+                  className={`${styles.tile} ${day === selected ? styles.tileOn : ''} ${future ? styles.future : ''} ${info?.kind === 'holiday' ? styles.holiday : ''}`}>
                   <span className={styles.badge}>{badge && <b title={info?.label || undefined}>{badge}</b>}</span>
                   <strong><span>{show(day, { weekday: 'short' })}</span><span className={styles.comma}>, </span><span>{show(day, { day: 'numeric' })}</span></strong>
                   <span className={missing ? styles.gap : undefined}>{hm(total)}</span>
@@ -272,7 +273,7 @@ export default function TimesheetDashboard() {
                 </div>
               </li>); })}
           </ul>)}
-        {canChange && currentData && <div className={styles.quickRow}><QuickFill day={selected} onPick={openAdd} /></div>}
+        {canChange && currentData && <QuickFill day={selected} onPick={openAdd} />}
         {isFuture && <p className={styles.locked}>This day is still to come. You can add time from that day on.</p>}
         {!canChange && !isFuture && (
           <div className={styles.locked}><span>{dayInfo?.problem ? `${dayInfo.problem.replace(/[.]$/, '')}.` : 'This day can no longer be changed.'}</span>

@@ -1,5 +1,6 @@
 'use client';
 
+import { rolesOf, roleWord } from '@/lib/roles';
 import { format } from 'date-fns';
 import { PageHeading } from './ui/WorkspaceUI';
 
@@ -36,7 +37,7 @@ import ClaimAmountBreakdown from './ClaimAmountBreakdown';
 import { parseClaimStats } from '@/lib/claimStats';
 import { formatCurrency } from '@/lib/currencyConverter';
 import { claimStatusClasses, claimStatusLabel } from './claimStatus';
-import KpiRow from './ui/KpiRow';
+
 
 export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState('overview');
@@ -82,16 +83,6 @@ export default function AdminDashboard() {
       case 'overview':
         return (
           <div className="space-y-6">
-            {/* Summary: four counts, then the four amounts */}
-            <KpiRow
-              kpis={[
-                { label: 'Total claims', value: stats.total, icon: FileText, tone: 'slate' },
-                { label: 'Awaiting review', value: stats.pending, icon: Clock, tone: 'yellow' },
-                { label: 'Approved', value: stats.approved, icon: CheckCircle, tone: 'green' },
-                { label: 'Rejected', value: stats.rejected, icon: AlertCircle, tone: 'red' },
-              ]}
-            />
-
             {/* Amount Breakdown */}
             <ClaimAmountBreakdown includeTotal stats={stats} />
 
@@ -227,7 +218,7 @@ export default function AdminDashboard() {
                             {user.email}
                           </td>
                           <td data-label="Role" className="ui-table-td px-6 py-4 whitespace-nowrap">
-                            <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-gray-100 text-gray-800">{(user.roles?.length ? user.roles : [user.role]).map((role: string) => role.replace('_', ' ').toUpperCase()).join(' · ')}</span>
+                            <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-gray-100 text-gray-800">{(rolesOf(user).length ? rolesOf(user) : [undefined]).map(roleWord).join(' · ')}</span>
                           </td>
                           <td data-label="Status" className="ui-table-td px-6 py-4 whitespace-nowrap">
                             <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${user.isActive ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
