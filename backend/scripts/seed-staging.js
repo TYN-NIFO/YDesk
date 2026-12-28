@@ -4,7 +4,7 @@
 //
 // It refuses to run unless all of these hold, so it cannot touch the live database:
 //   1. STAGING=true is set.
-//   2. The database name contains "staging" or "test" (e.g. ydesk-staging).
+//   2. The database name contains "staging" (e.g. ydesk-staging). Not "test": that is MongoDB's default name, and the live database uses it.
 //   3. Every account already in it is a made-up @example.test one (a real person's account means it is not staging).
 // It never reads backend/.env: the database address must be given on the command line or in the service's settings.
 // --reset empties the staging database first, for a fresh start.
@@ -21,7 +21,7 @@ if (password.length < 12) fail('STAGING_SEED_PASSWORD must have at least 12 char
 
 await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 20000 });
 const db = mongoose.connection.db;
-if (!/staging|test/i.test(db.databaseName)) fail(`the database is called "${db.databaseName}"; a staging database name must contain "staging" or "test".`);
+if (!/staging/i.test(db.databaseName)) fail(`the database is called "${db.databaseName}"; a staging database name must contain "staging", e.g. ydesk-staging.`);
 
 const users = db.collection('users');
 const real = await users.countDocuments({ email: { $not: /@example\.test$/i } });
