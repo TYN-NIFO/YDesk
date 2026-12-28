@@ -30,10 +30,12 @@ test('refuses without STAGING=true, a database address or a long password', asyn
   assert.match((await run(staging('ydesk-staging', { STAGING_SEED_PASSWORD: 'short' }))).text, /12 characters/);
 });
 
-test('refuses a database whose name does not say staging or test', async () => {
-  const result = await run(staging('ydesk'));
-  assert.equal(result.code, 1);
-  assert.match(result.text, /must contain "staging" or "test"/);
+test('refuses a database whose name does not say staging, including MongoDB\'s default "test"', async () => {
+  for (const name of ['ydesk', 'test']) {
+    const result = await run(staging(name));
+    assert.equal(result.code, 1);
+    assert.match(result.text, /must contain "staging"/);
+  }
 });
 
 test('refuses a database holding a real account, even with --reset', async () => {

@@ -20,7 +20,9 @@ connection string, sign-in secrets) are typed in by a person in those dashboards
    (Specific privileges → readWrite @ `ydesk-staging`). Never give the staging user access to the live database.
 3. **Network Access**: allow Render's outbound addresses (or `0.0.0.0/0` for a test-only cluster).
 4. **Connect → Drivers** gives the connection string. Put the database name in it: `…mongodb.net/ydesk-staging?retryWrites=true&w=majority`.
-   The name must contain `staging` or `test`; the seed script refuses anything else.
+   Same cluster is fine: take the live address and put `/ydesk-staging` after `mongodb.net` (before the `?`).
+   The name must contain `staging`; the seed script refuses anything else. **Note:** the live address has no name after
+   the `/`, so the live database is MongoDB's default, `test`. Never use `test` (or no name) for staging.
 
 ## 2. Render: a second web service
 
@@ -92,7 +94,7 @@ It creates:
 
 To start fresh at any time, add `--reset`.
 
-The script refuses to run unless `STAGING=true` is set, the database name contains `staging` or `test`, and every account already in it
+The script refuses to run unless `STAGING=true` is set, the database name contains `staging`, and every account already in it
 is an `@example.test` one, so it cannot touch the live database even by mistake. It never reads `backend/.env`.
 
 ## Using it
