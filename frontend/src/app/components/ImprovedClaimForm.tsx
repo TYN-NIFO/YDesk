@@ -77,7 +77,7 @@ const createClaimSchema = () => {
               })
             )
             .default([]),
-        })
+        }).refine((item) => Number(item.gstTotal) <= Number(item.amount), { path: ["gstTotal"], message: "Tax cannot be more than the amount" })
       )
       .min(1, "At least one line item is required")
       .max(15, "Maximum 15 line items allowed"),

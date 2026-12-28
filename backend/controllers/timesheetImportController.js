@@ -6,7 +6,10 @@ import Project from '../models/Project.js';
 import Activity from '../models/Activity.js';
 import Client from '../models/Client.js';
 import AuditLog from '../models/AuditLog.js';
-import { MAX_DAY_HOURS, dayProblem, editWindowDays, isCalendarDay, roundHours } from '../services/timesheetRules.js';
+import { MAX_DAY_HOURS, isCalendarDay, roundHours } from '../services/timesheetRules.js';
+import { entryDayProblem } from '../services/worklogGuards.js';
+import { hiddenProjectIds } from '../services/worklogAccess.js';
+import { getSettings } from '../services/worklogSettings.js';
 import { hoursProblem } from './timesheetController.js';
 
 // Adding many entries at once from an Excel sheet: the employee downloads a template (with drop-downs of the
@@ -34,10 +37,13 @@ const keyOf = (date, projectId, activityId, taskRef) => `${date}|${projectId}|${
 
 export const downloadTemplate = async (req, res) => {
   try {
-    const [projects, activities, clients] = await Promise.all([
-      Project.find({ active: true }).sort({ name: 1 }).lean(),
-      Activity.find({ active: true }).sort({ name: 1 }).lean(),
-      Client.find({}, 'name').lean()
+    // Projects limited to other people are left out, and so are the activities that belong to them.
+    const hidden = await hiddenProjectIds(req.user._id);
+    const [projects, activities, clients, { editWindowDays }] = await Promise.all([
+      Project.find({ active: true, _id: { $nin: hidden } }).sort({ name: 1 }).lean(),
+      Activity.find({ active: true, projectId: { $nin: hidden } }).sort({ name: 1 }).lean(),
+      Client.find({}, 'name').lean(),
+      getSettings()
     ]);
     const clientName = new Map(clients.map(client => [String(client._id), client.name]));
     const projectName = new Map(projects.map(project => [String(project._id), project.name]));
@@ -81,7 +87,7 @@ export const downloadTemplate = async (req, res) => {
       ['2. Pick Project and Activity from the drop-down lists (they come from the "Lists" sheet). Type them exactly as listed if you paste.'],
       ['3. Date: like 2026-12-17 (31-12-2026 also works). Hours: a number such as 1.5, or text such as 1h 30m.'],
       ['4. Task Ref is optional (your OpenProject task number). If you did two pieces of work for the same project and activity on one day, give each its own Task Ref.'],
-      [`5. You can fill in any past day${editWindowDays() === null ? '' : `, up to ${editWindowDays()} days back`}, but not future days. A day cannot total more than ${MAX_DAY_HOURS} hours.`],
+      [`5. You can fill in any past day${editWindowDays == null ? '' : `, up to ${editWindowDays} days back`}, but not future days. A day cannot total more than ${MAX_DAY_HOURS} hours.`],
       ['6. Upload the file on the Timesheet page in YDesk. YDesk checks every row first. If any row has a problem, nothing is saved and you are told which row to fix.'],
       ['7. Uploading the same row again updates it, it does not add a second one. Uploading never deletes anything.'],
       ['8. Do not rename or move the column headings. Do not use formulas.']
@@ -207,13 +213,18 @@ const rowsFromBody = (body) => {
 };
 
 const check = async (employeeId, rows) => {
-  const [projects, activities] = await Promise.all([Project.find({}).lean(), Activity.find({}).lean()]);
+  const [projects, activities, hiddenIds] = await Promise.all([Project.find({}).lean(), Activity.find({}).lean(), hiddenProjectIds(employeeId)]);
+  const hidden = new Set(hiddenIds.map(String));
   const projectsById = new Map(projects.map(project => [String(project._id), project]));
   const activitiesById = new Map(activities.map(activity => [String(activity._id), activity]));
   const projectsByName = new Map();
   for (const project of projects) { const key = norm(project.name); projectsByName.set(key, [...(projectsByName.get(key) || []), project]); }
   const activitiesByName = new Map();
   for (const activity of activities) { const key = norm(activity.name); activitiesByName.set(key, [...(activitiesByName.get(key) || []), activity]); }
+
+  // The same day rules as the add form (edit limit, late requests, submitted and approved weeks), looked up once per day.
+  const days = [...new Set(rows.map(item => parseDate(item.raw.date)).filter(isCalendarDay))];
+  const dayProblems = new Map(await Promise.all(days.map(async day => [day, await entryDayProblem(employeeId, day)])));
 
   // Parse each row on its own first.
   const dates = new Set();
@@ -223,7 +234,7 @@ const check = async (employeeId, rows) => {
     if (!problems.some(text => text.startsWith('Date'))) {
       if (String(raw.date).trim() === '') problems.push('Date is required');
       else if (!date || !isCalendarDay(date)) problems.push('Date is not a valid day (use YYYY-MM-DD)');
-      else { const problem = dayProblem(date); if (problem) problems.push(problem); else item.date = date; }
+      else { const problem = dayProblems.get(date); if (problem) problems.push(problem); else item.date = date; }
     }
     if (item.date) dates.add(item.date);
 
@@ -249,7 +260,9 @@ const check = async (employeeId, rows) => {
       if (!item.project) problems.push('Project was not found. Pick it from the list');
     } else if (!projectText) problems.push('Project is required');
     else {
-      const found = projectsByName.get(norm(projectText)) || [];
+      const named = projectsByName.get(norm(projectText)) || [];
+      const allowed = named.filter(project => !hidden.has(String(project._id)));
+      const found = allowed.length ? allowed : named;
       if (!found.length) problems.push(`Project "${projectText}" was not found. Pick it from the list`);
       else if (found.length > 1) problems.push(`Project "${projectText}" matches more than one project; ask an admin to rename one`);
       else item.project = found[0];
@@ -284,6 +297,7 @@ const check = async (employeeId, rows) => {
     item.key = key;
     item.existing = existingByKey.get(key) || null;
     if (!item.existing && !item.project.active) item.problems.push(`Project "${item.project.name}" is no longer active`);
+    if (!item.existing && hidden.has(String(item.project._id))) item.problems.push(`Project "${item.project.name}" is not assigned to you`);
     if (!item.existing && !item.activity.active) item.problems.push(`Activity "${item.activity.name}" is no longer active`);
     if (seen.has(key)) item.problems.push(`Same day, project, activity and task as row ${seen.get(key)}. Combine the hours, or give each its own Task Ref`);
     else seen.set(key, item.row);

@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { calendarDayStart, calendarPeriod, overlapQuery, indiaDayKey, parseDateInput } from '../services/leaveDates.js';
+import { calendarDayStart, calendarPeriod, overlapQuery, indiaDayKey, leaveRangeProblem, parseDateInput } from '../services/leaveDates.js';
 import Leave from '../models/Leave.js';
 import User from '../models/User.js';
 import AuditLog from '../models/AuditLog.js';
@@ -131,6 +131,9 @@ const createLeave = async (req, res) => {
         details: 'End date cannot be before start date'
       });
     }
+
+    const rangeProblem = leaveRangeProblem(start, end);
+    if (rangeProblem) return res.status(400).json({ error: 'Validation failed', details: rangeProblem });
 
     const isFullDay = type === 'Permission' ? false : (typeof req.body.isFullDay === 'boolean' ? req.body.isFullDay : true);
     const singleDay = indiaDayKey(start) === indiaDayKey(end);
@@ -492,6 +495,11 @@ const updateLeave = async (req, res) => {
     if (nextEnd < nextStart) {
       return res.status(400).json({ error: 'Validation failed', details: 'End date cannot be before start date' });
     }
+
+    // An old request can still have its note or type corrected; only new dates are checked.
+    const sameDays = indiaDayKey(nextStart) === indiaDayKey(leave.startDate) && indiaDayKey(nextEnd) === indiaDayKey(leave.endDate);
+    const rangeProblem = sameDays ? null : leaveRangeProblem(nextStart, nextEnd);
+    if (rangeProblem) return res.status(400).json({ error: 'Validation failed', details: rangeProblem });
 
     // Keep an existing half-day setting on edit; Permission is hour-based, never a full day.
     let nextIsFullDay = leave.isFullDay;

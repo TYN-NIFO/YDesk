@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { useRouter } from 'next/navigation';
 import { format } from 'date-fns';
@@ -41,6 +41,14 @@ export default function EmployeeDashboard() {
   const [currentView, setCurrentView] = useState<ViewMode>('claims');
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
+  // ?leaves=2027-01 opens the Leaves tab on that month (used after a request is sent).
+  useEffect(() => {
+    const [, year, month] = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(new URLSearchParams(window.location.search).get('leaves') || '') || [];
+    if (!year) return;
+    setCurrentView('leaves');
+    setSelectedYear(Number(year));
+    setSelectedMonth(Number(month));
+  }, []);
   const { user, isAuthenticated } = useSelector((state: RootState) => state.auth);
   const { data: claimsData, isLoading: claimsLoading, error: claimsError } = useGetClaimsQuery({ limit: 1000 });
   const {
@@ -299,6 +307,7 @@ export default function EmployeeDashboard() {
                   year={selectedYear}
                   month={selectedMonth}
                   isCurrentUser={true}
+                  onOpenMonth={(year, month) => { setSelectedYear(year); setSelectedMonth(month); }}
                 />
               </div>
             )}

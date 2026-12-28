@@ -4,14 +4,14 @@ import { useState } from 'react';
 import { useCreateLeaveMutation, useUpdateLeaveMutation } from '@/lib/api';
 import { useRouter } from 'next/navigation';
 import { toast } from 'react-hot-toast';
-import { store } from '@/lib/store';
 import { CalendarDays, CalendarRange, MessageSquare, Send, Loader2 } from 'lucide-react';
 import { PageHeading, FormSection, Field } from './ui/WorkspaceUI';
 
 interface LeaveFormProps {
   initialData?: any;
   mode?: 'create' | 'edit';
-  onSuccess?: () => void;
+  /** Called with the first day of the saved request (YYYY-MM-DD). */
+  onSuccess?: (startDate: string) => void;
   onCancel?: () => void;
 }
 
@@ -108,16 +108,12 @@ export default function LeaveForm({
       setIsSuccess(true);
 
       if (onSuccess) {
-        onSuccess();
+        onSuccess(formData.startDate);
       } else {
         // Redirect to appropriate dashboard after a short delay
         setTimeout(() => {
-          // Get user from store to determine routing
-          const state = store.getState() as any;
-          const currentUser = state.auth.user;
-
           // Back to My workspace, where the new request shows
-          router.push('/employee');
+          router.push(`/employee?leaves=${formData.startDate.slice(0, 7)}`);
         }, 1500);
       }
     } catch (error: any) {
@@ -181,6 +177,8 @@ export default function LeaveForm({
 
   const duration = formData.startDate && formData.endDate && new Date(formData.endDate) >= new Date(formData.startDate)
     ? Math.floor((new Date(formData.endDate).getTime() - new Date(formData.startDate).getTime()) / 86400000) + 1 : 0;
+  // Weekend work is allowed, so this only points it out.
+  const onlySunday = duration === 1 && new Date(formData.startDate).getUTCDay() === 0;
   const displayDate = (date: string) => date ? new Date(date + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not selected';
   return <div>
     <PageHeading title={mode === 'create' ? 'Request time off' : 'Edit time-off request'} description="Plan your time, share the details, and keep your team in sync." icon={CalendarDays} onBack={onCancel} />
@@ -195,6 +193,7 @@ export default function LeaveForm({
             <Field label="End date" htmlFor="leave-end" required error={errors.endDate}><input type="date" id="leave-end" className="ui-control" min={formData.startDate || undefined} value={formData.endDate} onChange={event => handleInputChange('endDate', event.target.value)} disabled={isFormDisabled} aria-invalid={!!errors.endDate} /></Field>
             {formData.type === 'Permission' && <Field label="Hours requested" htmlFor="leave-hours" required error={errors.hours} hint="For part of a workday, enter between 0.5 and 24 hours."><input type="number" id="leave-hours" className="ui-control" min="0.5" max="24" step="0.5" value={formData.hours} onChange={event => handleInputChange('hours', event.target.value)} disabled={isFormDisabled} placeholder="For example, 2" aria-invalid={!!errors.hours} /></Field>}
           </div>
+          {onlySunday && <p role="status" className="ui-note mt-4">This day is a Sunday. Check the date before you send it.</p>}
         </FormSection>
         <FormSection title="A note for your approver" description="Add context or handover information if it helps." icon={MessageSquare}>
           <Field label="Reason or handover note" htmlFor="leave-reason" hint="Optional. Keep personal details to what you are comfortable sharing."><textarea id="leave-reason" rows={4} maxLength={500} className="ui-control" value={formData.reason} onChange={event => handleInputChange('reason', event.target.value)} disabled={isFormDisabled} placeholder="Anything your approver should know?" /></Field>

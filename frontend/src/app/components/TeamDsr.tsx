@@ -65,10 +65,10 @@ export default function TeamDsr() {
               </div>
               {item.entries.length > 0 && <ul className="mt-3 divide-y divide-gray-100">{item.entries.map(entry => (
                 <li key={entry._id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2 text-sm">
-                  <span className="w-48 shrink-0 font-medium text-gray-900">{entry.project?.name || 'Project'}</span>
-                  <span className="w-40 shrink-0 text-gray-600">{entry.activity?.name || 'Activity'}</span>
-                  <span className="w-14 shrink-0 font-semibold text-gray-900">{hoursText(entry.hours)} h</span>
-                  <span className="min-w-0 flex-1 text-gray-700">{entry.description}{entry.taskRef ? <span className="ml-2 text-xs text-gray-500">#{entry.taskRef}</span> : null}</span>
+                  <span className="w-full shrink-0 md:w-48 font-medium text-gray-900">{entry.project?.name || 'Project'}</span>
+                  <span className="shrink-0 md:w-40 text-gray-600">{entry.activity?.name || 'Activity'}</span>
+                  <span className="shrink-0 md:w-14 font-semibold text-gray-900">{hoursText(entry.hours)} h</span>
+                  <span className="w-full min-w-0 text-gray-700 [overflow-wrap:anywhere] md:w-auto md:flex-1">{entry.description}{entry.taskRef ? <span className="ml-2 text-xs text-gray-500">#{entry.taskRef}</span> : null}</span>
                 </li>))}</ul>}
             </li>))}
           </ul>)}
