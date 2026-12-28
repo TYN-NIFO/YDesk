@@ -11,6 +11,7 @@
     "dev": "nodemon server.js",
     "dev:local": "node scripts/dev-local.js",
     "dev:timesheet": "node scripts/dev-timesheet.js",
+    "seed:staging": "node scripts/seed-staging.js",
     "weekly-summary": "node scripts/weekly-feedback-summary.js",
     "deploy": "vercel --prod",
     "deploy:preview": "vercel",

@@ -5,21 +5,12 @@ import crypto from 'node:crypto';
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = crypto.randomBytes(48).toString('hex');
 const { app } = await import('../server.js');
-const { default: User } = await import('../models/User.js');
-const { default: Policy } = await import('../models/Policy.js');
-const { validCategories } = await import('../lib/categoryMaster.js');
+const { createRoleAccounts } = await import('./demo-data.js');
 const database = await MongoMemoryServer.create();
 await mongoose.connect(database.getUri());
 const password = process.env.PREVIEW_PASSWORD || crypto.randomBytes(12).toString('base64url');
 if (password.length < 12) throw new Error('PREVIEW_PASSWORD must contain at least 12 characters');
-for (const role of ['employee', 'manager', 'hr', 'admin', 'finance_manager']) {
-  const user = new User({ _id: new mongoose.Types.ObjectId(), name: `Preview ${role.replace('_', ' ')}`, email: `${role}@example.test`, role });
-  user.createdBy = user._id;
-  user.grievanceAccess = ['admin', 'finance_manager'].includes(role) ? 'handler' : null;
-  user.password = password;
-  await user.save();
-}
-await Policy.create({ claimCategories: validCategories, requiredDocuments: { default: [] } });
+await createRoleAccounts(password);
 const server = app.listen(5000, '127.0.0.1', () => {
   console.log('Isolated preview API: http://127.0.0.1:5000');
   console.log('Preview accounts: employee@example.test, manager@example.test, hr@example.test, admin@example.test, finance_manager@example.test');

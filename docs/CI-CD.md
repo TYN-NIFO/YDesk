@@ -43,3 +43,7 @@ cd frontend && npm run type-check && npm run lint && npm run build
 - **Render:** service → **Events** → pick an earlier deploy → **Rollback**.
 - **Vercel:** project → **Deployments** → pick an earlier production deploy → **Promote to Production**.
 - Then revert the commit on `master`, so the next deploy doesn't bring the problem back.
+
+## Staging
+
+A safe test copy for clicking through PRs before merging: see [STAGING.md](STAGING.md).
