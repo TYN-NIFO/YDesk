@@ -32,7 +32,7 @@ class AuthService {
 
       if (!response.ok) {
         const error = await response.json();
-        throw new Error(error.details || 'Authentication failed');
+        throw new Error(error.errorCode ? `${error.errorCode}: ${error.error}` : (error.details || 'Authentication failed'));
       }
 
       const data = await response.json();

@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { calendarDayStart, calendarPeriod, overlapQuery, indiaDayKey, parseDateInput } from '../services/leaveDates.js';
+import { calendarDayStart, calendarPeriod, overlapQuery, indiaDayKey, leaveRangeProblem, parseDateInput } from '../services/leaveDates.js';
 import Leave from '../models/Leave.js';
 import User from '../models/User.js';
 import AuditLog from '../models/AuditLog.js';
@@ -23,6 +23,7 @@ const managerScope = async (user) => ({
 });
 
 // What the final approver may decide: requests a Manager approved, and requests from people nobody manages.
+// Requests still with the Manager are listed separately as "waiting" (waitingForManagerScope), read-only.
 const finalScope = async (user) => ({
   status: 'submitted',
   employeeId: { $ne: user._id },
@@ -46,7 +47,7 @@ const approverContext = async (user) => ({
   unassigned: isFinalApprover(user) ? new Set((await unassignedIds()).map(String)) : null
 });
 
-// Which step this person may decide on this request: 'manager', 'final', or null.
+// Which step this person may decide on this request: 'manager', 'final', or null (they can only look at it).
 const stepFor = (context, user, leave) => {
   if (leave.status !== 'submitted') return null;
   const employeeId = String(leave.employeeId?._id || leave.employeeId);
@@ -58,7 +59,63 @@ const stepFor = (context, user, leave) => {
 };
 const approvalStep = async (user, leave) => stepFor(await approverContext(user), user, leave);
 
+const sameId = (a, b) => !!a && String(a._id || a) === String(b);
+
+// A leave's reason is private: only its owner, an admin, the Manager of that person's team, and the person deciding
+// it (or who decided it) see it. HR is a final approver, so HR sees a reason only on a request it is deciding or decided.
+const canSeeReason = (context, user, leave) => {
+  const employeeId = String(leave.employeeId?._id || leave.employeeId);
+  return hasRole(user, 'admin')
+    || employeeId === String(user._id)
+    || !!context.team?.has(employeeId)
+    || stepFor(context, user, leave) !== null
+    || sameId(leave.approval?.approvedBy, user._id)
+    || sameId(leave.approval?.managerApprovedBy, user._id);
+};
+
+// A final approver (HR or an admin) also sees requests still at the Manager step, so nothing is hidden from them;
+// they cannot decide these until the Manager has.
+// Someone who is also that person's Manager already has the request in their own list, so it is left out here.
+const waitingForManagerScope = async (user) => ({
+  status: 'submitted',
+  'approval.managerApprovedAt': null,
+  employeeId: {
+    $ne: user._id,
+    $nin: [...await unassignedIds(), ...(hasRole(user, 'manager') ? await teamIdsOf(user) : [])]
+  }
+});
+
+const DECIDED_DAYS = 30;
+// Requests this approver may look back on after a decision (last 30 days): their team's for a Manager, everyone else's
+// for a final approver. The rejection reason is shown there, so approvers can see why a request was turned down.
+const recentlyDecidedScope = async (user) => {
+  const since = new Date(Date.now() - DECIDED_DAYS * 86400000);
+  const scopes = [];
+  if (hasRole(user, 'manager')) {
+    scopes.push({
+      employeeId: { $in: (await teamIdsOf(user)).filter(id => String(id) !== String(user._id)) },
+      $or: [
+        { status: { $in: ['approved', 'rejected'] }, 'approval.approvedAt': { $gte: since } },
+        { 'approval.managerApprovedAt': { $gte: since } }
+      ]
+    });
+  }
+  if (isFinalApprover(user)) {
+    scopes.push({ employeeId: { $ne: user._id }, status: { $in: ['approved', 'rejected'] }, 'approval.approvedAt': { $gte: since } });
+  }
+  if (!scopes.length) return null;
+  return scopes.length === 1 ? scopes[0] : { $or: scopes };
+};
+
+// The public JSON of a request with its private reason removed for people who may not see it.
+const leaveFor = (context, user, leave) => {
+  const json = leave.toPublicJSON();
+  if (!canSeeReason(context, user, leave)) json.reason = undefined;
+  return json;
+};
+
 const DAY_MS = 86400000;
+const LEAVE_TYPES = Leave.schema.path('type').enumValues;
 
 // [first India day start, day after the last India day) covered by a request.
 const indiaDayRange = (start, end) => ({
@@ -89,6 +146,10 @@ const findOverlappingLeave = (employeeId, start, end, isFullDay, excludeId) => {
   });
 };
 
+// Permission is asked in hours: half an hour up to a whole day (the same range the route validation allows).
+const validPermissionHours = (hours) => Number.isFinite(Number(hours)) && Number(hours) >= 0.5 && Number(hours) <= 24;
+const PERMISSION_HOURS_MESSAGE = 'Hours must be between 0.5 and 24 for Permission type';
+
 const invalidId = (res) => res.status(400).json({ error: 'Validation failed', details: 'Invalid leave id' });
 
 // Create a new leave request
@@ -106,10 +167,10 @@ const createLeave = async (req, res) => {
 
     // Special validation for Permission type
     if (type === 'Permission') {
-      if (!hours || hours <= 0 || hours > 24) {
+      if (!validPermissionHours(hours)) {
         return res.status(400).json({
           error: 'Validation failed',
-          details: 'Hours must be between 1 and 24 for Permission type'
+          details: PERMISSION_HOURS_MESSAGE
         });
       }
     }
@@ -131,6 +192,9 @@ const createLeave = async (req, res) => {
         details: 'End date cannot be before start date'
       });
     }
+
+    const rangeProblem = leaveRangeProblem(start, end);
+    if (rangeProblem) return res.status(400).json({ error: 'Validation failed', details: rangeProblem });
 
     const isFullDay = type === 'Permission' ? false : (typeof req.body.isFullDay === 'boolean' ? req.body.isFullDay : true);
     const singleDay = indiaDayKey(start) === indiaDayKey(end);
@@ -329,8 +393,19 @@ const getPendingLeaves = async (req, res) => {
     const hours = await hoursBeforeLeave(pendingLeaves);
     const context = await approverContext(req.user);
 
+    // Read-only lists beside the ones to decide: requests still with the Manager (final approvers only), and recent decisions.
+    const waiting = isFinalApprover(req.user)
+      ? await Leave.find(await waitingForManagerScope(req.user)).populate('employeeId', 'name email department').sort({ createdAt: -1 }).limit(50)
+      : [];
+    const decidedScope = await recentlyDecidedScope(req.user);
+    const decided = decidedScope
+      ? await Leave.find(decidedScope).populate('employeeId', 'name email department').populate('approval.approvedBy', 'name').sort({ updatedAt: -1 }).limit(20)
+      : [];
+
     res.json({
-      leaves: pendingLeaves.map(leave => ({ ...leave.toPublicJSON(), step: stepFor(context, req.user, leave), timesheet: hours.get(String(leave._id)) || null })),
+      leaves: pendingLeaves.map(leave => ({ ...leaveFor(context, req.user, leave), step: stepFor(context, req.user, leave), timesheet: hours.get(String(leave._id)) || null })),
+      waiting: waiting.map(leave => ({ ...leaveFor(context, req.user, leave), step: null })),
+      decided: decided.map(leave => ({ ...leaveFor(context, req.user, leave), step: null })),
       pagination: {
         total,
         page: parseInt(page),
@@ -376,8 +451,20 @@ const approveLeave = async (req, res) => {
       });
     }
 
+    // A request that is already decided (LV-001). Only approvers reach this route, so saying so reveals nothing new.
+    if (leave.status !== 'submitted') {
+      return res.status(409).json({ error: 'Leave already decided', details: 'This leave request was already approved or rejected' });
+    }
+
     // Check authorization: which step is this person allowed to decide?
     const step = await approvalStep(req.user, leave);
+    if (!step && String(leave.employeeId?._id || leave.employeeId) === String(req.user._id)) {
+      return res.status(403).json({ error: 'You cannot decide your own leave request', errorCode: 'LV-002' });
+    }
+    // The final approver can see a request from the day it is sent, but decides only after the Manager has.
+    if (!step && isFinalApprover(req.user) && !leave.approval?.managerApprovedAt) {
+      return res.status(403).json({ error: 'Waiting for the Manager', details: 'The Manager must approve this request before the final approval.' });
+    }
     if (!step) {
       return res.status(403).json({
         error: 'Access denied',
@@ -427,8 +514,9 @@ const approveLeave = async (req, res) => {
       type: updatedLeave.type,
       startDate: updatedLeave.startDate,
       endDate: updatedLeave.endDate,
-      notes,
-      rejectionReason,
+      // Free-text notes can hold personal details, so the audit records only that one was given, not its text.
+      notesGiven: !!String(notes || '').trim(),
+      rejectionReasonGiven: action === 'reject',
       ipAddress: req.ip,
       userAgent: req.get('User-Agent')
     });
@@ -478,10 +566,10 @@ const updateLeave = async (req, res) => {
     const nextHours = nextType === 'Permission' ? (hours ?? (wasPermission ? leave.hours : null)) : null;
 
     if (nextType === 'Permission') {
-      if (!nextHours || nextHours <= 0 || nextHours > 24) {
+      if (!validPermissionHours(nextHours)) {
         return res.status(400).json({
           error: 'Validation failed',
-          details: 'Hours must be between 1 and 24 for Permission type'
+          details: PERMISSION_HOURS_MESSAGE
         });
       }
     }
@@ -492,6 +580,11 @@ const updateLeave = async (req, res) => {
     if (nextEnd < nextStart) {
       return res.status(400).json({ error: 'Validation failed', details: 'End date cannot be before start date' });
     }
+
+    // An old request can still have its note or type corrected; only new dates are checked.
+    const sameDays = indiaDayKey(nextStart) === indiaDayKey(leave.startDate) && indiaDayKey(nextEnd) === indiaDayKey(leave.endDate);
+    const rangeProblem = sameDays ? null : leaveRangeProblem(nextStart, nextEnd);
+    if (rangeProblem) return res.status(400).json({ error: 'Validation failed', details: rangeProblem });
 
     // Keep an existing half-day setting on edit; Permission is hour-based, never a full day.
     let nextIsFullDay = leave.isFullDay;
@@ -752,6 +845,7 @@ const getTodayLeaves = async (req, res) => {
       status: 'approved',
       ...overlapQuery(today, tomorrow)
     }).populate('employeeId', 'name email department');
+    const context = await approverContext(req.user);
 
     const response = {
       date: todayKey,
@@ -763,7 +857,7 @@ const getTodayLeaves = async (req, res) => {
           department: leave.employeeId.department
         },
         leaveType: leave.type,
-        reason: hasRole(req.user, 'hr', 'admin') || String(leave.employeeId._id) === String(req.user._id) ? leave.reason : undefined,
+        reason: canSeeReason(context, req.user, leave) ? leave.reason : undefined,
         isFullDay: leave.isFullDay,
         hours: leave.hours
       }))
@@ -800,9 +894,8 @@ const getLeavesByDateRange = async (req, res) => {
     // Show all leaves (submitted, approved, rejected) for calendar visibility
     const leaves = await Leave.find(query).populate('employeeId', 'name email department');
 
-    // A leave's reason is private: only its owner, an admin, or a manager of that employee sees it.
-    const teamIds = hasRole(req.user, 'manager') ? new Set((await teamIdsOf(req.user)).map(String)) : new Set();
-    const canSeeReason = (leave) => hasRole(req.user, 'admin', 'hr') || String(leave.employeeId._id) === String(req.user._id) || teamIds.has(String(leave.employeeId._id));
+    // A leave's reason is private (see canSeeReason). The same people also see why a request was rejected.
+    const context = await approverContext(req.user);
 
     const response = {
       startDate,
@@ -813,7 +906,8 @@ const getLeavesByDateRange = async (req, res) => {
         endDate: leave.endDate.toISOString(),
         leaveType: leave.type,
         status: leave.status,
-        reason: canSeeReason(leave) ? leave.reason : undefined,
+        reason: canSeeReason(context, req.user, leave) ? leave.reason : undefined,
+        rejectionReason: leave.status === 'rejected' && canSeeReason(context, req.user, leave) ? leave.approval?.rejectionReason || '' : undefined,
         hours: leave.hours,
         isFullDay: leave.isFullDay,
         employee: {
@@ -858,52 +952,60 @@ const createBulkLeaves = async (req, res) => {
     let successCount = 0;
     let errorCount = 0;
 
-    for (const leaveData of leaves) {
+    for (const [index, leaveData] of leaves.entries()) {
+      // Each row is checked on its own: good rows are saved and bad rows are reported, by their row number.
+      const row = Number.isInteger(leaveData?.row) ? leaveData.row : index + 1;
+      const fail = (error) => {
+        results.push({ row, employeeEmail: leaveData?.employeeEmail || 'Unknown', success: false, error });
+        errorCount++;
+      };
       try {
         // Validate required fields
-        if (!leaveData.employeeEmail || !leaveData.startDate || !leaveData.endDate || !leaveData.leaveType) {
-          results.push({
-            employeeEmail: leaveData.employeeEmail || 'Unknown',
-            success: false,
-            error: 'Missing required fields'
-          });
-          errorCount++;
+        if (!leaveData?.employeeEmail || !leaveData.startDate || !leaveData.endDate || !leaveData.leaveType) {
+          fail('Missing required fields');
+          continue;
+        }
+
+        if (!LEAVE_TYPES.includes(leaveData.leaveType)) {
+          fail(`Unknown leave type "${leaveData.leaveType}"`);
           continue;
         }
 
         // Find employee by email
-        const employee = await User.findOne({ email: leaveData.employeeEmail, isActive: true });
+        const employee = await User.findOne({ email: String(leaveData.employeeEmail).toLowerCase().trim(), isActive: true });
         if (!employee) {
-          results.push({
-            employeeEmail: leaveData.employeeEmail,
-            success: false,
-            error: 'Employee not found or inactive'
-          });
-          errorCount++;
+          fail('Employee not found or inactive');
           continue;
         }
 
         // Parse dates
-        const startDate = new Date(leaveData.startDate);
-        const endDate = new Date(leaveData.endDate);
+        const startDate = parseDateInput(leaveData.startDate);
+        const endDate = parseDateInput(leaveData.endDate);
 
         if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
-          results.push({
-            employeeEmail: leaveData.employeeEmail,
-            success: false,
-            error: 'Invalid date format'
-          });
-          errorCount++;
+          fail('Invalid date format');
           continue;
         }
 
         if (endDate < startDate) {
-          results.push({
-            employeeEmail: leaveData.employeeEmail,
-            success: false,
-            error: 'End date cannot be before start date'
-          });
-          errorCount++;
+          fail('End date cannot be before start date');
+          continue;
+        }
+
+        const isPermission = leaveData.leaveType === 'Permission';
+        const hours = isPermission ? Number(leaveData.hours ?? 8) : null;
+        if (isPermission && !validPermissionHours(hours)) {
+          fail(PERMISSION_HOURS_MESSAGE);
+          continue;
+        }
+        if (isPermission && indiaDayKey(startDate) !== indiaDayKey(endDate)) {
+          fail('A Permission request must be for a single day');
+          continue;
+        }
+
+        // The same overlap rule as a single request, so an upload (or a repeated upload) cannot double-book a day.
+        if (await findOverlappingLeave(employee._id, startDate, endDate, !isPermission)) {
+          fail('This person already has a pending or approved request for some of these days');
           continue;
         }
 
@@ -919,8 +1021,8 @@ const createBulkLeaves = async (req, res) => {
           type: leaveData.leaveType,
           startDate: startDate,
           endDate: endDate,
-          isFullDay: leaveData.leaveType !== 'Permission',
-          hours: leaveData.leaveType === 'Permission' ? (leaveData.hours || 8) : null,
+          isFullDay: !isPermission,
+          hours,
           reason: leaveData.reason || '',
           timezone: 'Asia/Kolkata',
           status: 'approved', // Bulk upload leaves are pre-approved
@@ -947,6 +1049,7 @@ const createBulkLeaves = async (req, res) => {
         });
 
         results.push({
+          row,
           employeeEmail: leaveData.employeeEmail,
           success: true,
           leaveId: leave.leaveId
@@ -954,13 +1057,8 @@ const createBulkLeaves = async (req, res) => {
         successCount++;
 
       } catch (error) {
-        console.error(`Error creating leave for ${leaveData.employeeEmail}:`, error);
-        results.push({
-          employeeEmail: leaveData.employeeEmail,
-          success: false,
-          error: error.message || 'Unknown error'
-        });
-        errorCount++;
+        console.error(`Error creating leave for row ${row}:`, error);
+        fail(error.name === 'ValidationError' ? error.message : 'Could not save this row');
       }
     }
 

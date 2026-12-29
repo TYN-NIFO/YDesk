@@ -61,6 +61,7 @@ export const validateAgainstPolicy = async (data, policy, { checkDocuments = tru
       if (typeof item.description !== 'string' || item.description.trim().length < 10) add('INVALID_DESCRIPTION', prefix + 'description must contain at least 10 characters');
       else if (item.description.length > 1000) add('INVALID_DESCRIPTION', prefix + 'description must be at most 1000 characters');
       if (item.gstTotal !== undefined && !money(item.gstTotal)) add('INVALID_GST', prefix + 'GST must be non-negative');
+      else if (money(item.amount) && item.gstTotal > item.amount) add('INVALID_GST', prefix + 'GST cannot be more than the amount');
       const sub = String(item.subCategory || '').toLowerCase();
       const type = lineType(sub, item);
       // International tickets from foreign carriers carry no Indian GST, so only domestic flights need it.

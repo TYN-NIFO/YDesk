@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { useRouter } from 'next/navigation';
 import { format } from 'date-fns';
@@ -20,13 +20,16 @@ import {
   List,
   Plane,
   LayoutDashboard,
-  Receipt
+  Receipt,
+  DollarSign,
+  CreditCard
 } from 'lucide-react';
 import ImprovedClaimForm from './ImprovedClaimForm';
 import LeaveMonthlyView from './LeaveMonthlyView';
 import EmployeeLeaveDashboard from './EmployeeLeaveDashboard';
 import TravelGuidelines from './TravelGuidelines';
 import ClaimAmountBreakdown from './ClaimAmountBreakdown';
+import KpiRow from './ui/KpiRow';
 import { PageHeading } from './ui/WorkspaceUI';
 import { claimStatusLabels, claimStatusClasses } from './claimStatus';
 
@@ -41,6 +44,14 @@ export default function EmployeeDashboard() {
   const [currentView, setCurrentView] = useState<ViewMode>('claims');
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
+  // ?leaves=2027-01 opens the Leaves tab on that month (used after a request is sent).
+  useEffect(() => {
+    const [, year, month] = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(new URLSearchParams(window.location.search).get('leaves') || '') || [];
+    if (!year) return;
+    setCurrentView('leaves');
+    setSelectedYear(Number(year));
+    setSelectedMonth(Number(month));
+  }, []);
   const { user, isAuthenticated } = useSelector((state: RootState) => state.auth);
   const { data: claimsData, isLoading: claimsLoading, error: claimsError } = useGetClaimsQuery({ limit: 1000 });
   const {
@@ -73,13 +84,6 @@ export default function EmployeeDashboard() {
       </div>
     );
   }
-
-  const statTiles = [
-    { label: 'Total claims', value: stats.total, icon: FileText, iconBg: 'bg-blue-100', iconColor: 'text-blue-600' },
-    { label: 'Awaiting review', value: stats.pending, icon: Clock, iconBg: 'bg-yellow-100', iconColor: 'text-yellow-600' },
-    { label: 'Approved', value: stats.approved, icon: CheckCircle, iconBg: 'bg-green-100', iconColor: 'text-green-600' },
-    { label: 'Needs attention', value: stats.rejected, icon: AlertCircle, iconBg: 'bg-red-100', iconColor: 'text-red-600' },
-  ];
 
   return (
     <div className="ui-page">
@@ -120,18 +124,12 @@ export default function EmployeeDashboard() {
         <div className="space-y-6">
           {/* Statistics */}
           {statsLoading ? (
-            <div className="ui-kpi-grid" aria-busy="true">
-              {statTiles.map((tile) => (
-                <div key={tile.label} className="ui-kpi-card animate-pulse">
-                  <span className="ui-kpi-icon bg-gray-100" />
-                  <div className="ui-kpi-body">
-                    <p className="ui-kpi-label">{tile.label}</p>
-                    <p className="ui-kpi-value text-[var(--ui-muted)]">…</p>
-                  </div>
-                </div>
-              ))}
-              <span className="sr-only" role="status">Loading your totals…</span>
-            </div>
+            <KpiRow loading kpis={[
+              { label: 'Total claimed', value: '', icon: DollarSign, tone: 'slate' },
+              { label: 'Awaiting review', value: '', icon: Clock, tone: 'yellow' },
+              { label: 'Approved by finance', value: '', icon: CheckCircle, tone: 'blue' },
+              { label: 'Amount paid', value: '', icon: CreditCard, tone: 'green' },
+            ]} />
           ) : statsError || !claimStats ? (
             <div className="ui-empty" role="alert">
               <span className="ui-empty-icon"><AlertCircle size={22} /></span>
@@ -143,26 +141,7 @@ export default function EmployeeDashboard() {
             </div>
           ) : (
           <>
-          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_290px] gap-6">
-            <div className="ui-kpi-grid">
-              {statTiles.map((tile) => (
-                <div key={tile.label} className="ui-kpi-card">
-                  <span className={`ui-kpi-icon ${tile.iconBg} ${tile.iconColor}`}><tile.icon size={18} /></span>
-                  <div className="ui-kpi-body">
-                    <p className="ui-kpi-label">{tile.label}</p>
-                    <p className="ui-kpi-value">{tile.value}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="ui-summary-total rounded-[14px]">
-              <p>Total claimed</p>
-              <strong>{formatCurrency(stats.totalAmount, 'INR')}</strong>
-              <small>Across all your claims, including those still in review.</small>
-            </div>
-          </div>
-
-          <ClaimAmountBreakdown stats={stats} />
+          <ClaimAmountBreakdown includeTotal stats={stats} />
           </>
           )}
 
@@ -299,6 +278,7 @@ export default function EmployeeDashboard() {
                   year={selectedYear}
                   month={selectedMonth}
                   isCurrentUser={true}
+                  onOpenMonth={(year, month) => { setSelectedYear(year); setSelectedMonth(month); }}
                 />
               </div>
             )}

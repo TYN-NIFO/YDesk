@@ -6,7 +6,9 @@ import Project from '../models/Project.js';
 import Activity from '../models/Activity.js';
 import Client from '../models/Client.js';
 import AuditLog from '../models/AuditLog.js';
-import { MAX_DAY_HOURS, dayProblem, editWindowDays, isCalendarDay, roundHours } from '../services/timesheetRules.js';
+import { MAX_DAY_HOURS, editWindowDays, isCalendarDay, roundHours } from '../services/timesheetRules.js';
+import { entryDayProblem } from '../services/worklogGuards.js';
+import { hiddenProjectIds } from '../services/worklogAccess.js';
 import { hoursProblem } from './timesheetController.js';
 
 // Adding many entries at once from an Excel sheet: the employee downloads a template (with drop-downs of the
@@ -34,11 +36,15 @@ const keyOf = (date, projectId, activityId, taskRef) => `${date}|${projectId}|${
 
 export const downloadTemplate = async (req, res) => {
   try {
-    const [projects, activities, clients] = await Promise.all([
-      Project.find({ active: true }).sort({ name: 1 }).lean(),
+    // Only what this person may log on: projects limited to other people are left out, with their activities.
+    const hidden = await hiddenProjectIds(req.user._id);
+    const hiddenSet = new Set(hidden.map(String));
+    const [projects, allActivities, clients] = await Promise.all([
+      Project.find({ active: true, _id: { $nin: hidden } }).sort({ name: 1 }).lean(),
       Activity.find({ active: true }).sort({ name: 1 }).lean(),
       Client.find({}, 'name').lean()
     ]);
+    const activities = allActivities.filter(activity => !activity.projectId || !hiddenSet.has(String(activity.projectId)));
     const clientName = new Map(clients.map(client => [String(client._id), client.name]));
     const projectName = new Map(projects.map(project => [String(project._id), project.name]));
 
@@ -206,8 +212,16 @@ const rowsFromBody = (body) => {
   return { rows: filled };
 };
 
+// The same rules as the add form (timesheetController): the day must be open for this person (edit window,
+// submitted or approved weeks, approved late requests), and a new entry needs a project they may use.
 const check = async (employeeId, rows) => {
-  const [projects, activities] = await Promise.all([Project.find({}).lean(), Activity.find({}).lean()]);
+  const [projects, activities, hidden] = await Promise.all([Project.find({}).lean(), Activity.find({}).lean(), hiddenProjectIds(employeeId)]);
+  const hiddenSet = new Set(hidden.map(String));
+  const dayProblems = new Map();
+  const dayProblemOf = async (date) => {
+    if (!dayProblems.has(date)) dayProblems.set(date, await entryDayProblem(employeeId, date));
+    return dayProblems.get(date);
+  };
   const projectsById = new Map(projects.map(project => [String(project._id), project]));
   const activitiesById = new Map(activities.map(activity => [String(activity._id), activity]));
   const projectsByName = new Map();
@@ -223,7 +237,7 @@ const check = async (employeeId, rows) => {
     if (!problems.some(text => text.startsWith('Date'))) {
       if (String(raw.date).trim() === '') problems.push('Date is required');
       else if (!date || !isCalendarDay(date)) problems.push('Date is not a valid day (use YYYY-MM-DD)');
-      else { const problem = dayProblem(date); if (problem) problems.push(problem); else item.date = date; }
+      else { const problem = await dayProblemOf(date); if (problem) problems.push(problem); else item.date = date; }
     }
     if (item.date) dates.add(item.date);
 
@@ -284,6 +298,7 @@ const check = async (employeeId, rows) => {
     item.key = key;
     item.existing = existingByKey.get(key) || null;
     if (!item.existing && !item.project.active) item.problems.push(`Project "${item.project.name}" is no longer active`);
+    else if (!item.existing && hiddenSet.has(String(item.project._id))) item.problems.push(`Project "${item.project.name}" is not assigned to you`);
     if (!item.existing && !item.activity.active) item.problems.push(`Activity "${item.activity.name}" is no longer active`);
     if (seen.has(key)) item.problems.push(`Same day, project, activity and task as row ${seen.get(key)}. Combine the hours, or give each its own Task Ref`);
     else seen.set(key, item.row);
@@ -356,7 +371,8 @@ const saveRows = async (req, res, built, via, retry) => {
     const checked = await check(req.user._id, built.rows);
     const result = report(checked.rows, dryRun);
     if (dryRun) return res.json(result);
-    if (!result.ok) return res.status(422).json({ ...result, error: `Nothing was saved. ${retry}` });
+    // TS-005: the first wrong row is named in the message; the full list is in `errors` and `rows`.
+    if (!result.ok) return res.status(422).json({ ...result, error: `Nothing was saved. ${retry}`, errorCode: 'TS-005', errorParams: { row: result.errors[0].row, reason: result.errors[0].message }, hint: retry });
 
     // Save, remembering what we did so a failure part-way can be undone.
     const created = [];

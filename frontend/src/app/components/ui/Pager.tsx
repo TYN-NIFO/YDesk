@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 // One pager for every list. Two ways to use it:
 //   usePaged(items)  - the whole list is already in the browser; this slices it into pages.
@@ -8,12 +8,17 @@ import { useEffect, useState } from 'react';
 //                      pages (give it page, pages, total and the setters).
 export const PAGE_SIZES = [10, 20, 50, 100];
 
-export function usePaged<T>(items: T[], initialSize = 20, resetKey = '') {
-  const [page, setPage] = useState(1);
+export function usePaged<T>(items: T[], initialSize = 20, resetKey = '', initialPage = 1) {
+  const [page, setPage] = useState(initialPage);
   const [pageSize, setPageSize] = useState(initialSize);
   const pages = Math.max(1, Math.ceil(items.length / pageSize));
   // A new search or filter starts again from the first page.
-  useEffect(() => { setPage(1); }, [resetKey]);
+  const lastResetKey = useRef(resetKey);
+  useEffect(() => {
+    if (lastResetKey.current === resetKey) return;
+    lastResetKey.current = resetKey;
+    setPage(1);
+  }, [resetKey]);
   // A filter or a deletion can leave us past the last page; step back instead of showing an empty list.
   useEffect(() => { if (page > pages) setPage(pages); }, [page, pages]);
   const current = Math.min(page, pages);
@@ -29,7 +34,7 @@ export default function Pager({ page, pages, total, pageSize, onPage, onPageSize
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(total, page * pageSize);
   return (
-    <nav aria-label="Pagination" className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm text-gray-600">
+    <nav aria-label="Pagination" className="ui-pager flex flex-wrap items-center justify-between gap-3 py-3 text-sm text-gray-600">
       <span aria-live="polite">Showing {from}–{to} of {total} {label}</span>
       <div className="flex flex-wrap items-center gap-3">
         {onPageSize && (

@@ -41,7 +41,7 @@ export const getHolidays = async (req, res) => {
 /**
  * Create a new holiday
  * @route POST /api/holidays
- * @access Private (Admin only)
+ * @access Private (HR or admin)
  */
 export const createHoliday = async (req, res) => {
     try {
@@ -94,7 +94,7 @@ export const createHoliday = async (req, res) => {
 /**
  * Update a holiday
  * @route PUT /api/holidays/:id
- * @access Private (Admin only)
+ * @access Private (HR or admin)
  */
 export const updateHoliday = async (req, res) => {
     try {
@@ -168,7 +168,7 @@ export const updateHoliday = async (req, res) => {
 /**
  * Delete a holiday
  * @route DELETE /api/holidays/:id
- * @access Private (Admin only)
+ * @access Private (HR or admin)
  */
 export const deleteHoliday = async (req, res) => {
     try {

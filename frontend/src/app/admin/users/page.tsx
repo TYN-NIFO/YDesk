@@ -1,14 +1,18 @@
 'use client';
 
+import { format } from 'date-fns';
 import Pager, { usePaged } from '../../components/ui/Pager';
 import { useState } from 'react';
-import Link from 'next/link';
-import { useGetUsersQuery, useCreateUserMutation, useUpdateUserMutation, useDeactivateUserMutation, useResetUserPasswordMutation, useDeleteUserMutation } from '@/lib/api';
-import { UserPlus, Trash2, Eye, Edit, Key, Menu, X, Users, Settings, FileText, CreditCard, Plus, ArrowLeft, UserX } from 'lucide-react';
+import { useSelector } from 'react-redux';
+import { useGetUsersQuery, useCreateUserMutation, useUpdateUserMutation, useDeactivateUserMutation, useActivateUserMutation, useResetUserPasswordMutation, useDeleteUserMutation } from '@/lib/api';
+import { RootState } from '@/lib/store';
+import { hasRole } from '@/lib/roles';
+import { UserPlus, Trash2, Eye, Edit, Key, Menu, X, Users, Settings, FileText, CreditCard, Plus, UserX, UserCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Dialog, PageHeading } from '@/app/components/ui/WorkspaceUI';
 import AuthWrapper from '@/app/components/AuthWrapper';
 import RolePicker from '@/app/components/RolePicker';
+import { ALL_ROLES, ROLE_CONFIG, rolesOf, roleWord } from '@/lib/roles';
 
 interface User {
   _id: string;
@@ -57,7 +61,7 @@ interface FormErrors {
 type DrawerMode = 'create' | 'edit' | 'view' | 'reset-password' | null;
 
 export default function UserManagementPage() {
-  return <AuthWrapper allowedRoles={['admin']}><UserManagement /></AuthWrapper>;
+  return <AuthWrapper allowedRoles={['hr', 'admin']}><UserManagement /></AuthWrapper>;
 }
 
 function UserManagement() {
@@ -90,7 +94,22 @@ function UserManagement() {
 
   // RTK Query hooks
   const { data: allUsers = [], isLoading, error: usersError, refetch: refetchUsers } = useGetUsersQuery({});
-  const { visible: users, pager: usersPager } = usePaged(allUsers as User[]);
+  // HR runs people but not the Admin role: only an administrator gives it or changes an administrator's account (BRD FR-94, FR-95).
+  const me = useSelector((state: RootState) => state.auth.user);
+  const isAdmin = hasRole(me, 'admin');
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [roleFilter, setRoleFilter] = useState('');
+  const matching = (allUsers as User[]).filter(person => {
+    if (statusFilter && (statusFilter === 'active') !== person.isActive) return false;
+    if (roleFilter && !rolesOf(person).includes(roleFilter)) return false;
+    const text = search.trim().toLowerCase();
+    return !text || `${person.name} ${person.email} ${person.department || ''}`.toLowerCase().includes(text);
+  });
+  const { visible: users, pager: usersPager } = usePaged(matching, 20, `${search}|${statusFilter}|${roleFilter}`);
+  const isMe = (person: User) => person._id === (me as any)?._id;
+  const canChange = (person: User) => isAdmin || !rolesOf(person).includes('admin');
+  const [activateUser] = useActivateUserMutation();
   const [createUser] = useCreateUserMutation();
   const [updateUser] = useUpdateUserMutation();
   const [deactivateUser] = useDeactivateUserMutation();
@@ -98,7 +117,7 @@ function UserManagement() {
   const [deleteUser] = useDeleteUserMutation();
 
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [pendingAction, setPendingAction] = useState<{ kind: 'deactivate' | 'delete'; user: User } | null>(null);
+  const [pendingAction, setPendingAction] = useState<{ kind: 'deactivate' | 'activate' | 'delete'; user: User } | null>(null);
 
   // Validation function for create form
   const validateCreateForm = (): boolean => {
@@ -297,6 +316,15 @@ function UserManagement() {
     }
   };
 
+  const handleActivateUser = async (person: User) => {
+    try {
+      await activateUser(person._id).unwrap();
+      toast.success(`${person.name} can sign in again`);
+    } catch (error: any) {
+      toast.error(error?.data?.error || 'Could not activate the person');
+    }
+  };
+
   const handleDeleteUser = async (userId: string) => {
     try {
       await deleteUser(userId).unwrap();
@@ -312,6 +340,7 @@ function UserManagement() {
     setIsSubmitting(true);
     try {
       if (pendingAction.kind === 'deactivate') await handleDeactivateUser(pendingAction.user._id);
+      else if (pendingAction.kind === 'activate') await handleActivateUser(pendingAction.user);
       else await handleDeleteUser(pendingAction.user._id);
     } finally {
       setIsSubmitting(false);
@@ -337,9 +366,10 @@ function UserManagement() {
       setEditForm({
         name: user.name,
         email: user.email,
-        roles: user.roles?.length ? user.roles : ['employee', user.role].filter((value, index, list) => list.indexOf(value) === index),
+        roles: rolesOf(user).length ? rolesOf(user) : ['employee'],
         department: user.department || '',
-        supervisorLevel: user.supervisorLevel
+        // A manager without a stored level is shown as Level 1, so save Level 1 unless another level is picked.
+        supervisorLevel: user.supervisorLevel || ((user.roles?.length ? user.roles : [user.role]).includes('manager') ? 1 : undefined)
       });
     } else if (mode === 'reset-password') {
       setResetPasswordForm({ password: '', confirmPassword: '' });
@@ -453,7 +483,7 @@ function UserManagement() {
                 <p className="mt-1 text-sm text-red-600">{formErrors.confirmPassword}</p>
               )}
             </div>
-            <RolePicker value={createForm.roles} onChange={(roles) => setCreateForm(prev => ({ ...prev, roles }))} />
+            <RolePicker value={createForm.roles} hideAdmin={!isAdmin} onChange={(roles) => setCreateForm(prev => ({ ...prev, roles, supervisorLevel: roles.includes('manager') ? prev.supervisorLevel || 1 : prev.supervisorLevel }))} />
             <div>
               <label className="block text-sm font-medium text-gray-700">Department *</label>
               <input aria-label="Department"
@@ -538,7 +568,7 @@ function UserManagement() {
                 <p className="mt-1 text-sm text-red-600">{formErrors.email}</p>
               )}
             </div>
-            <RolePicker value={editForm.roles} onChange={(roles) => setEditForm(prev => ({ ...prev, roles }))} />
+            <RolePicker value={editForm.roles} hideAdmin={!isAdmin} locked={!!selectedUser && isMe(selectedUser)} onChange={(roles) => setEditForm(prev => ({ ...prev, roles, supervisorLevel: roles.includes('manager') ? prev.supervisorLevel || 1 : prev.supervisorLevel }))} />
             <div>
               <label className="block text-sm font-medium text-gray-700">Department *</label>
               <input aria-label="Department"
@@ -604,7 +634,7 @@ function UserManagement() {
             <div>
               <label className="block text-sm font-medium text-gray-700">Role</label>
               <p className="mt-1 text-sm text-gray-900">
-                {(selectedUser?.roles?.length ? selectedUser.roles : [selectedUser?.role || 'employee']).map(role => role.replace('_', ' ').toUpperCase()).join(' · ')}
+                {(rolesOf(selectedUser).length ? rolesOf(selectedUser) : [undefined]).map(roleWord).join(' · ')}
                 {selectedUser?.supervisorLevel && ` (L${selectedUser.supervisorLevel})`}
               </p>
             </div>
@@ -624,7 +654,7 @@ function UserManagement() {
             <div>
               <label className="block text-sm font-medium text-gray-700">Created</label>
               <p className="mt-1 text-sm text-gray-900">
-                {selectedUser?.createdAt ? new Date(selectedUser.createdAt).toLocaleDateString() : 'N/A'}
+                {selectedUser?.createdAt ? format(new Date(selectedUser.createdAt), 'dd MMM yyyy') : 'N/A'}
               </p>
             </div>
             <div className="flex justify-end space-x-3 pt-4">
@@ -720,53 +750,40 @@ function UserManagement() {
     <div className="min-h-screen bg-gray-50">
 
       {/* Main content */}
-      <div className="w-full">
-        {/* Header */}
-        <header className="bg-white shadow-sm border-b">
-          <div className="flex items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-            <div className="flex items-center h-16">
-              <Link
-                href="/admin"
-                className="ui-icon-button rounded-full text-gray-600 hover:text-blue-600 hover:bg-blue-50 transition-colors"
-                title="Back to Dashboard"
-                aria-label="Back to Dashboard"
-              >
-                <ArrowLeft className="h-6 w-6" />
-              </Link>
-              <h1 className="ml-2 sm:ml-4 text-lg leading-tight sm:text-2xl font-bold text-gray-900">User Management</h1>
-            </div>
-            <button
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                console.log('Add User button clicked');
-                openDrawer('create');
-              }}
-              className="ui-button ui-button-primary flex-shrink-0 !whitespace-nowrap bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 flex items-center"
-            >
-              <Plus className="h-4 w-4 mr-2" />
-              Add User
+      <div className="ui-page">
+        <PageHeading
+          title="People"
+          description="Onboard people, set their roles and team, and activate or deactivate accounts."
+          icon={Users}
+          actions={
+            <button type="button" onClick={() => openDrawer('create')} className="ui-button ui-button-primary">
+              <Plus size={16} />
+              Add user
             </button>
-          </div>
-        </header>
+          }
+        />
 
         {/* Users Table */}
-        <div className="px-4 sm:px-6 lg:px-8 py-8">
-          <div className="ui-panel bg-white shadow overflow-hidden sm:rounded-md">
-            <div className="px-4 py-5 sm:px-6">
-              <h2 className="text-lg font-medium text-gray-900">All Users</h2>
-              <p className="mt-1 text-sm text-gray-500">
-                Manage system users and their roles
-              </p>
+        <div>
+          <div className="ui-panel overflow-hidden">
+            <div className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
+              <input aria-label="Search people" className="ui-control max-w-xs" placeholder="Search by name, email or department" value={search} onChange={event => setSearch(event.target.value)} />
+              <select aria-label="Filter by status" className="ui-control max-w-[12rem]" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}>
+                <option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option>
+              </select>
+              <select aria-label="Filter by role" className="ui-control max-w-[11rem]" value={roleFilter} onChange={event => setRoleFilter(event.target.value)}>
+                <option value="">All roles</option>{ALL_ROLES.map(role => <option key={role} value={role}>{ROLE_CONFIG[role].label}</option>)}
+              </select>
+              <span className="text-sm text-gray-500">{matching.length} of {(allUsers as User[]).length} people</span>
             </div>
             {usersError ? (
-              <div className="border-t border-gray-200 px-4 py-10 sm:px-6 text-center" role="alert">
+              <div className="border-t border-[var(--ui-line)] px-4 py-10 sm:px-6 text-center" role="alert">
                 <h3 className="text-base font-semibold text-gray-900">Could not load people</h3>
                 <p className="mt-1 text-sm text-gray-600">Check your connection and try again.</p>
                 <button type="button" className="ui-button ui-button-secondary mt-4" onClick={() => refetchUsers()}>Retry</button>
               </div>
             ) : (
-            <div className="border-t border-gray-200">
+            <div className="border-t border-[var(--ui-line)]">
               <div className="overflow-x-auto">
                 <table className="ui-table ui-table-cards min-w-full divide-y divide-gray-200">
                   <thead className="ui-table-head bg-gray-50">
@@ -796,7 +813,7 @@ function UserManagement() {
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
                     {!usersError && users.length === 0 && (
-                      <tr><td colSpan={7} className="ui-table-td px-6 py-10 text-center text-sm text-gray-600">No people yet. Use Add User to invite your first teammate.</td></tr>
+                      <tr><td colSpan={7} className="ui-table-td px-6 py-10 text-center text-sm text-gray-600">{(allUsers as User[]).length ? 'Nobody matches.' : 'No people yet. Use Add User to invite your first teammate.'}</td></tr>
                     )}
                     {users.map((user: User) => (
                       <tr
@@ -815,9 +832,9 @@ function UserManagement() {
                         </td>
                         <td data-label="Role" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                           <span className="inline-flex flex-wrap gap-1">
-                            {(user.roles?.length ? user.roles : [user.role]).filter(role => role !== 'employee' || (user.roles?.length ?? 1) <= 1).map(role => (
-                              <span key={role} className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${role === 'admin' ? 'bg-red-100 text-red-800' : role === 'hr' ? 'bg-amber-100 text-amber-800' : role === 'finance_manager' ? 'bg-purple-100 text-purple-800' : role === 'manager' ? 'bg-green-100 text-green-800' : 'bg-blue-100 text-blue-800'}`}>
-                                {role.replace('_', ' ').toUpperCase()}{role === 'manager' && user.supervisorLevel ? ` (L${user.supervisorLevel})` : ''}
+                            {(rolesOf(user).length ? rolesOf(user) : [undefined]).filter(role => role !== 'employee' || rolesOf(user).length <= 1).map(role => (
+                              <span key={role || 'none'} className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${role === 'admin' ? 'bg-red-100 text-red-800' : role === 'hr' ? 'bg-amber-100 text-amber-800' : role === 'finance_manager' ? 'bg-purple-100 text-purple-800' : role === 'manager' ? 'bg-green-100 text-green-800' : !role ? 'bg-gray-100 text-gray-700' : 'bg-blue-100 text-blue-800'}`}>
+                                {roleWord(role)}{role === 'manager' && user.supervisorLevel ? ` (L${user.supervisorLevel})` : ''}
                               </span>
                             ))}
                           </span>
@@ -832,7 +849,7 @@ function UserManagement() {
                           </span>
                         </td>
                         <td data-label="Created" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                          {new Date(user.createdAt).toLocaleDateString()}
+                          {format(new Date(user.createdAt), 'dd MMM yyyy')}
                         </td>
                         <td data-label="Actions" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium">
                           <div className="flex items-center gap-1">
@@ -849,11 +866,10 @@ function UserManagement() {
                             >
                               <Eye className="h-4 w-4" />
                             </button>
-                            <button
+                            {canChange(user) && <button
                               onClick={(e) => {
                                 e.preventDefault();
                                 e.stopPropagation();
-                                console.log('Edit button clicked for user:', user._id);
                                 openDrawer('edit', user);
                               }}
                               className="ui-icon-button text-blue-600 hover:text-blue-900"
@@ -861,12 +877,11 @@ function UserManagement() {
                               aria-label="Edit User"
                             >
                               <Edit className="h-4 w-4" />
-                            </button>
-                            <button
+                            </button>}
+                            {isAdmin && <button
                               onClick={(e) => {
                                 e.preventDefault();
                                 e.stopPropagation();
-                                console.log('Reset password button clicked for user:', user._id);
                                 openDrawer('reset-password', user);
                               }}
                               className="ui-icon-button text-yellow-600 hover:text-yellow-900"
@@ -874,12 +889,11 @@ function UserManagement() {
                               aria-label="Reset Password"
                             >
                               <Key className="h-4 w-4" />
-                            </button>
-                            <button
+                            </button>}
+                            {canChange(user) && !isMe(user) && (user.isActive ? <button
                                 onClick={(e) => {
                                   e.preventDefault();
                                   e.stopPropagation();
-                                  console.log('Deactivate button clicked for user:', user._id);
                                   setPendingAction({ kind: 'deactivate', user });
                                 }}
                                 className="ui-icon-button text-orange-600 hover:text-orange-900"
@@ -887,12 +901,22 @@ function UserManagement() {
                                 aria-label="Deactivate User"
                               >
                                 <UserX className="h-4 w-4" />
-                              </button>
-                              <button
+                              </button> : <button
                                 onClick={(e) => {
                                   e.preventDefault();
                                   e.stopPropagation();
-                                  console.log('Delete button clicked for user:', user._id);
+                                  handleActivateUser(user);
+                                }}
+                                className="ui-icon-button text-green-600 hover:text-green-900"
+                                title="Activate User"
+                                aria-label="Activate User"
+                              >
+                                <UserCheck className="h-4 w-4" />
+                              </button>)}
+                            {isAdmin && <button
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
                                   setPendingAction({ kind: 'delete', user });
                                 }}
                                 className="ui-icon-button text-red-600 hover:text-red-900"
@@ -900,7 +924,7 @@ function UserManagement() {
                                 aria-label="Delete User Permanently"
                               >
                                 <Trash2 className="h-4 w-4" />
-                              </button>
+                              </button>}
                           </div>
                         </td>
                       </tr>
@@ -918,14 +942,14 @@ function UserManagement() {
       {/* Right Side Drawer */}
       {pendingAction && (
         <Dialog
-          title={pendingAction.kind === 'delete' ? `Delete ${pendingAction.user.name} permanently?` : `Deactivate ${pendingAction.user.name}?`}
-          description={pendingAction.kind === 'delete' ? 'This cannot be undone. It only works if they have no claim or leave records.' : 'They will no longer be able to sign in, but their history is kept.'}
+          title={pendingAction.kind === 'delete' ? `Delete ${pendingAction.user.name} permanently?` : pendingAction.kind === 'activate' ? `Activate ${pendingAction.user.name}?` : `Deactivate ${pendingAction.user.name}?`}
+          description={pendingAction.kind === 'delete' ? 'This cannot be undone. It only works if they have no claim or leave records.' : pendingAction.kind === 'activate' ? 'They will be able to sign in again with their existing password. Their history was kept.' : 'They will no longer be able to sign in, but their history is kept.'}
           onClose={() => setPendingAction(null)}
           busy={isSubmitting}
         >
           <div className="flex justify-end gap-3">
             <button type="button" className="ui-button ui-button-secondary" onClick={() => setPendingAction(null)} disabled={isSubmitting}>Cancel</button>
-            <button type="button" className="ui-button ui-button-primary" onClick={confirmPendingAction} disabled={isSubmitting}>{isSubmitting ? 'Working…' : pendingAction.kind === 'delete' ? 'Delete permanently' : 'Deactivate'}</button>
+            <button type="button" className="ui-button ui-button-primary" onClick={confirmPendingAction} disabled={isSubmitting}>{isSubmitting ? 'Working…' : pendingAction.kind === 'delete' ? 'Delete permanently' : pendingAction.kind === 'activate' ? 'Activate' : 'Deactivate'}</button>
           </div>
         </Dialog>
       )}

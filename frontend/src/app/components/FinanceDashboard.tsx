@@ -2,7 +2,7 @@
 
 import { PageHeading } from './ui/WorkspaceUI';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useSelector } from 'react-redux';
 import { useRouter } from 'next/navigation';
 import { RootState } from '@/lib/store';
@@ -29,7 +29,9 @@ import FilterBar, { FilterState } from './FilterBar';
 import { categoryMaster } from '@/lib/categoryMaster';
 import { parseClaimStats } from '@/lib/claimStats';
 import { formatCurrency } from '@/lib/currencyConverter';
+import { FinanceListView, loadFinanceListView, saveFinanceListView } from '@/lib/financeListView';
 import ClaimAmountBreakdown from './ClaimAmountBreakdown';
+
 import TravelGuidelines from './TravelGuidelines';
 
 export default function FinanceDashboard() {
@@ -45,8 +47,12 @@ export default function FinanceDashboard() {
   const getStatusCount = (status: string) =>
     stats?.statusStats?.find((item: { _id: string }) => item._id === status)?.count || 0;
 
+  // Coming back from a claim returns to the page, filters and row the person left
+  const userId = user?._id;
+  const rememberView = useCallback((change: FinanceListView) => saveFinanceListView(userId, change), [userId]);
+
   // Filters state
-  const [filters, setFilters] = useState<FilterState>({
+  const [filters, setFilters] = useState<FilterState>(() => loadFinanceListView(userId).filters || {
     search: '',
     employeeId: '',
     category: '',
@@ -55,14 +61,16 @@ export default function FinanceDashboard() {
     status: ''
   });
 
+  useEffect(() => rememberView({ filters }), [filters, rememberView]);
+
   const categoryNames = useMemo(() => categoryMaster.map(c => c.name), []);
 
   const filteredClaims = useMemo(() => {
     if (!claims || claims.length === 0) return [];
     return claims.filter((claim: any) => {
       // Search across claim number, employee name, category, and claim id suffix
-      if (filters.search) {
-        const needle = filters.search.toLowerCase();
+      if (filters.search.trim()) {
+        const needle = filters.search.trim().toLowerCase();
         const idPart = (claim._id || '').toLowerCase();
         const claimNumber = (claim.claimId || '').toLowerCase();
         const employeeName = (claim.employeeId?.name || '').toLowerCase();
@@ -78,12 +86,13 @@ export default function FinanceDashboard() {
 
       if (filters.startDate) {
         const created = new Date(claim.createdAt);
-        const start = new Date(filters.startDate);
+        // Local midnight (India), the same day boundary the export uses
+        const start = new Date(`${filters.startDate}T00:00:00`);
         if (isFinite(created.getTime()) && created < start) return false;
       }
       if (filters.endDate) {
         const created = new Date(claim.createdAt);
-        const end = new Date(filters.endDate);
+        const end = new Date(`${filters.endDate}T00:00:00`);
         // include end date day
         end.setHours(23, 59, 59, 999);
         if (isFinite(created.getTime()) && created > end) return false;
@@ -126,7 +135,7 @@ export default function FinanceDashboard() {
         reason: rejectionReason || notes
       }).unwrap();
 
-      toast.success(`Claim ${action}d successfully!`);
+      toast.success(isApproved ? 'Claim approved successfully!' : 'Claim rejected successfully!');
       setShowApprovalModal(false);
       setSelectedClaim(null);
     } catch (error: any) {
@@ -172,6 +181,11 @@ export default function FinanceDashboard() {
       const selectedStatus = status || filters.status;
       if (selectedStatus) params.append('status', selectedStatus);
       if (filters.category) params.append('category', filters.category);
+      // Export exactly what the filtered list shows.
+      if (filters.employeeId) params.append('employeeId', filters.employeeId);
+      if (filters.startDate) params.append('startDate', filters.startDate);
+      if (filters.endDate) params.append('endDate', filters.endDate);
+      if (filters.search.trim()) params.append('search', filters.search.trim());
 
       const token = authService.getAccessToken();
       const url = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'}/claims/export?${params.toString()}`;
@@ -204,9 +218,9 @@ export default function FinanceDashboard() {
     <div className="min-h-screen bg-gray-50">
       <div className="ui-page !pb-0"><PageHeading title="Finance workspace" description="Review expenses, manage payments and export reports." icon={CreditCard} actions={<><button className="ui-button ui-button-secondary" onClick={() => handleDownloadClaims('submitted')}><Download size={16} />Export pending</button><button className="ui-button ui-button-secondary" onClick={() => handleDownloadClaims('finance_approved')}><Download size={16} />Export approved</button><button className="ui-button ui-button-secondary" onClick={() => handleDownloadClaims()}><Download size={16} />Export all</button></>} /></div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="ui-page !pt-0">
         {/* Navigation Tabs */}
-        <div className="bg-white border-b border-gray-200 mb-8">
+        <div className="border-b border-gray-200 mb-6">
           <nav className="ui-tabs -mb-px flex flex-wrap md:flex-nowrap gap-6 md:overflow-x-auto" aria-label="Finance sections">
             {[
               { key: 'claims' as const, label: 'Claims', icon: FileText },
@@ -234,53 +248,26 @@ export default function FinanceDashboard() {
           <>
             {/* Stats */}
             {!statsLoading && stats && (
-              <div className="ui-kpi-grid mb-8">
-                <div className="ui-kpi-card">
-                  <span className="ui-kpi-icon bg-blue-100 text-blue-600"><FileText size={18} /></span>
-                  <div className="ui-kpi-body">
-                    <p className="ui-kpi-label">Total Claims</p>
-                    <p className="ui-kpi-value">{stats.totalClaims || 0}</p>
-                  </div>
-                </div>
-                <div className="ui-kpi-card">
-                  <span className="ui-kpi-icon bg-purple-100 text-purple-600"><DollarSign size={18} /></span>
-                  <div className="ui-kpi-body">
-                    <p className="ui-kpi-label">Total Amount</p>
-                    <p className="ui-kpi-value">{formatCurrency(stats.totalAmount || 0, 'INR')}</p>
-                  </div>
-                </div>
-                <div className="ui-kpi-card">
-                  <span className="ui-kpi-icon bg-green-100 text-green-600"><CheckCircle size={18} /></span>
-                  <div className="ui-kpi-body">
-                    <p className="ui-kpi-label">Paid Claims</p>
-                    <p className="ui-kpi-value">{getStatusCount('paid')}</p>
-                  </div>
-                </div>
-                <div className="ui-kpi-card">
-                  <span className="ui-kpi-icon bg-yellow-100 text-yellow-600"><Clock size={18} /></span>
-                  <div className="ui-kpi-body">
-                    <p className="ui-kpi-label">Pending Claims</p>
-                    <p className="ui-kpi-value">{getStatusCount('submitted')}</p>
-                  </div>
-                </div>
+              <div className="mb-6">
+                <ClaimAmountBreakdown includeTotal stats={parsedStats} />
               </div>
             )}
 
-            {!statsLoading && stats && (
-              <ClaimAmountBreakdown stats={parsedStats} className="mb-8" />
-            )}
-
             {/* Filters + Claims List */}
-            <div className="ui-panel bg-white shadow overflow-hidden sm:rounded-md">
-              <div className="px-4 py-5 sm:px-6 space-y-4">
-                <div>
-                  <h2 className="text-lg font-medium text-gray-900">Claims Requiring Financial Review</h2>
-                  <p className="mt-1 text-sm text-gray-500">
-                    Review and approve claims for first approval, or mark approved claims as paid
-                  </p>
+            <section className="ui-form-section">
+              <div className="ui-section-heading">
+                <div className="ui-section-title">
+                  <span className="ui-section-icon"><FileText size={18} /></span>
+                  <div>
+                    <h2>Claims requiring financial review</h2>
+                    <p>Review and approve claims for first approval, or mark approved claims as paid</p>
+                  </div>
                 </div>
+              </div>
+              <div className="px-6 py-4">
                 <FilterBar
                   onFiltersChange={setFilters}
+                  initialFilters={filters}
                   categories={categoryNames}
                   showEmployeeFilter={true}
                   showCategoryFilter={true}
@@ -288,7 +275,7 @@ export default function FinanceDashboard() {
                   showDateFilter={true}
                 />
               </div>
-              <div className="border-t border-gray-200">
+              <div className="border-t border-[var(--ui-line)]">
                 {claimsLoading ? (
                   <div className="text-center py-8">
                     <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div>
@@ -301,6 +288,8 @@ export default function FinanceDashboard() {
                 ) : (
                   <ClaimList
                     claims={filteredClaims || []}
+                    loadView={() => loadFinanceListView(userId)}
+                    onViewChange={rememberView}
                     onApprovalClick={handleApprovalClick}
                     onPaymentClick={handlePaymentClick}
                     showApprovalButtons={true}
@@ -309,7 +298,7 @@ export default function FinanceDashboard() {
                   />
                 )}
               </div>
-            </div>
+            </section>
           </>
         )}
 

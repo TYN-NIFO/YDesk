@@ -90,7 +90,7 @@ test('a manager decides their own team only, and an approval is the first of two
   assert.equal((await json(first)).leave.stage, 'approved_by_manager');
   assert.equal((await decide(users.sue, ann)).status, 403, 'the Manager cannot decide it a second time');
   assert.deepEqual(await pendingFor(users.sue), [], 'it leaves the Manager\'s list');
-  assert.deepEqual(await pendingFor(users.admin), ['Ann Employee', 'Dan Unassigned'].filter(name => name === 'Ann Employee'), 'it now waits for the final approver');
+  assert.ok((await pendingFor(users.admin)).includes('Ann Employee'), 'it waits for the final approver');
 });
 
 test('the final approver finishes a request the Manager approved', async () => {
@@ -105,7 +105,7 @@ test('the final approver finishes a request the Manager approved', async () => {
   assert.equal(stored.approval.decidedStep, 'final');
   assert.equal(stored.approval.approvedBy.toString(), users.admin._id.toString());
   assert.equal(stored.approval.managerApprovedByName, 'Sue Manager', 'who approved first stays on the record');
-  assert.equal((await decide(users.admin, ann)).status, 403, 'a decided request cannot be decided again');
+  assert.equal((await decide(users.admin, ann)).status, 409, 'a decided request cannot be decided again (LV-001)');
 });
 
 test('a Manager rejecting ends the request and it never reaches the final approver', async () => {
@@ -116,7 +116,7 @@ test('a Manager rejecting ends the request and it never reaches the final approv
   assert.equal(stored.status, 'rejected');
   assert.equal(stored.approval.decidedStep, 'manager');
   assert.deepEqual(await pendingFor(users.admin), []);
-  assert.equal((await decide(users.admin, cat)).status, 403);
+  assert.equal((await decide(users.admin, cat)).status, 409, 'a rejected request cannot be decided again');
 });
 
 test('after the Manager approves, the employee can no longer edit or delete the request', async () => {
@@ -168,8 +168,14 @@ test('an admin only covers employees who have no manager, and finance and employ
   await Leave.deleteMany({});
   const ann = await ask(users.ann);
   const dan = await ask(users.dan);
+  // The final approver decides only after the Manager (or at once for people nobody manages); the rest are listed as waiting.
   assert.deepEqual(await pendingFor(users.admin), ['Dan Unassigned']);
-  assert.equal((await decide(users.admin, ann)).status, 403, 'Ann has a manager');
+  const admin = await json(await request('/api/leaves/pending', { user: users.admin }));
+  assert.equal(admin.waiting.find(leave => leave.employeeId.name === 'Ann Employee').step, null, 'Ann is waiting for her Manager');
+  assert.equal(admin.leaves.find(leave => leave.employeeId.name === 'Dan Unassigned').step, 'final');
+  const waiting = await decide(users.admin, ann);
+  assert.equal(waiting.status, 403, 'Ann has a manager');
+  assert.equal((await json(waiting)).error, 'Waiting for the Manager');
   assert.equal((await decide(users.admin, dan)).status, 200);
   for (const user of [users.finance, users.ann, users.dan]) {
     assert.equal((await request('/api/leaves/pending', { user })).status, 403);

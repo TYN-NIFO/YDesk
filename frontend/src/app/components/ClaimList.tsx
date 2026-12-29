@@ -14,7 +14,7 @@ import {
   Trash2,
   Download,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import PaymentModal from "./PaymentModal";
 import FinanceApprovalModal from "./FinanceApprovalModal";
 import {
@@ -28,8 +28,10 @@ import { useSelector } from "react-redux";
 import { RootState } from "@/lib/store";
 import authService from '@/lib/authService';
 import { formatCurrency } from '@/lib/currencyConverter';
+import { claimStatusClasses, claimStatusLabels } from './claimStatus';
 import { Dialog } from './ui/WorkspaceUI';
 import { hasRole } from '@/lib/roles';
+import type { FinanceListView } from '@/lib/financeListView';
 
 interface LineItem {
   _id: string;
@@ -90,6 +92,9 @@ interface ClaimListProps {
   showApprovalButtons?: boolean;
   showPaymentButtons?: boolean;
   showEmployeeName?: boolean;
+  /** Where the person was last time; read once, when the list appears. */
+  loadView?: () => FinanceListView;
+  onViewChange?: (change: FinanceListView) => void;
 }
 
 export default function ClaimList({
@@ -99,6 +104,8 @@ export default function ClaimList({
   showApprovalButtons = false,
   showPaymentButtons = false,
   showEmployeeName = true,
+  loadView,
+  onViewChange,
 }: ClaimListProps) {
   const router = useRouter();
   const { user } = useSelector((state: RootState) => state.auth);
@@ -111,13 +118,38 @@ export default function ClaimList({
   const [markPaid] = useMarkPaidMutation();
   const [financeApprove] = useFinanceApproveMutation();
   const [deleteClaim] = useDeleteClaimMutation();
-  const paged = usePaged(claims as any[]);
+  const [start] = useState(() => {
+    const view = loadView?.() || {};
+    const pageSize = view.pageSize || 20;
+    // Newer claims push older ones down, so look for the claim itself before trusting the page number.
+    const index = view.claimId ? claims.findIndex(claim => claim._id === view.claimId) : -1;
+    return { claimId: view.claimId, pageSize, page: index >= 0 ? Math.floor(index / pageSize) + 1 : view.page || 1 };
+  });
+  const paged = usePaged(claims as any[], start.pageSize, '', start.page);
+  const { page, pageSize } = paged.pager;
+  const [lastClaimId, setLastClaimId] = useState(start.claimId);
+  const lastRow = useRef<HTMLTableRowElement>(null);
+
+  useEffect(() => { onViewChange?.({ page, pageSize }); }, [page, pageSize, onViewChange]);
+
+  // Back from a claim: bring its row into view. After the router's own scrolling, hence the next frame.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => lastRow.current?.scrollIntoView({ block: 'center' }));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  const rememberClaim = (claimId?: string) => {
+    setLastClaimId(claimId);
+    onViewChange?.({ claimId });
+  };
 
   const handleViewClaim = (claimId: string) => {
+    rememberClaim(claimId);
     router.push(`/claims/${claimId}`);
   };
 
   const handleEditClaim = (claimId: string) => {
+    rememberClaim(claimId);
     router.push(`/claims/${claimId}/edit`);
   };
 
@@ -320,11 +352,11 @@ export default function ClaimList({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex justify-end">
+    <div>
+      <div className="flex justify-end px-6 py-3 border-b border-[var(--ui-line)]">
         <button
           onClick={handleDownloadExcel}
-          className="ui-button ui-button-primary flex items-center px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors"
+          className="ui-button ui-button-secondary flex items-center"
         >
           <Download className="h-4 w-4 mr-2" />
           Download Excel
@@ -334,37 +366,37 @@ export default function ClaimList({
         <table className="ui-table ui-table-cards w-full divide-y divide-gray-200">
         <thead className="ui-table-head bg-gray-50">
           <tr>
-            <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+            <th className="ui-table-th px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
               Claim ID
             </th>
             {showEmployeeName && (
-              <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+              <th className="ui-table-th px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                 Employee
               </th>
             )}
 
-            <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+            <th className="ui-table-th px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
               Category
             </th>
-            <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+            <th className="ui-table-th px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
               Expense Date
             </th>
-            <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+            <th className="ui-table-th px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
               Amount
             </th>
             {/* <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
               Description
             </th> */}
-            <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+            <th className="ui-table-th px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
               Status
             </th>
             {/* <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
               Payment Status
             </th> */}
-            <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+            <th className="ui-table-th px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
               Claim Date
             </th>
-            <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+            <th className="ui-table-th px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
               Actions
             </th>
           </tr>
@@ -373,12 +405,12 @@ export default function ClaimList({
           {paged.visible.map((claim: any) => {
             const firstLineItem = getFirstLineItem(claim);
             return (
-              <tr key={claim._id} className="hover:bg-gray-50">
-                <td data-label="Claim ID" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+              <tr key={claim._id} ref={claim._id === lastClaimId ? lastRow : undefined} aria-current={claim._id === lastClaimId ? "true" : undefined} className="hover:bg-gray-50">
+                <td data-label="Claim ID" className="ui-table-td px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">
                   {claim.claimId || claim._id.slice(-8)}
                 </td>
                 {showEmployeeName && (
-                  <td data-label="Employee" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                  <td data-label="Employee" className="ui-table-td px-4 py-3 whitespace-nowrap text-sm text-gray-900">
                     <div>
                       <div className="font-medium text-gray-900">
                         {claim.employeeId?.name || "Unknown Employee"}
@@ -390,29 +422,30 @@ export default function ClaimList({
                   </td>
                 )}
 
-                <td data-label="Category" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                <td data-label="Category" className="ui-table-td px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">
                   {claim.category}
+                  {(claim.violations || []).some((item: any) => item.level === "warn") && (
+                    <span className="ml-2 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900" title="The policy asks the reviewer to check this claim. Open it to see why.">Check policy notes</span>
+                  )}
                 </td>
-                <td data-label="Expense date" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                <td data-label="Expense date" className="ui-table-td px-4 py-3 whitespace-nowrap text-sm text-gray-500">
                   {firstLineItem
-                    ? format(new Date(firstLineItem.date), "MMM dd, yyyy")
+                    ? format(new Date(firstLineItem.date), "dd MMM yyyy")
                     : "N/A"}
                 </td>
-                <td data-label="Amount" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                <td data-label="Amount" className="ui-table-td px-4 py-3 whitespace-nowrap text-sm text-gray-900 text-right tabular-nums">
                   {formatCurrency(claim.grandTotal || 0, "INR")}
                 </td>
                 {/* <td className="px-6 py-4 text-sm text-gray-500 max-w-xs truncate">
                   {firstLineItem?.description || 'N/A'}
                 </td> */}
-                <td data-label="Status" className="ui-table-td px-6 py-4 whitespace-nowrap">
+                <td data-label="Status" className="ui-table-td px-4 py-3 whitespace-nowrap">
                   <div className="flex items-center">
                     {getStatusIcon(claim.status)}
                     <span
-                      className={`ml-2 inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(
-                        claim.status
-                      )}`}
+                      className={`status-badge ml-2 ${claimStatusClasses[claim.status] || getStatusColor(claim.status)}`}
                     >
-                      {getStatusText(claim.status)}
+                      {claimStatusLabels[claim.status] || getStatusText(claim.status)}
                     </span>
                   </div>
                 </td>
@@ -430,12 +463,12 @@ export default function ClaimList({
                     );
                   })()}
                 </td> */}
-                <td data-label="Claim date" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                <td data-label="Claim date" className="ui-table-td px-4 py-3 whitespace-nowrap text-sm text-gray-500">
                   {claim.createdAt
-                    ? format(new Date(claim.createdAt), "MMM dd, yyyy")
+                    ? format(new Date(claim.createdAt), "dd MMM yyyy")
                     : "N/A"}
                 </td>
-                <td data-label="Actions" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium">
+                <td data-label="Actions" className="ui-table-td px-4 py-3 whitespace-nowrap text-sm font-medium">
                   <div className="flex items-center space-x-2">
                     <button
                       type="button"
@@ -462,7 +495,10 @@ export default function ClaimList({
                       onApprovalClick && (
                         <button
                           type="button"
-                          onClick={() => onApprovalClick(claim)}
+                          onClick={() => {
+                            rememberClaim(claim._id);
+                            onApprovalClick(claim);
+                          }}
                           className="ui-icon-button text-green-600 hover:text-green-900"
                           aria-label={`Approve or reject ${claim.claimId || "claim"}`}
                           title="Finance Approve/Reject"
@@ -475,6 +511,7 @@ export default function ClaimList({
                       <button
                         type="button"
                         onClick={() => {
+                          rememberClaim(claim._id);
                           onPaymentClick ? onPaymentClick(claim) : setPayingClaim(claim);
                         }}
                         className="ui-icon-button text-green-600 hover:text-green-900"
@@ -508,7 +545,13 @@ export default function ClaimList({
         </tbody>
       </table>
       </div>
-      <Pager {...paged.pager} label="claims" />
+      <Pager
+        {...paged.pager}
+        // Moving to another page means the person is done with the last claim; remember the page instead.
+        onPage={(next) => { rememberClaim(undefined); paged.pager.onPage(next); }}
+        onPageSize={(size) => { rememberClaim(undefined); paged.pager.onPageSize(size); }}
+        label="claims"
+      />
       {confirmDelete && (
         <Dialog
           title="Delete this claim?"

@@ -147,7 +147,7 @@ export const workload = run('Load the workload', async (req) => {
   return {
     weekStart, today,
     // Compared with the hours expected so far, so nobody looks low on a Monday.
-    people: rows.map(row => ({ ...row, load: !row.expectedHours ? 'none' : row.hours > row.expectedHours * 1.2 ? 'high' : row.hours < row.expectedHours * 0.6 ? 'low' : 'ok' })),
+    people: rows.map(row => ({ ...row, load: !row.expectedHours ? 'none' : row.hoursSoFar > row.expectedHours * 1.2 ? 'high' : row.hoursSoFar < row.expectedHours * 0.6 ? 'low' : 'ok' })),
     projects: projects.map(({ name, hours, people: count }) => ({ name, hours, people: count }))
   };
 });

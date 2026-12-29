@@ -30,6 +30,7 @@ import {
 const debug = (...args) => { if (process.env.DEBUG_CLAIMS === 'true') console.log(...args); };
 
 const router = express.Router();
+const CLAIM_CHANGED = "This claim was changed while you were editing. Reload it to see the latest version, then make your change again.";
 router.use((req, res, next) => {
   req.stagedUploads = [];
   res.once('finish', () => {
@@ -432,21 +433,60 @@ router.get("/", auth, async (req, res) => {
 });
 
 // For excel download
+// The export applies the same filters as the finance screen: status, category, employee,
+// submission dates (India days, inclusive) and the search box (claim number, id, employee name, category).
+const INDIA_OFFSET = "+05:30";
+const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+async function exportFilter(query, owners) {
+  const text = value => (typeof value === "string" ? value.trim() : "");
+  const conditions = [];
+  if (owners) conditions.push({ employeeId: { $in: owners } });
+  if (text(query.status)) conditions.push({ status: text(query.status) });
+  if (text(query.category)) conditions.push({ category: text(query.category) });
+  const employeeId = text(query.employeeId);
+  if (employeeId) {
+    if (!mongoose.isValidObjectId(employeeId)) throw Object.assign(new Error("Invalid employee"), { status: 400 });
+    conditions.push({ employeeId: new mongoose.Types.ObjectId(employeeId) });
+  }
+  const day = value => (/^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null);
+  if (text(query.startDate) || text(query.endDate)) {
+    const start = text(query.startDate) && day(text(query.startDate));
+    const end = text(query.endDate) && day(text(query.endDate));
+    if ((text(query.startDate) && !start) || (text(query.endDate) && !end)) throw Object.assign(new Error("Dates must be YYYY-MM-DD"), { status: 400 });
+    const createdAt = {};
+    if (start) createdAt.$gte = new Date(`${start}T00:00:00.000${INDIA_OFFSET}`);
+    if (end) createdAt.$lte = new Date(`${end}T23:59:59.999${INDIA_OFFSET}`);
+    conditions.push({ createdAt });
+  }
+  const search = text(query.search);
+  if (search) {
+    const pattern = escapeRegex(search);
+    const people = await User.find({ name: { $regex: pattern, $options: "i" } }, "_id").lean();
+    conditions.push({ $or: [
+      { claimId: { $regex: pattern, $options: "i" } },
+      { category: { $regex: pattern, $options: "i" } },
+      { employeeId: { $in: people.map(person => person._id) } },
+      { $expr: { $regexMatch: { input: { $toString: "$_id" }, regex: pattern, options: "i" } } },
+    ] });
+  }
+  return conditions.length ? { $and: conditions } : {};
+}
+
 router.get("/export", auth, async (req, res) => {
   try {
-    const { status, category } = req.query;
     const user = req.user;
-    const filter = {};
 
     debug("Exporting claims for user:", user.email, "with params:", req.query);
 
-    // Apply status and category filters
-    if (status) filter.status = status;
-    if (category) filter.category = category;
-
-    // Role-based filtering - RESTRICT BY DEFAULT
+    // Role-based filtering - RESTRICT BY DEFAULT, then the screen's filters
     const owners = await claimOwnerIds(user);
-    if (owners) filter.employeeId = { $in: owners };
+    let filter;
+    try {
+      filter = await exportFilter(req.query, owners);
+    } catch (error) {
+      if (error.status === 400) return res.status(400).json({ error: error.message });
+      throw error;
+    }
 
     const claims = await Claim.find(filter)
       .populate("employeeId", "name email department")
@@ -833,6 +873,16 @@ router.patch(
         });
       }
 
+      // The edit form sends the updatedAt of the claim it loaded. If the claim has been saved since
+      // (another tab, another person), refuse instead of silently overwriting that save.
+      if (updateData.updatedAt !== undefined && updateData.updatedAt !== null) {
+        const loaded = new Date(updateData.updatedAt);
+        if (Number.isNaN(loaded.getTime())) return res.status(400).json({ error: "Invalid claim version" });
+        if (loaded.getTime() !== new Date(existingClaim.updatedAt).getTime()) {
+          return res.status(409).json({ error: CLAIM_CHANGED, code: "VERSION_CONFLICT" });
+        }
+      }
+
       updateData = prepareClaimUpdate(updateData, existingClaim);
       const mergedData = { ...existingClaim.toObject(), ...updateData };
 
@@ -940,7 +990,7 @@ router.patch(
       );
 
       if (!updatedClaim) {
-        return res.status(409).json({ error: "Claim changed while editing. Refresh and try again." });
+        return res.status(409).json({ error: CLAIM_CHANGED, code: "VERSION_CONFLICT" });
       }
 
       // Create audit log

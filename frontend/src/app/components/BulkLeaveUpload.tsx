@@ -3,7 +3,7 @@
 import { Dialog } from "./ui/WorkspaceUI";
 
 import { useState } from 'react';
-import { useCreateLeaveMutation, useCreateBulkLeavesMutation } from '@/lib/api';
+import { useCreateBulkLeavesMutation } from '@/lib/api';
 import toast from 'react-hot-toast';
 
 interface BulkLeaveUploadProps {
@@ -36,8 +36,9 @@ export default function BulkLeaveUpload({ onUploadComplete }: BulkLeaveUploadPro
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [errors, setErrors] = useState<string[]>([]);
+  // The outcome of the last upload: how many records were created and which rows failed.
+  const [outcome, setOutcome] = useState<{ created: number; failed: number } | null>(null);
 
-  const [createLeave] = useCreateLeaveMutation();
   const [createBulkLeaves] = useCreateBulkLeavesMutation();
 
   const leaveTypes = [
@@ -68,27 +69,30 @@ export default function BulkLeaveUpload({ onUploadComplete }: BulkLeaveUploadPro
     return errors;
   };
 
-  const parseCSV = (csvText: string): LeaveRecord[] => {
-    const lines = csvText.trim().split('\n');
-    const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
-
-    const records: LeaveRecord[] = [];
+  // Each record keeps its row number in the file (the header is row 1), so problems can be reported by row.
+  // A line without enough columns is kept as an empty record, so it is reported instead of silently skipped.
+  const parseCSV = (csvText: string): { row: number; record: LeaveRecord; problem?: string }[] => {
+    const lines = csvText.trim().split(/\r?\n/);
+    const parsed: { row: number; record: LeaveRecord; problem?: string }[] = [];
 
     for (let i = 1; i < lines.length; i++) {
+      if (!lines[i].trim()) continue;
       const values = lines[i].split(',').map(v => v.trim());
-      if (values.length >= 5) {
-        records.push({
+      parsed.push({
+        row: i + 1,
+        record: {
           employeeEmail: values[0] || '',
           startDate: values[1] || '',
           endDate: values[2] || '',
           leaveType: values[3] || 'Planned Leave',
           reason: values[4] || '',
-          hours: values[5] ? parseInt(values[5]) : 8
-        });
-      }
+          hours: values[5] ? parseFloat(values[5]) : 8
+        },
+        problem: values.length < 5 ? 'Expected at least 5 columns (email, start date, end date, type, reason)' : undefined
+      });
     }
 
-    return records;
+    return parsed;
   };
 
   const handleCSVUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -124,91 +128,84 @@ export default function BulkLeaveUpload({ onUploadComplete }: BulkLeaveUploadPro
     setManualRecords(updated);
   };
 
+  const resetForm = () => {
+    setCsvData('');
+    setManualRecords([{
+      employeeEmail: '',
+      startDate: '',
+      endDate: '',
+      leaveType: 'Planned Leave',
+      reason: '',
+      hours: 8
+    }]);
+  };
+
+  const closeDialog = () => {
+    setIsOpen(false);
+    setErrors([]);
+    setOutcome(null);
+  };
+
   const handleUpload = async () => {
     setErrors([]);
+    setOutcome(null);
     setIsUploading(true);
     setUploadProgress(0);
 
+    const rowLabel = uploadMethod === 'csv' ? 'Row' : 'Record';
     try {
-      let records: LeaveRecord[] = [];
+      const rows = uploadMethod === 'csv'
+        ? parseCSV(csvData)
+        : manualRecords.map((record, index) => ({ row: index + 1, record, problem: undefined as string | undefined }));
 
-      if (uploadMethod === 'csv') {
-        records = parseCSV(csvData);
-      } else {
-        records = manualRecords;
-      }
-
-      // Validate all records
-      const allErrors: string[] = [];
-      records.forEach((record, index) => {
-        const recordErrors = validateRecord(record);
-        if (recordErrors.length > 0) {
-          allErrors.push(`Record ${index + 1}: ${recordErrors.join(', ')}`);
-        }
+      // A bad row does not stop the others: it is reported, and the good rows are sent.
+      const failures: { row: number; text: string }[] = [];
+      const valid: (LeaveRecord & { row: number })[] = [];
+      rows.forEach(({ row, record, problem }) => {
+        const recordErrors = problem ? [problem] : validateRecord(record);
+        if (recordErrors.length > 0) failures.push({ row, text: `${rowLabel} ${row}${record.employeeEmail ? ` (${record.employeeEmail})` : ''}: ${recordErrors.join(', ')}` });
+        else valid.push({ ...record, row });
       });
 
-      if (allErrors.length > 0) {
-        setErrors(allErrors);
-        setIsUploading(false);
-        return;
-      }
-
-      // Prepare bulk upload data
-      const bulkData = [];
-      for (const record of records) {
-        // Calculate dates between start and end
-        const start = new Date(record.startDate);
-        const end = new Date(record.endDate);
-
-        for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-          bulkData.push({
+      let created = 0;
+      if (valid.length > 0) {
+        try {
+          // One record per row; the server checks each row on its own (overlaps included) and answers per row.
+          const result = await createBulkLeaves(valid.map(record => ({
+            row: record.row,
             employeeEmail: record.employeeEmail,
-            startDate: d.toISOString().split('T')[0],
-            endDate: d.toISOString().split('T')[0],
+            startDate: record.startDate,
+            endDate: record.endDate,
             leaveType: record.leaveType,
             reason: record.reason,
             hours: record.hours || 8
+          }))).unwrap();
+          created = result.summary?.successful || 0;
+          (result.results || []).forEach((item: any) => {
+            if (!item.success) failures.push({ row: item.row, text: `${rowLabel} ${item.row} (${item.employeeEmail}): ${item.error}` });
           });
+        } catch (error: any) {
+          console.error('Bulk upload failed:', error);
+          const reason = error?.status === 'FETCH_ERROR' || error?.status === 'TIMEOUT_ERROR'
+            ? 'Could not reach the server. Check your connection and try again; nothing was saved.'
+            : error?.data?.details || error?.data?.error || 'The upload failed; nothing was saved. Please try again.';
+          failures.push({ row: 0, text: reason });
         }
-      }
-
-      // Upload all records at once using bulk endpoint
-      let successCount = 0;
-      try {
-        const result = await createBulkLeaves(bulkData).unwrap();
-        successCount = result.summary.successful;
-
-        if (result.summary.failed > 0) {
-          // Add failed records to errors
-          result.results.forEach((item: any) => {
-            if (!item.success) {
-              allErrors.push(`${item.employeeEmail}: ${item.error}`);
-            }
-          });
-        }
-      } catch (error) {
-        console.error('Bulk upload failed:', error);
-        allErrors.push('Bulk upload failed. Please try again.');
       }
 
       setUploadProgress(100);
+      failures.sort((a, b) => a.row - b.row);
 
-      if (allErrors.length === 0) {
-        toast.success(`Successfully uploaded ${successCount} leave records!`);
-        setIsOpen(false);
-        onUploadComplete();
-        // Reset form
-        setCsvData('');
-        setManualRecords([{
-          employeeEmail: '',
-          startDate: '',
-          endDate: '',
-          leaveType: 'Planned Leave',
-          reason: '',
-          hours: 8
-        }]);
+      if (created > 0) onUploadComplete();
+      if (failures.length === 0) {
+        toast.success(`${created} leave record${created === 1 ? '' : 's'} created.`);
+        resetForm();
+        closeDialog();
       } else {
-        setErrors(allErrors);
+        // Keep the dialog open with the outcome, so it is clear what was saved and what to fix.
+        // Uploading the same rows again is safe: rows already saved are refused as overlapping, not duplicated.
+        setOutcome({ created, failed: rows.length - created });
+        setErrors(failures.map(failure => failure.text));
       }
     } catch (error) {
       console.error('Upload failed:', error);
@@ -246,7 +243,7 @@ rakesh@theyellow.network,2024-12-30,2024-12-30,OD,Official duty,8`;
       </button>
 
       {isOpen && (
-        <Dialog title="Import time-off records" description="Upload a CSV or enter multiple requests together." onClose={() => setIsOpen(false)} busy={isUploading} wide>
+        <Dialog title="Import time-off records" description="Upload a CSV or enter multiple requests together." onClose={closeDialog} busy={isUploading} wide>
             <div className="mt-3">
 
 
@@ -391,10 +388,11 @@ rakesh@theyellow.network,2024-12-30,2024-12-30,OD,Official duty,8`;
                           <input aria-label="Hours"
                             type="number"
                             value={record.hours}
-                            onChange={(e) => updateManualRecord(index, 'hours', parseInt(e.target.value))}
+                            onChange={(e) => updateManualRecord(index, 'hours', parseFloat(e.target.value))}
                             className="ui-control w-full border border-gray-300 rounded-md px-2 py-1 text-sm"
-                            min="1"
+                            min="0.5"
                             max="24"
+                            step="0.5"
                           />
                         </div>
                         <div className="md:col-span-2">
@@ -441,9 +439,17 @@ rakesh@theyellow.network,2024-12-30,2024-12-30,OD,Official duty,8`;
               )}
 
               {/* Error Display */}
+              {outcome && (
+                <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-md" role="status">
+                  <p className="text-sm font-medium text-blue-900">
+                    {outcome.created} created, {outcome.failed} failed.
+                    {outcome.created > 0 ? ' The created records are saved; fix the rows below and upload them again.' : ' Nothing was created.'}
+                  </p>
+                </div>
+              )}
               {errors.length > 0 && (
                 <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-md">
-                  <h4 className="text-sm font-medium text-red-800 mb-2">Errors:</h4>
+                  <h4 className="text-sm font-medium text-red-800 mb-2">{outcome ? 'Not created:' : 'Errors:'}</h4>
                   <ul className="text-sm text-red-700 space-y-1">
                     {errors.map((error, index) => (
                       <li key={index}>• {error}</li>
@@ -456,11 +462,11 @@ rakesh@theyellow.network,2024-12-30,2024-12-30,OD,Official duty,8`;
               <div className="flex justify-end space-x-3">
                 <button
                   type="button"
-                  onClick={() => setIsOpen(false)}
+                  onClick={closeDialog}
                   className="ui-button ui-button-secondary px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 border border-gray-300 rounded-md hover:bg-gray-200"
                   disabled={isUploading}
                 >
-                  Cancel
+                  {outcome ? 'Close' : 'Cancel'}
                 </button>
                 <button
                   type="button"

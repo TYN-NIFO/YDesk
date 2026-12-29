@@ -6,6 +6,8 @@ import { useGetEmployeeNamesQuery } from '../../lib/api';
 
 interface FilterBarProps {
   onFiltersChange: (filters: FilterState) => void;
+  /** Filters to start with, for example the ones used before opening a claim. */
+  initialFilters?: FilterState;
   categories?: string[];
   showEmployeeFilter?: boolean;
   showCategoryFilter?: boolean;
@@ -34,6 +36,7 @@ const defaultFilters: FilterState = {
 
 export default function FilterBar({
   onFiltersChange,
+  initialFilters = defaultFilters,
   categories = [],
   showEmployeeFilter = true,
   showCategoryFilter = true,
@@ -41,8 +44,9 @@ export default function FilterBar({
   showDateFilter = true,
   className = ''
 }: FilterBarProps) {
-  const [filters, setFilters] = useState<FilterState>(defaultFilters);
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [filters, setFilters] = useState<FilterState>(initialFilters);
+  // Restored filters are shown open, so it is clear why the list is shorter.
+  const [isExpanded, setIsExpanded] = useState(() => Object.values(initialFilters).some(value => value !== ''));
   
   const { data: employees, isLoading: employeesLoading } = useGetEmployeeNamesQuery({});
 
@@ -64,9 +68,9 @@ export default function FilterBar({
   const hasActiveFilters = Object.values(filters).some(value => value !== '');
 
   return (
-    <div className={`bg-white border border-gray-200 rounded-lg shadow-sm ${className}`}>
+    <div className={`ui-filterbar ${className}`}>
       {/* Filter Header */}
-      <div className="flex items-center justify-between p-4 border-b border-gray-200">
+      <div className="ui-filterbar-head flex items-center justify-between px-4 py-2.5">
         <div className="flex items-center space-x-2">
           <Filter className="w-5 h-5 text-gray-500" />
           <h3 className="text-sm font-medium text-gray-900">Filters</h3>

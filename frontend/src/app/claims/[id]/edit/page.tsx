@@ -17,7 +17,9 @@ export default function ClaimEditPage() {
   const { data: claim, isLoading, error } = useGetClaimQuery(claimId);
 
   const handleClose = () => {
-    router.push(homeFor(user));
+    // Back to where the edit was opened from (the claim or a list); a direct link has nowhere to go back to.
+    if (window.history.length > 1) router.back();
+    else router.push(homeFor(user));
   };
 
   if (isLoading) {

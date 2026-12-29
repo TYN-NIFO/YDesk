@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import toast from 'react-hot-toast';
-import { Bell, Check, RotateCcw } from 'lucide-react';
+import { Bell, Check, RotateCcw, Users } from 'lucide-react';
 import { Dialog, Field } from '../ui/WorkspaceUI';
 import {
   useDecideLateRequestMutation, useDecideWeeksMutation, useGetBlockersQuery, useGetLateRequestsQuery, useGetSubmittedWeeksQuery, useGetTeamDayQuery, useGetWeekEntriesQuery, useGetWorkloadQuery,
@@ -125,7 +125,7 @@ function Workload() {
     <div className={styles.bar}><Stepper value={date} today={istToday()} step="week" onChange={setDate} /></div>
     <State query={{ isLoading: !data && query.isFetching, isError: query.isError, refetch: query.refetch }}>{data && <>
       <Card title="Hours per person" note="High is over 120% of the hours expected so far, low is under 60%.">{!data.people.length ? <p className="p-6 text-sm text-gray-600">No one is assigned to you yet.</p> : <div className="overflow-x-auto rounded-b-[14px]"><table className={`ui-table ui-table-cards ${styles.grid} min-w-full divide-y divide-gray-200`} style={{ '--columns': 7 } as React.CSSProperties}><thead className="ui-table-head bg-gray-50"><tr><th className={TH}>Employee</th>{days.map(day => <th key={day} className={`${TH} min-[761px]:!px-3`}>{showDay(day, { weekday: 'short', day: 'numeric' })}</th>)}<th className={TH}>Total</th><th className={TH}>Load</th></tr></thead>
-        <tbody className="divide-y divide-gray-200 bg-white">{data.people.map(person => <tr key={person.employeeId}><td data-label="Employee" className={`${TD} font-medium text-gray-900`}>{person.name}</td>{days.map(day => <td key={day} data-label={showDay(day, { weekday: 'short' })} className={`${TD} min-[761px]:!px-3 tabular-nums`}>{person.missing.includes(day) ? <span className="text-red-700">0</span> : person.days[day] || '—'}</td>)}<td data-label="Total" className={`${TD} tabular-nums`}>{person.hours} of {person.expectedHours} h</td><td data-label="Load" className={TD}><Tag tone={LOADS[person.load].tone}>{LOADS[person.load].label}</Tag></td></tr>)}</tbody></table></div>}</Card>
+        <tbody className="divide-y divide-gray-200 bg-white">{data.people.map(person => <tr key={person.employeeId}><td data-label="Employee" className={`${TD} font-medium text-gray-900`}>{person.name}</td>{days.map(day => <td key={day} data-label={showDay(day, { weekday: 'short' })} className={`${TD} min-[761px]:!px-3 tabular-nums`}>{person.missing.includes(day) ? <span className="text-red-700">0</span> : person.days[day] || '—'}</td>)}<td data-label="Total" className={`${TD} tabular-nums`}>{person.hoursSoFar ?? person.hours} of {person.expectedHours} h{person.todayPending ? <span className="block text-xs text-gray-500">+{person.todayPending} h today so far</span> : null}</td><td data-label="Load" className={TD}><Tag tone={LOADS[person.load].tone}>{LOADS[person.load].label}</Tag></td></tr>)}</tbody></table></div>}</Card>
       <Card title="Hours by project">{data.projects.length ? <HourBars rows={data.projects} /> : <p className="p-6 text-sm text-gray-600">Nothing was logged in this week.</p>}</Card>
     </>}</State>
   </>;
@@ -137,8 +137,8 @@ export default function TeamDashboard() {
   const weeks = useGetSubmittedWeeksQuery('submitted');
   const late = useGetLateRequestsQuery();
   const blockers = useGetBlockersQuery();
-  if ((weeks.error as any)?.status === 404) return <div className={styles.page}><PageTop title="Team" /><p className="text-gray-600">The timesheet is not switched on yet.</p></div>;
-  return <div className={styles.page}><PageTop title="Team" />
+  if ((weeks.error as any)?.status === 404) return <div className={styles.page}><PageTop title="Team" icon={Users} description="Daily updates, requests, blockers and workload for your team." /><p className="text-gray-600">The timesheet is not switched on yet.</p></div>;
+  return <div className={styles.page}><PageTop title="Team" icon={Users} description="Daily updates, requests, blockers and workload for your team." />
     <Tabs label="Team views" value={tab} onChange={setTab} tabs={[{ id: 'today', label: 'Daily updates' }, { id: 'approvals', label: weeks.data?.enabled ? 'Approvals' : 'Requests', count: (weeks.data?.weeks.length || 0) + (late.data?.requests.length || 0) }, { id: 'blockers', label: 'Blockers', count: blockers.data?.blockers.length }, { id: 'workload', label: 'Workload' }]} />
     {tab === 'today' ? <Today /> : tab === 'approvals' ? <Approvals /> : tab === 'blockers' ? <Blockers /> : <Workload />}
   </div>;
