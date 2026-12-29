@@ -15,17 +15,21 @@ interface LeaveMonthlyViewProps {
   month?: number;
   userId?: string;
   isCurrentUser?: boolean;
+  onOpenMonth?: (year: number, month: number) => void;
 }
 
 export default function LeaveMonthlyView({
   year = new Date().getFullYear(),
   month = new Date().getMonth() + 1,
   userId,
-  isCurrentUser = true
+  isCurrentUser = true,
+  onOpenMonth
 }: LeaveMonthlyViewProps) {
   const [page, setPage] = useState(1);
   useEffect(() => setPage(1), [year, month]);
   const { data, isLoading, error, refetch } = useGetLeavesQuery({ year, month, page, limit: 20 });
+  // Every request still waiting, whatever its month, so one for another month is never out of sight.
+  const { data: waiting, refetch: refetchWaiting } = useGetLeavesQuery({ status: 'submitted', limit: 50 });
   const [deleteLeave, { isLoading: isDeleting }] = useDeleteLeaveMutation();
   const [editingLeave, setEditingLeave] = useState<any>(null);
   const [showForm, setShowForm] = useState(false);
@@ -42,6 +46,7 @@ export default function LeaveMonthlyView({
       setRemovingId(null);
       toast.success('Leave request deleted successfully');
       refetch();
+      refetchWaiting();
     } catch (error: any) {
       console.error('Delete error:', error);
       toast.error(error?.data?.error || error?.data?.message || 'Failed to delete leave request');
@@ -53,10 +58,12 @@ export default function LeaveMonthlyView({
     setShowForm(true);
   };
 
-  const handleFormSuccess = () => {
+  const handleFormSuccess = (startDate: string) => {
     setShowForm(false);
     setEditingLeave(null);
     refetch();
+    refetchWaiting();
+    onOpenMonth?.(Number(startDate.slice(0, 4)), Number(startDate.slice(5, 7)));
   };
 
   const handleFormCancel = () => {
@@ -155,6 +162,10 @@ export default function LeaveMonthlyView({
     rejectedRequests: leaves.filter((l: any) => l.status === 'rejected').length
   };
 
+  const monthStart = `${year}-${String(month).padStart(2, '0')}-01`;
+  const monthEnd = `${year}-${String(month).padStart(2, '0')}-31`;
+  const waitingElsewhere = (waiting?.leaves || []).filter((leave: any) => leave.startDate.slice(0, 10) > monthEnd || leave.endDate.slice(0, 10) < monthStart);
+
   if (showForm) {
     return (
       <LeaveForm
@@ -212,10 +223,24 @@ export default function LeaveMonthlyView({
             <span className="ui-kpi-icon bg-red-100 text-red-600"><CheckCircle size={18} /></span>
             <div className="ui-kpi-body">
               <p className="ui-kpi-label">Pending Requests</p>
-              <p className="ui-kpi-value">{monthStats.pendingRequests}</p>
+              <p className="ui-kpi-value">{waiting?.pagination?.total ?? monthStats.pendingRequests}</p>
             </div>
           </div>
         </div>
+      )}
+
+      {waitingElsewhere.length > 0 && (
+        <section className="ui-panel p-4" aria-label="Waiting for approval in other months">
+          <h3 className="text-sm font-semibold text-gray-900">Waiting for approval in other months</h3>
+          <ul className="mt-2 divide-y divide-gray-100">
+            {waitingElsewhere.map((leave: any) => (
+              <li key={leave._id} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm text-gray-700">
+                <span>{leave.type} · {formatDateRange(leave.startDate, leave.endDate)} {leave.startDate.slice(0, 4)}</span>
+                {onOpenMonth && <button type="button" className="ui-button ui-button-secondary" onClick={() => onOpenMonth(Number(leave.startDate.slice(0, 4)), Number(leave.startDate.slice(5, 7)))}>Open month</button>}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <Pager page={page} pages={data?.pagination?.pages || 1} total={data?.pagination?.total || 0} pageSize={20} onPage={setPage} label="requests" />
@@ -244,7 +269,7 @@ export default function LeaveMonthlyView({
                 onClick={() => setShowForm(true)}
                 className="ui-button ui-button-primary bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 transition-colors"
               >
-                Submit Your First Request
+                Request Leave
               </button>
             )}
           </div>

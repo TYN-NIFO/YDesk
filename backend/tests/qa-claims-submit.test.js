@@ -180,7 +180,7 @@ test('USD and EUR lines are converted with the configured server rates, GST incl
 });
 
 test('totals are rounded to paise without floating point drift', async () => {
-  const lines = Array.from({ length: 10 }, () => item({ amount: 0.1, gstTotal: 0.2 }));
+  const lines = Array.from({ length: 10 }, () => item({ amount: 0.2, gstTotal: 0.1 }));
   const claim = await (await submit(data({ lineItems: lines }))).json();
   assert.equal(claim.grandTotal, 3);
 });
@@ -702,7 +702,7 @@ test('when live exchange rates are unavailable the submitter gets a clear retrya
     const realFetch = globalThis.fetch;
     globalThis.fetch = async (url, options) => String(url).includes('frankfurter') ? new Response('down', { status: 503 }) : realFetch(url, options);
     try {
-      const response = await submit(data({ lineItems: [item({ currency: 'USD', amount: 5 })] }));
+      const response = await submit(data({ lineItems: [item({ currency: 'USD', amount: 5, gstTotal: 0 })] }));
       const body = await response.json();
       assert.match(JSON.stringify(body), /Exchange rates are unavailable/);
       assert.ok(response.status === 503 || response.status === 502 || response.status === 400, `got ${response.status}`);
