@@ -6,7 +6,7 @@ import PendingLeaveApprovals from '../components/PendingLeaveApprovals';
 export default function ApprovalsPage() {
   return (
     <AuthWrapper allowedRoles={['manager', 'hr', 'admin']}>
-      <div className="max-w-6xl mx-auto p-6">
+      <div className="ui-page">
         <PendingLeaveApprovals asPage />
       </div>
     </AuthWrapper>

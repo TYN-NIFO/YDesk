@@ -1,5 +1,6 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 import { RootState } from './store';
+import { codedMessage } from './errorCodes';
 
 // Base query with authentication
 const baseQuery = fetchBaseQuery({
@@ -25,11 +26,18 @@ const baseQueryWithReauth = async (args: any, queryApi: any, extraOptions: any) 
     const token = await authService.refreshToken();
     if (token) result = await baseQuery(args, queryApi, extraOptions);
   }
+  // An error with a code reads "TS-001: A day cannot have more than 24 hours." wherever the screens show it.
+  const data = result.error?.data as any;
+  if (data?.errorCode && data.error) result = { ...result, error: { ...result.error, data: { ...data, error: codedMessage(data) } } } as typeof result;
   return result;
 };
 
+// A holiday change shows on every calendar: the holiday list, leave screens and the timesheet weeks all refresh.
+const HOLIDAY_TAGS: ('Holidays' | 'Leaves' | 'Timesheet')[] = ['Holidays', 'Leaves', 'Timesheet'];
+
 export const api = createApi({
   baseQuery: baseQueryWithReauth,
+  keepUnusedDataFor: 30,
   tagTypes: ['Claims', 'Policy', 'Users', 'Leaves', 'Holidays', 'Grievances', 'Clients', 'Projects', 'Activities', 'Timesheet'],
   // Screens left open pick up changes made elsewhere (a new holiday, a decided request) when the person comes back to
   // the tab or the connection returns. Only the queries on screen are fetched again (setupListeners in store.ts).
@@ -435,7 +443,7 @@ export const api = createApi({
         method: 'POST',
         body: holiday,
       }),
-      invalidatesTags: ['Holidays'],
+      invalidatesTags: HOLIDAY_TAGS,
     }),
     updateHoliday: builder.mutation({
       query: ({ id, ...holiday }) => ({
@@ -443,14 +451,14 @@ export const api = createApi({
         method: 'PUT',
         body: holiday,
       }),
-      invalidatesTags: ['Holidays'],
+      invalidatesTags: HOLIDAY_TAGS,
     }),
     deleteHoliday: builder.mutation({
       query: (id: string) => ({
         url: `/holidays/${id}`,
         method: 'DELETE',
       }),
-      invalidatesTags: ['Holidays'],
+      invalidatesTags: HOLIDAY_TAGS,
     }),
 
     // Timesheet lists: clients, projects and activities (admins manage, everyone reads active ones)

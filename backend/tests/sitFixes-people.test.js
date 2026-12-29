@@ -83,11 +83,13 @@ test('YD-BUG-001: an administrator can activate a deactivated person, who can th
   assert.ok(line.ipAddress, 'with the IP address');
 });
 
-test('YD-BUG-001: only administrators may activate, not on their own account, and an unknown person is 404', async () => {
+test('YD-BUG-001: HR and administrators may activate (HR not an administrator), not on their own account, and an unknown person is 404', async () => {
   await User.updateOne({ _id: users.employee._id }, { isActive: false });
-  assert.equal((await api(`/users/${users.employee._id}/activate`, { user: users.hr, method: 'PATCH' })).status, 403);
   assert.equal((await api(`/users/${users.employee._id}/activate`, { user: users.employee, method: 'PATCH' })).status, 401, 'a deactivated person has no access at all');
   assert.equal((await User.findById(users.employee._id)).isActive, false);
+  assert.equal((await api(`/users/${users.employee._id}/activate`, { user: users.hr, method: 'PATCH' })).status, 200, 'HR runs people');
+  assert.equal((await User.findById(users.employee._id)).isActive, true);
+  assert.equal((await api(`/users/${users.admin._id}/activate`, { user: users.hr, method: 'PATCH' })).status, 403, 'but not an administrator account');
 
   const self = await api(`/users/${users.admin._id}/activate`, { user: users.admin, method: 'PATCH' });
   assert.equal(self.status, 400);

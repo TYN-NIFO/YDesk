@@ -2,7 +2,7 @@
 
 import Pager, { usePaged } from './ui/Pager';
 import { useState } from 'react';
-import { ClipboardList, ChevronLeft, ChevronRight } from 'lucide-react';
+import { AlertCircle, CalendarDays, CheckCircle, ClipboardList, ChevronLeft, ChevronRight, Users, type LucideIcon } from 'lucide-react';
 import { useGetTeamDsrQuery } from '@/lib/api';
 import { addDays, hoursText, isDay, istToday, show } from '@/lib/timesheetDays';
 import { PageHeading } from './ui/WorkspaceUI';
@@ -20,8 +20,8 @@ const BADGE: Record<Item['status'], { label: string; className: string }> = {
   off: { label: 'Day off', className: 'bg-gray-100 text-gray-700' }
 };
 
-function Tile({ label, value }: { label: string; value: string }) {
-  return <div className="rounded-lg border border-gray-200 bg-white px-4 py-3"><p className="text-xs font-medium uppercase text-gray-500">{label}</p><p className="mt-1 text-xl font-semibold text-gray-900">{value}</p></div>;
+function Tile({ label, value, icon: Icon, tone }: { label: string; value: string; icon: LucideIcon; tone: string }) {
+  return <div className="ui-kpi-card"><span className={`ui-kpi-icon ui-tone-${tone}`} aria-hidden="true"><Icon size={18} /></span><div className="ui-kpi-body"><p className="ui-kpi-label">{label}</p><p className="ui-kpi-value">{value}</p></div></div>;
 }
 
 export default function TeamDsr() {
@@ -50,11 +50,11 @@ export default function TeamDsr() {
       </div>
 
       {isLoading ? <p className="text-sm text-gray-500">Loading…</p> : error || !data ? <p className="text-sm text-red-600" role="alert">Could not load the team reports.</p> : (<>
-        <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Tile label="Team" value={String(summary.people)} />
-          <Tile label="Reported" value={String(summary.reported)} />
-          <Tile label="Not reported" value={String(summary.missing)} />
-          <Tile label="On leave" value={String(summary.onLeave)} />
+        <div className="ui-kpi-grid mb-6">
+          <Tile label="Team" value={String(summary.people)} icon={Users} tone="slate" />
+          <Tile label="Reported" value={String(summary.reported)} icon={CheckCircle} tone="green" />
+          <Tile label="Not reported" value={String(summary.missing)} icon={AlertCircle} tone="red" />
+          <Tile label="On leave" value={String(summary.onLeave)} icon={CalendarDays} tone="yellow" />
         </div>
         {summary.people === 0 ? <p className="ui-panel p-6 text-sm text-gray-600">Nobody is on your team yet. An administrator adds people to the projects you manage.</p>
           : filtered.length === 0 ? <p className="ui-panel p-6 text-sm text-gray-600">Everyone has reported.</p> : (

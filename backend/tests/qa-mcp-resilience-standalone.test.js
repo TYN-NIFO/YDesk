@@ -290,7 +290,7 @@ test('standalone get_claim_details: resolves a reference and refuses another emp
   assert.match(ok.text, new RegExp(String(mine._id)));
   const denied = await s.call('get_claim_details', { claimId: String(theirs._id) });
   assert.equal(denied.isError, true);
-  assert.match(denied.text, /Access denied/);
+  assert.match(denied.text, /Access denied|do not have access/);
   await s.close();
 });
 

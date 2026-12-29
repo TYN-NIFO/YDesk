@@ -2,6 +2,7 @@
 
 import { Dialog, Field } from "./ui/WorkspaceUI";
 import { useGetPolicyQuery } from "@/lib/api";
+import { formatCurrency } from '@/lib/currencyConverter';
 
 import { useState } from 'react';
 import { X, DollarSign } from 'lucide-react';
@@ -42,7 +43,7 @@ export default function PaymentModal({ claim, onClose, onPay }: PaymentModalProp
   };
 
   return <Dialog title="Record claim payment" description="Confirm how this approved expense was settled." onClose={onClose} busy={isSubmitting}>
-    <div className="ui-detail-summary mb-6"><p className="text-xs text-gray-500">{claim.employeeId?.name} · {claim.claimId || 'Expense claim'}</p><p className="text-3xl font-semibold text-blue-900 mt-2">₹{(claim.netPayable ?? claim.grandTotal ?? 0).toLocaleString('en-IN')}</p><p className="text-xs text-gray-500 mt-2">{claim.category}</p></div>
+    <div className="ui-detail-summary mb-6"><p className="text-xs text-gray-500">{claim.employeeId?.name} · {claim.claimId || 'Expense claim'}</p><p className="text-3xl font-semibold text-blue-900 mt-2">{formatCurrency(claim.netPayable ?? claim.grandTotal ?? 0, 'INR')}</p><p className="text-xs text-gray-500 mt-2">{claim.category}</p></div>
     <form onSubmit={handleSubmit} className="space-y-5">
       <Field label="Payment channel" htmlFor="payment-channel" required><select id="payment-channel" value={channel} onChange={event => setChannel(event.target.value)} className="ui-control" required disabled={isSubmitting}>{(policy?.payoutChannels || ['Bank Transfer', 'Cash', 'Check']).map((value: string) => <option key={value}>{value}</option>)}</select></Field>
       <Field label="Transaction reference" htmlFor="payment-reference" hint="Optional bank transaction or payment reference."><input id="payment-reference" className="ui-control" value={reference} onChange={event => setReference(event.target.value)} placeholder="For example, UTR or receipt number" disabled={isSubmitting} /></Field>

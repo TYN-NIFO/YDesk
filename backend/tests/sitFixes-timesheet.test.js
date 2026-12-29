@@ -99,8 +99,8 @@ test('YD-BUG-009: copy last day is all or nothing', async () => {
   await log(asha, today, { hours: 20, activityId: world.build._id });
   const result = await call(asha, 'POST', '/api/worklog/copy', { to: today });
   assert.equal(result.status, 400);
-  assert.match(result.data.error, /Nothing was copied/);
-  assert.match(result.data.error, /26 hours/);
+  assert.match(`${result.data.error} ${result.data.reason}`, /Nothing was copied/);
+  assert.match(`${result.data.error} ${result.data.reason}`, /26 hours/);
   assert.equal(await TimesheetEntry.countDocuments({ date: today }), 1, 'no partial copy');
 
   await TimesheetEntry.deleteMany({ date: today });
@@ -114,7 +114,7 @@ test('YD-BUG-017: an entry on a retired project cannot be moved to another day, 
   await Project.updateOne({ _id: world.beta._id }, { active: false });
   const moved = await call(asha, 'PATCH', `/api/timesheets/${entry._id}`, { version: entry.version, date: ago(2) });
   assert.equal(moved.status, 400);
-  assert.match(moved.data.error, /no longer active/);
+  assert.match(`${moved.data.error} ${moved.data.reason}`, /no longer active/);
   assert.equal((await call(asha, 'PATCH', `/api/timesheets/${entry._id}`, { version: entry.version, hours: 3 })).status, 200);
 });
 

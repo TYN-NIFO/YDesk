@@ -639,11 +639,14 @@ describe('analytics and bulk upload', () => {
 
 // ---------------------------------------------------------------- holidays
 describe('holidays', () => {
-  test('everyone can read holidays; only admins can change them', async () => {
+  test('everyone can read holidays; only HR and admins can change them', async () => {
     assert.equal((await request('/api/holidays?year=2026', { user: users.employee })).status, 200);
-    for (const role of ['employee', 'manager', 'hr', 'finance_manager']) {
+    for (const role of ['employee', 'manager', 'finance_manager']) {
       assert.equal((await request('/api/holidays', { user: users[role], method: 'POST', body: { name: 'qa03-leave x', date: '2026-10-02' } })).status, 403, role);
     }
+    const byHr = await request('/api/holidays', { user: users.hr, method: 'POST', body: { name: 'qa03-leave HR holiday', date: '2026-11-11' } });
+    assert.equal(byHr.status, 201);
+    assert.equal((await request(`/api/holidays/${byHr.data._id}`, { user: users.hr, method: 'DELETE' })).status, 200);
   });
 
   test('executive creates, renames, moves and deletes a holiday; duplicates are refused', async () => {

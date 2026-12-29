@@ -21,7 +21,7 @@ type Row = { project: ProjectInfo; hours: number; people: number; totalHours: nu
 type Member = { employee: { _id: string; name: string; email: string | null; active: boolean }; onTeam?: boolean; hours: number; totalHours: number; days: number; lastDate: string | null; activities: { name: string; hours: number }[] };
 
 const MAX_DAYS = 366;
-const SEE_ALL = ['admin', 'finance_manager'];
+const SEE_ALL = ['admin', 'hr', 'finance_manager'];
 const th = 'ui-table-th px-6 py-3 text-left text-xs font-medium uppercase text-gray-500';
 const lastText = (day: string | null) => (day ? show(day, { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 
@@ -97,7 +97,7 @@ export default function ProjectProgress() {
   const router = useRouter();
   const person = useSelector((state: RootState) => state.auth.user);
   const seeAll = hasRole(person, ...SEE_ALL);
-  const isAdmin = hasRole(person, 'admin');
+  const isAdmin = hasRole(person, 'admin', 'hr'); // HR assigns project managers too
   const today = istToday();
   const [range, setRange] = useState(() => PRESETS[0].range(today));
   const [search, setSearch] = useState('');

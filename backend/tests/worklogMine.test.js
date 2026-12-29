@@ -49,7 +49,7 @@ test('a submitted week is locked until it is taken back, and an approved one sta
     await call(asha, 'PATCH', `/api/timesheets/${entry._id}`, { version: 1, hours: 3 }),
     await call(asha, 'DELETE', `/api/timesheets/${entry._id}`)
   ];
-  for (const answer of locked) { assert.equal(answer.status, 400); assert.match(answer.data.error, /waiting for approval/); }
+  for (const answer of locked) { assert.equal(answer.status, 400); assert.match(`${answer.data.error} ${answer.data.reason || ''}`, /waiting for approval/); }
   const { data } = await call(asha, 'GET', '/api/worklog/week');
   assert.equal(data.week.status, 'submitted');
   assert.ok(data.days.every(day => !day.editable));
@@ -59,7 +59,7 @@ test('a submitted week is locked until it is taken back, and an approved one sta
 
   await call(asha, 'POST', '/api/worklog/week/submit', { weekStart: thisWeek });
   await TimesheetWeek.updateOne({ employeeId: asha._id }, { status: 'approved' });
-  assert.match((await call(asha, 'DELETE', `/api/timesheets/${entry._id}`)).data.error, /approved/);
+  { const answer = await call(asha, 'DELETE', `/api/timesheets/${entry._id}`); assert.match(`${answer.data.error} ${answer.data.reason || ''}`, /approved/); }
   assert.equal((await call(asha, 'POST', '/api/worklog/week/recall', { weekStart: thisWeek })).status, 409);
 });
 
@@ -154,7 +154,7 @@ test('a project limited to others is hidden and refused, but old entries still w
   const names = async user => (await call(user, 'GET', '/api/projects?mine=true')).data.items.map(item => item.name);
   assert.deepEqual(await names(asha), ['Alpha']);
   assert.deepEqual(await names(ravi), ['Alpha', 'Beta']);
-  assert.match((await call(asha, 'POST', '/api/timesheets', entryBody({ projectId: String(beta._id), activityId: String(world.build._id) }))).data.error, /not assigned/);
+  { const answer = await call(asha, 'POST', '/api/timesheets', entryBody({ projectId: String(beta._id), activityId: String(world.build._id) })); assert.equal(answer.data.errorCode, 'TS-003'); assert.match(answer.data.reason, /not assigned/); }
   assert.equal((await call(asha, 'PATCH', `/api/timesheets/${entry._id}`, { version: 1, hours: 5 })).status, 200);
   assert.equal((await call(admin, 'PUT', `/api/worklog/admin/assignments/${beta._id}`, { memberIds: [] })).status, 200);
   assert.deepEqual(await names(asha), ['Alpha', 'Beta'], 'an empty list opens it to everyone');
