@@ -5,7 +5,6 @@ import { Dialog } from "./ui/WorkspaceUI";
 import { useState } from 'react';
 import { useApproveLeaveMutation } from '@/lib/api';
 import toast from 'react-hot-toast';
-import LeaveHours from './LeaveHours';
 import { isApprovedByManager, managerApprovalNote } from '@/lib/leaveStage';
 
 interface LeaveApprovalModalProps {
@@ -132,12 +131,6 @@ export default function LeaveApprovalModal({
                 <div className="md:col-span-2">
                   <p className="text-sm font-medium text-gray-500">Manager</p>
                   <p className="text-sm text-blue-700">{managerApprovalNote(leave)}{leave.approval?.managerNotes ? ` Notes: ${leave.approval.managerNotes}` : ''}</p>
-                </div>
-              )}
-
-              {leave.timesheet && (
-                <div className="md:col-span-2">
-                  <LeaveHours timesheet={leave.timesheet} />
                 </div>
               )}
 

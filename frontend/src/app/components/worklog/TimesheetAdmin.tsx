@@ -1,10 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { useSelector } from 'react-redux';
 import toast from 'react-hot-toast';
-import { Cog, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Clock, Pencil, Plus, Trash2 } from 'lucide-react';
+import TimesheetOverview from '../TimesheetOverview';
 import { Dialog, Field } from '../ui/WorkspaceUI';
 import CategorySelect from '../CategorySelect';
 import { useGetActivitiesQuery, useGetProjectsQuery } from '@/lib/api';
@@ -14,7 +14,7 @@ import {
 } from '@/lib/worklogApi';
 import { addDays, istToday, showDay } from '@/lib/days';
 import type { RootState } from '@/lib/store';
-import { roleConfig } from '@/lib/roles';
+import { hasRole, roleConfig } from '@/lib/roles';
 import { Card, RangePicker, State, TD, TH, Tabs, Tag, PageTop, serverText } from './shared';
 import styles from './worklog.module.css';
 
@@ -50,32 +50,6 @@ function SettingsForm({ initial }: { initial: Settings }) {
 function SettingsTab() {
   const query = useGetTimesheetSettingsQuery();
   return <Card title="Timesheet rules"><State query={query}>{query.data && <SettingsForm initial={query.data.settings} />}</State></Card>;
-}
-
-function MembersDialog({ project, people, members, onClose }: { project: Named; people: Person[]; members: string[]; onClose: () => void }) {
-  const [chosen, setChosen] = useState(members);
-  const [search, setSearch] = useState('');
-  const [save, saving] = useSaveAssignmentMutation();
-  const shown = people.filter(person => `${person.name} ${person.department || ''}`.toLowerCase().includes(search.trim().toLowerCase()));
-  const submit = async () => { try { await save({ projectId: project._id, memberIds: chosen }).unwrap(); toast.success('Project access saved'); onClose(); } catch (error) { toast.error(serverText(error, 'Could not save project access')); } };
-  return <Dialog title={project.name} description="Only the people you tick can log time here. Tick nobody to open it to everyone." onClose={onClose} busy={saving.isLoading}>
-    <input className="ui-control mb-3" aria-label="Search people" placeholder="Search people" value={search} onChange={event => setSearch(event.target.value)} />
-    <ul className="max-h-72 divide-y divide-gray-100 overflow-y-auto rounded-md border border-gray-200">{shown.map(person => <li key={person._id}><label className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm text-gray-800"><input type="checkbox" className="ui-check" checked={chosen.includes(person._id)} onChange={() => setChosen(toggle(chosen, person._id))} />{person.name}{person.department && <span className="text-gray-600">{person.department}</span>}</label></li>)}</ul>
-    <div className="mt-4 flex items-center justify-between gap-3"><span className="text-sm text-gray-700">{chosen.length ? `${chosen.length} chosen` : 'Open to everyone'}</span><div className="flex gap-3"><button type="button" className="ui-button ui-button-secondary" onClick={onClose}>Cancel</button><button type="button" className="ui-button ui-button-primary" disabled={saving.isLoading} onClick={submit}>Save</button></div></div>
-  </Dialog>;
-}
-function AccessTab() {
-  const projects = useGetProjectsQuery(LISTS);
-  const query = useGetAssignmentsQuery();
-  const [search, setSearch] = useState('');
-  const [editing, setEditing] = useState<Named | null>(null);
-  const members = new Map((query.data?.assignments || []).map(row => [row.projectId, row.memberIds]));
-  const rows = ((projects.data?.items || []) as Named[]).filter(project => `${project.name} ${project.code || ''}`.toLowerCase().includes(search.trim().toLowerCase()));
-  const both = { isLoading: projects.isLoading || query.isLoading, isError: projects.isError || query.isError, error: projects.error || query.error, refetch: () => { projects.refetch(); query.refetch(); } };
-  return <Card title="Who can log time on each project" actions={<input className="ui-control !w-auto" aria-label="Search projects" placeholder="Search projects" value={search} onChange={event => setSearch(event.target.value)} />}>
-    <State query={both} empty={!rows.length && 'No projects found.'}><ul className="divide-y divide-gray-200">{rows.map(project => <li key={project._id} className="flex flex-wrap items-center justify-between gap-3 px-6 py-3 text-sm"><span className="font-medium text-gray-900">{project.name}</span><span className="flex items-center gap-3">{members.has(project._id) ? <Tag tone="info">{members.get(project._id)!.length} {members.get(project._id)!.length === 1 ? 'person' : 'people'}</Tag> : <Tag>Everyone</Tag>}<button type="button" className="ui-button ui-button-secondary" aria-label={`Change access to ${project.name}`} onClick={() => setEditing(project)}>Change</button></span></li>)}</ul></State>
-    {editing && <MembersDialog project={editing} people={query.data?.people || []} members={members.get(editing._id) || []} onClose={() => setEditing(null)} />}
-  </Card>;
 }
 
 function ComplianceTab() {
@@ -185,14 +159,18 @@ function HistoryTab() {
   </Card>;
 }
 
-const TABS = [{ id: 'settings', label: 'Settings' }, { id: 'access', label: 'Project access' }, { id: 'compliance', label: 'Compliance' }, { id: 'corrections', label: 'Corrections' }, { id: 'import', label: 'Import' }, { id: 'history', label: 'History' }] as const;
+const TABS = [{ id: 'sheets', label: 'Timesheets' }, { id: 'compliance', label: 'Compliance' }, { id: 'corrections', label: 'Corrections' }, { id: 'import', label: 'Import' }, { id: 'history', label: 'History' }, { id: 'settings', label: 'Settings' }] as const;
 type TabId = typeof TABS[number]['id'];
-const VIEWS: Record<TabId, () => JSX.Element> = { settings: SettingsTab, access: AccessTab, compliance: ComplianceTab, corrections: CorrectionsTab, import: ImportTab, history: HistoryTab };
-export default function TimesheetAdmin() {
-  const router = useRouter();
-  const [tab, setTab] = useState<TabId>('settings');
+const VIEWS: Record<Exclude<TabId, 'sheets'>, () => JSX.Element> = { compliance: ComplianceTab, corrections: CorrectionsTab, import: ImportTab, history: HistoryTab, settings: SettingsTab };
+
+// One Timesheets screen. Everyone who may read timesheets sees them here. The administrator also has the rules,
+// compliance, corrections, import and history in tabs on the same screen.
+export default function Timesheets() {
+  const isAdmin = hasRole(useSelector((state: RootState) => state.auth.user), 'admin');
+  const [tab, setTab] = useState<TabId>('sheets');
+  if (!isAdmin) return <TimesheetOverview />;
+  const bar = <Tabs label="Timesheet sections" value={tab} onChange={setTab} tabs={[...TABS]} />;
+  if (tab === 'sheets') return <TimesheetOverview above={bar} />;
   const View = VIEWS[tab];
-  return <div className={styles.page}><PageTop title="Timesheet admin" icon={Cog} description="Weeks, locks and corrections for everyone's timesheets." onBack={() => router.push('/admin')} />
-    <Tabs label="Timesheet administration" value={tab} onChange={setTab} tabs={[...TABS]} /><View />
-  </div>;
+  return <div className={styles.page}><PageTop title="Timesheets" icon={Clock} description="Weeks, locks and corrections for everyone's timesheets." />{bar}<View /></div>;
 }

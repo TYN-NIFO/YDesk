@@ -93,7 +93,7 @@ function ProjectDialog({ row, from, to, onClose }: { row: Row; from: string; to:
   );
 }
 
-export default function ProjectProgress() {
+export default function ProjectProgress({ embedded = false }: { embedded?: boolean } = {}) {
   const router = useRouter();
   const person = useSelector((state: RootState) => state.auth.user);
   const seeAll = hasRole(person, ...SEE_ALL);
@@ -109,10 +109,10 @@ export default function ProjectProgress() {
   const { visible: pageRows, pager } = usePaged(rows, 20, search);
 
   return (
-    <div className="ui-page">
-      <PageHeading title="Project progress" icon={Briefcase}
+    <div className={embedded ? undefined : 'ui-page'}>
+      {!embedded && <PageHeading title="Project progress" icon={Briefcase}
         description={seeAll ? 'Hours logged on each project and who is working on it. View only.' : 'The projects you manage: hours logged and who is working on them. View only.'}
-        actions={isAdmin && <button className="ui-button ui-button-secondary" onClick={() => router.push('/admin/projects')}>Assign managers</button>} />
+        actions={isAdmin && <button className="ui-button ui-button-secondary" onClick={() => router.push('/admin/projects')}>Assign managers</button>} />}
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Period">
           {PRESETS.map(preset => {

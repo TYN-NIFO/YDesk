@@ -5,7 +5,6 @@ import { useState } from 'react';
 import { useGetPendingLeavesQuery } from '@/lib/api';
 import LeaveApprovalModal from './LeaveApprovalModal';
 import LoadingSpinner from './LoadingSpinner';
-import LeaveHours from './LeaveHours';
 import { isApprovedByManager, managerApprovalNote } from '@/lib/leaveStage';
 
 export default function PendingLeaveApprovals({ asPage = false }: { asPage?: boolean }) {
@@ -162,8 +161,8 @@ export default function PendingLeaveApprovals({ asPage = false }: { asPage?: boo
                         }`}>
                           {leave.type}
                         </span>
-                        <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${!leave.step ? 'bg-amber-100 text-amber-800' : leave.step === 'final' ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-700'}`}>
-                          {!leave.step ? 'Waiting for the Manager' : leave.step === 'final' ? (isApprovedByManager(leave) ? 'Approved by Manager · final approval' : 'No Manager · final approval') : 'Your approval'}
+                        <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${isApprovedByManager(leave) ? 'bg-blue-100 text-blue-800' : leave.managerPending ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-700'}`}>
+                          {isApprovedByManager(leave) ? 'Approved by Manager' : leave.managerPending ? 'Pending manager approval' : leave.step === 'manager' ? 'Your approval' : 'No Manager · your approval'}
                         </span>
                       </div>
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1">
@@ -183,12 +182,11 @@ export default function PendingLeaveApprovals({ asPage = false }: { asPage?: boo
                         </p>
                       )}
                       {isApprovedByManager(leave) && <p className="mt-1 text-sm font-medium text-blue-700">{managerApprovalNote(leave)}</p>}
-                      <LeaveHours timesheet={leave.timesheet} />
                     </div>
                   </div>
                 </div>
                 <div className="flex-shrink-0 flex space-x-2">
-                  {!leave.step ? <span className="text-sm text-gray-500">You can decide after the Manager</span> : <button
+                  {leave.step && <button
                     onClick={() => handleApprove(leave)}
                     className="ui-button ui-button-primary w-full sm:w-auto bg-blue-600 text-white px-3 py-1 rounded-md text-sm font-medium hover:bg-blue-700 transition-colors"
                   >

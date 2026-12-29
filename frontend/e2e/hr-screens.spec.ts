@@ -22,16 +22,17 @@ const signIn = async (page: Page, email: string) => {
   await page.waitForURL(url => !url.pathname.includes('login'), { timeout: 30_000 });
   await page.waitForTimeout(1000);
 };
-// HR opens in My workspace like everyone; the HR menu is one click away.
+// HR opens in My workspace like everyone; the workspace is chosen in Settings.
 const openHr = async (page: Page) => {
-  await page.getByRole('button', { name: 'HR', exact: true }).click();
+  await page.goto(`${WEB}/settings`, { waitUntil: 'networkidle' });
+  await page.getByRole('group', { name: 'Workspace' }).getByRole('button', { name: 'HR', exact: true }).click();
   await page.waitForURL(/leave-approvals/);
 };
 
 test('HR has the people, project and timesheet screens in their menu', async ({ page }) => {
   await signIn(page, 'hr@example.test');
   await openHr(page);
-  for (const name of ['Leave approvals', 'People', 'Clients & projects', 'Projects', 'Timesheets', 'Team reports']) {
+  for (const name of ['Leave approvals', 'People', 'Clients & projects', 'Timesheets', 'Team availability']) {
     await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
   }
   // Team and Insights are not in HR's menu
@@ -98,12 +99,12 @@ test('HR onboards, deactivates and reactivates a person, and never sees the Admi
   }
 });
 
-test('HR cannot open Insights, even by typing the address', async ({ page }) => {
+test('Insights and the separate Timesheet admin screen are gone', async ({ page }) => {
   await signIn(page, 'hr@example.test');
-  for (const path of ['/insights']) {
+  for (const path of ['/insights', '/admin/timesheet']) {
     await page.goto(`${WEB}${path}`, { waitUntil: 'networkidle' });
-    await page.waitForTimeout(1200);
-    expect(page.url().includes('unauthorized') || /Access Denied/i.test(await page.locator('body').innerText()), path).toBe(true);
+    await page.waitForTimeout(800);
+    expect(await page.locator('body').innerText(), path).toContain('We could not find that page');
   }
 });
 

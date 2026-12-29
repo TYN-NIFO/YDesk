@@ -12,6 +12,7 @@ import AuthWrapper from '../../components/AuthWrapper';
 import { Dialog, Field, PageHeading } from '../../components/ui/WorkspaceUI';
 import CategoryChip from '../../components/CategoryChip';
 import CategorySelect from '../../components/CategorySelect';
+import ProjectProgress from '../../components/ProjectProgress';
 import { CATEGORIES, categoryOf } from '@/lib/listCategories';
 import {
   useGetClientsQuery, useCreateClientMutation, useUpdateClientMutation,
@@ -42,14 +43,7 @@ function Editor({ kind, item, clients, projects, people, onClose }: { kind: Kind
   const [projectId, setProjectId] = useState(item?.projectId || '');
   const [openProjectId, setOpenProjectId] = useState(item?.openProjectId || '');
   const [managerId, setManagerId] = useState(item?.managerId || '');
-  const [memberIds, setMemberIds] = useState<string[]>(item?.memberIds || []);
-  const [memberSearch, setMemberSearch] = useState('');
   const managers = people.filter(person => hasRole(person, 'manager'));
-  const employees = people.filter(person => (person.roles || ['employee']).includes('employee'));
-  // Anyone already on the team stays visible so they can be removed, even if they were deactivated since.
-  const unlisted = (item?.members || []).filter(member => !employees.some(person => person._id === member._id));
-  const shown = employees.filter(person => person.name.toLowerCase().includes(memberSearch.trim().toLowerCase()));
-  const toggleMember = (id: string) => setMemberIds(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id]);
   const [createClient, creatingClient] = useCreateClientMutation();
   const [updateClient, updatingClient] = useUpdateClientMutation();
   const [createProject, creatingProject] = useCreateProjectMutation();
@@ -61,7 +55,7 @@ function Editor({ kind, item, clients, projects, people, onClose }: { kind: Kind
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     const body: Record<string, unknown> = { name: name.trim(), code: code.trim() || null };
-    if (kind === 'projects') { body.clientId = clientId || null; body.openProjectId = openProjectId.trim() || null; body.managerId = managerId || null; body.memberIds = memberIds; }
+    if (kind === 'projects') { body.clientId = clientId || null; body.openProjectId = openProjectId.trim() || null; body.managerId = managerId || null; }
     if (kind === 'activities') body.projectId = projectId || null;
     try {
       if (item) {
@@ -92,14 +86,6 @@ function Editor({ kind, item, clients, projects, people, onClose }: { kind: Kind
             {item?.managerId && !managers.some(person => person._id === item.managerId) && <option value={item.managerId}>{item.manager?.name || 'Current manager'} (not an active manager)</option>}
             {managers.map(person => <option key={person._id} value={person._id}>{person.name}</option>)}
           </select></Field>
-          <Field label={`Team members (${memberIds.length})`} htmlFor="md-member-search" hint="The employees who work on this project. They report to the project manager above.">
-            <input id="md-member-search" className="ui-control mb-2" placeholder="Search employees" value={memberSearch} onChange={event => setMemberSearch(event.target.value)} />
-            <div className="max-h-48 overflow-y-auto rounded border border-gray-200 divide-y divide-gray-100" role="group" aria-label="Team members">
-              {unlisted.map(member => <label key={member._id} className="flex items-center gap-2 px-3 py-2 text-sm text-gray-500"><input type="checkbox" checked={memberIds.includes(member._id)} onChange={() => toggleMember(member._id)} />{member.name || 'Former employee'} (not active)</label>)}
-              {shown.map(person => <label key={person._id} className="flex items-center gap-2 px-3 py-2 text-sm text-gray-900"><input type="checkbox" checked={memberIds.includes(person._id)} onChange={() => toggleMember(person._id)} />{person.name}</label>)}
-              {shown.length === 0 && unlisted.length === 0 && <p className="px-3 py-2 text-sm text-gray-500">No employees found.</p>}
-            </div>
-          </Field>
           <Field label="OpenProject project ID" htmlFor="md-op" hint="Optional. One OpenProject project can link to one YDesk project."><input id="md-op" className="ui-control" value={openProjectId} onChange={event => setOpenProjectId(event.target.value)} maxLength={40} /></Field>
         </>}
         {kind === 'activities' && <Field label="Project" htmlFor="md-project" hint="Leave empty to share this activity with every project."><CategorySelect id="md-project" value={projectId} items={projects} emptyLabel="All projects (shared)" placeholder="All projects (shared)" onChange={setProjectId} /></Field>}
@@ -115,7 +101,8 @@ function Editor({ kind, item, clients, projects, people, onClose }: { kind: Kind
 function ProjectsAdmin() {
   const router = useRouter();
   const isAdmin = hasRole(useSelector((state: RootState) => state.auth.user), 'admin');
-  const [kind, setKind] = useState<Kind>('projects');
+  const [view, setView] = useState<Kind | 'progress'>('projects');
+  const kind: Kind = view === 'progress' ? 'projects' : view;
   const [search, setSearch] = useState('');
   const [showInactive, setShowInactive] = useState(false);
   const [category, setCategory] = useState('');
@@ -168,14 +155,17 @@ function ProjectsAdmin() {
 
   return (
     <div className="ui-page">
-      <PageHeading title="Clients, projects and activities" description="The lists that timesheet entries are booked against." icon={Briefcase} onBack={() => router.push(isAdmin ? '/admin' : '/leave-approvals')}
-        actions={<button className="ui-button ui-button-primary" onClick={() => setAdding(true)}><Plus size={16} />Add {tab.singular}</button>} />
+      <PageHeading title="Clients, projects and activities" description="Create clients, projects and activities here, and see each project's progress. People are assigned to projects in People, under Groups." icon={Briefcase} onBack={() => router.push(isAdmin ? '/admin' : '/leave-approvals')}
+        actions={view !== 'progress' && <button className="ui-button ui-button-primary" onClick={() => setAdding(true)}><Plus size={16} />Add {tab.singular}</button>} />
       <div className="border-b border-gray-200 mb-4">
         <nav className="-mb-px flex gap-6" aria-label="Lists">
-          {TABS.map(entry => <button type="button" key={entry.id} onClick={() => { setKind(entry.id); setSearch(''); setCategory(''); }} aria-current={kind === entry.id ? 'page' : undefined}
-            className={`ui-tab flex items-center py-2 px-1 border-b-2 font-medium text-sm ${kind === entry.id ? 'border-blue-500 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}`}>{entry.label}</button>)}
+          {TABS.map(entry => <button type="button" key={entry.id} onClick={() => { setView(entry.id); setSearch(''); setCategory(''); }} aria-current={view === entry.id ? 'page' : undefined}
+            className={`ui-tab flex items-center py-2 px-1 border-b-2 font-medium text-sm ${view === entry.id ? 'border-blue-500 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}`}>{entry.label}</button>)}
+          <button type="button" onClick={() => setView('progress')} aria-current={view === 'progress' ? 'page' : undefined}
+            className={`ui-tab flex items-center py-2 px-1 border-b-2 font-medium text-sm ${view === 'progress' ? 'border-blue-500 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}`}>Progress</button>
         </nav>
       </div>
+      {view === 'progress' ? <ProjectProgress embedded /> : (<>
       <div className="flex flex-wrap items-center gap-4 mb-4">
         <input aria-label={`Search ${tab.label.toLowerCase()}`} className="ui-control max-w-xs" placeholder={`Search ${tab.label.toLowerCase()}`} value={search} onChange={event => setSearch(event.target.value)} />
         {categorised && <select aria-label="Filter by category" className="ui-control max-w-[11rem]" value={category} onChange={event => setCategory(event.target.value)}>
@@ -214,6 +204,7 @@ function ProjectsAdmin() {
       </div>
       <Pager {...pager} label={tab.label.toLowerCase()} />
       {(adding || editing) && <Editor key={editing?._id || 'new'} kind={kind} item={editing} clients={clients.filter(client => client.active || client._id === editing?.clientId)} projects={projects.filter(project => project.active || project._id === editing?.projectId)} people={people} onClose={() => { setAdding(false); setEditing(null); }} />}
+      </>)}
     </div>
   );
 }

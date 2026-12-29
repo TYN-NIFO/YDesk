@@ -5,7 +5,7 @@ import FinanceDashboard from '../components/FinanceDashboard';
 
 export default function FinancePage() {
   return (
-    <AuthWrapper allowedRoles={['finance_manager']}>
+    <AuthWrapper allowedRoles={['finance_manager', 'admin']}>
       <FinanceDashboard />
     </AuthWrapper>
   );

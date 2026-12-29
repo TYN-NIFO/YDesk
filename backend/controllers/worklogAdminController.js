@@ -78,6 +78,15 @@ export const compliance = run('Load the compliance report', async (req) => {
   return { from, to, people: rows.sort((a, b) => b.missing.length - a.missing.length || b.lateDays - a.lateDays || a.name.localeCompare(b.name)) };
 });
 
+// What a Manager needs to chase: who in their team has working days with no timesheet. Names and days only, no hours or entries.
+export const teamChase = run('Load the people to chase', async (req) => {
+  const { from, to } = range(req.query, 7);
+  const settings = await getSettings();
+  const people = (await teamOf(req.user)).filter(person => isTracked(person, settings) && String(person._id) !== String(req.user._id));
+  const rows = await attendance(people, from, to, settings);
+  return { from, to, people: rows.filter(row => row.missing.length).map(row => ({ employeeId: row.employeeId, name: row.name, missing: row.missing })).sort((a, b) => b.missing.length - a.missing.length || a.name.localeCompare(b.name)) };
+});
+
 // Corrections on someone's behalf. They skip the edit limit and the approval lock, so each needs a reason and is recorded.
 const employeeToCorrect = async (req, id) => {
   if (!mongoose.isValidObjectId(id)) throw new HttpError(400, 'Choose an employee');

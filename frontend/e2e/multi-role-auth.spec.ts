@@ -24,7 +24,17 @@ test.beforeAll(() => {
 
 const text = (page: Page) => page.locator('body').innerText();
 const menu = async (page: Page) => (await page.locator('nav[aria-label="Main navigation"]').innerText()).replace(/\s+/g, ' ');
-const switcher = async (page: Page) => (await page.locator('[aria-label="Workspace"]').allInnerTexts()).join('|').replace(/\s+/g, ' ');
+// The workspace is chosen in Settings (the header only shows which one is open).
+const switcher = async (page: Page) => {
+  await page.goto(`${WEB}/settings`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(600);
+  await expect(page.locator('header [aria-label="Workspace"]')).toHaveCount(0);
+  return (await page.locator('[aria-label="Workspace"]').allInnerTexts()).join('|').replace(/\s+/g, ' ');
+};
+const switchTo = async (page: Page, name: string) => {
+  await page.goto(`${WEB}/settings`, { waitUntil: 'networkidle' });
+  await page.getByRole('group', { name: 'Workspace' }).getByRole('button', { name, exact: true }).click();
+};
 
 async function signIn(browser: Browser, email: string) {
   const context = await browser.newContext({ viewport: { width: 1366, height: 1000 } });
@@ -45,7 +55,7 @@ test.describe('Employee + Manager', () => {
     // Lands on My workspace, with both roles shown and a switcher
     expect(page.url()).toMatch(/\/employee$/);
     expect(await switcher(page)).toMatch(/My workspace.*Manager/);
-    await expect(page.getByText('Employee · Manager')).toBeVisible();
+    await expect(page.getByText('Employee · Manager').first()).toBeVisible();
     const mine = await menu(page);
     for (const item of ['New expense', 'Time off', 'Timesheet']) expect(mine).toContain(item);
 
@@ -57,10 +67,10 @@ test.describe('Employee + Manager', () => {
     }
 
     // Manager workspace
-    await page.getByRole('button', { name: 'Manager', exact: true }).click();
+    await switchTo(page, 'Manager');
     await page.waitForURL(/\/manager$/);
     const manager = await menu(page);
-    for (const item of ['Leave approvals', 'Team reports', 'Team timesheets']) expect(manager).toContain(item);
+    for (const item of ['Leave approvals', 'Team availability', 'Team timesheets']) expect(manager).toContain(item);
     // The old Team screen is gone: no menu link, and its address is not found
     await expect(page.getByRole('link', { name: 'Team', exact: true })).toHaveCount(0);
     await page.goto(`${WEB}/team`, { waitUntil: 'networkidle' });
@@ -83,8 +93,7 @@ test.describe('Employee + Manager', () => {
 
     // A Manager is not an admin
     await page.goto(`${WEB}/admin/users`, { waitUntil: 'networkidle' });
-    await page.waitForTimeout(1200);
-    expect(page.url()).not.toMatch(/\/admin\/users$/);
+    await page.waitForURL(url => !/\/admin\/users$/.test(url.pathname), { timeout: 15_000 });
     await context.close();
   });
 });
@@ -105,7 +114,7 @@ test.describe('Employee + Admin', () => {
     await page.waitForTimeout(400);
     if (await page.locator('.ui-dialog-backdrop').count()) await page.locator('.ui-dialog-backdrop').click({ position: { x: 5, y: 5 } });
 
-    await page.getByRole('button', { name: 'My workspace' }).click();
+    await switchTo(page, 'My workspace');
     await page.waitForURL(/\/employee$/);
     expect(await text(page)).toContain('My workspace');
     await context.close();
@@ -115,7 +124,7 @@ test.describe('Employee + Admin', () => {
 test.describe('Other accounts', () => {
   test('a plain employee has no switcher and is turned away from approvals', async ({ browser }) => {
     const { page, context } = await signIn(browser, 'employee@example.test');
-    await expect(page.locator('[aria-label="Workspace"]')).toHaveCount(0);
+    expect(await switcher(page)).toBe('');
     await page.goto(`${WEB}/leave-approvals`, { waitUntil: 'networkidle' });
     await page.waitForTimeout(1500);
     expect(page.url().includes('unauthorized') || /Access Denied/i.test(await text(page))).toBe(true);

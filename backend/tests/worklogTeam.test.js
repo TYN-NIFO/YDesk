@@ -184,6 +184,20 @@ test('compliance counts missing and late days, and ignores imported history', as
   assert.deepEqual(asha.missing, [ago(3), ago(2)]);
 });
 
+test('a Manager sees which of their people have days with no timesheet, names and days only', async () => {
+  await log(world.asha, ago(5));
+  await log(world.asha, ago(4));
+  await log(world.asha, ago(1));
+  const { data, status } = await call(world.boss, 'GET', `/api/worklog/team/chase?from=${ago(5)}&to=${ago(1)}`);
+  assert.equal(status, 200);
+  const asha = data.people.find(person => person.name === 'asha');
+  assert.ok(asha, 'asha is on the team and has missing days');
+  assert.deepEqual(asha.missing, [ago(3), ago(2)]);
+  assert.deepEqual(Object.keys(asha).sort(), ['employeeId', 'missing', 'name'], 'no hours or entries are shown');
+  assert.ok(data.people.every(person => person.missing.length > 0), 'only people with something missing');
+  assert.equal((await call(world.asha, 'GET', '/api/worklog/team/chase')).status, 403, 'an employee cannot read it');
+});
+
 test('an administrator corrects locked entries with a reason, and the history shows it without work text', async () => {
   const { admin, asha } = world;
   const entry = await log(asha, ago(30));

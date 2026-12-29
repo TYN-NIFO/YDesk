@@ -6,7 +6,6 @@ import AuditLog from '../models/AuditLog.js';
 import { createAuditLog } from './authController.js';
 import { getNextLeaveSequence } from '../services/counterService.js';
 import { teamIdsOf, unassignedIds } from '../services/teams.js';
-import { hoursBeforeLeave } from '../services/leaveTimesheet.js';
 import { hasRole } from '../lib/roles.js';
 
 // Leave is approved in two steps. Step 1: the Manager of the person's team approves or rejects it. Step 2: the final
@@ -22,8 +21,8 @@ const managerScope = async (user) => ({
   employeeId: { $in: (await teamIdsOf(user)).filter(id => String(id) !== String(user._id)) }
 });
 
-// What the final approver sees: every open request, from the moment it is sent. The ones a Manager has not approved yet
-// are shown as "waiting for the Manager" and cannot be decided here (see stepFor); the rest wait for the final decision.
+// What the final approver sees: every open request, from the moment it is sent, marked "Approved by Manager" or
+// "Pending manager approval". The final approver may approve or reject at any point (see stepFor), with or without the Manager.
 const finalScope = async (user) => ({
   status: 'submitted',
   employeeId: { $ne: user._id }
@@ -52,8 +51,10 @@ const stepFor = (context, user, leave) => {
   const employeeId = String(leave.employeeId?._id || leave.employeeId);
   if (employeeId === String(user._id)) return null;
   const managerDone = !!leave.approval?.managerApprovedAt;
+  // Someone who is both the person's Manager and a final approver acts as the Manager first.
   if (context.team && !managerDone && context.team.has(employeeId)) return 'manager';
-  if (context.unassigned && (managerDone || context.unassigned.has(employeeId))) return 'final';
+  // HR and Admin decide any request, whether or not the Manager has acted yet (one person often approves everything).
+  if (context.unassigned) return 'final';
   return null;
 };
 const approvalStep = async (user, leave) => stepFor(await approverContext(user), user, leave);
@@ -292,6 +293,26 @@ const getUserLeaves = async (req, res) => {
       });
     }
 
+    // The figures on the leave screens, for the month asked for (or the year when no month is given), whatever page or filter
+    // the list is on. Days and hours count approved requests; a request crossing the edge counts only its days inside.
+    let summary = null;
+    if (year) {
+      const period = calendarPeriod(Number(year), month ? Number(month) : undefined);
+      const inPeriod = await Leave.find({ employeeId: userId, ...overlapQuery(period.start, period.end) });
+      summary = { requests: inPeriod.length, approved: 0, pending: 0, rejected: 0, totalLeaveDays: 0, wfhDays: 0, permissionHours: 0 };
+      for (const leave of inPeriod) {
+        if (leave.status === 'submitted') summary.pending += 1;
+        if (leave.status === 'rejected') summary.rejected += 1;
+        if (leave.status !== 'approved') continue;
+        summary.approved += 1;
+        const days = daysInPeriod(leave, period);
+        if (leave.type === 'WFH') summary.wfhDays += days;
+        else if (leave.type === 'Permission') { summary.permissionHours += leave.hours || 0; summary.totalLeaveDays += days; }
+        else if (leave.type === 'Planned Leave' || leave.type === 'Unplanned Leave') summary.totalLeaveDays += days;
+      }
+      for (const key of ['totalLeaveDays', 'wfhDays', 'permissionHours']) summary[key] = Math.round(summary[key] * 100) / 100;
+    }
+
     res.json({
       leaves: leaves.map(leave => leave.toPublicJSON()),
       pagination: {
@@ -300,7 +321,8 @@ const getUserLeaves = async (req, res) => {
         limit: parseInt(limit),
         pages: Math.ceil(total / parseInt(limit))
       },
-      yearSummary
+      yearSummary,
+      summary
     });
   } catch (error) {
     console.error('Get user leaves error:', error);
@@ -325,12 +347,11 @@ const getPendingLeaves = async (req, res) => {
 
     const total = await Leave.countDocuments(scope);
 
-    // The person's hours for the week before the leave, so the request is read beside their recent work.
-    const hours = await hoursBeforeLeave(pendingLeaves);
     const context = await approverContext(req.user);
 
     res.json({
-      leaves: pendingLeaves.map(leave => ({ ...leave.toPublicJSON(), step: stepFor(context, req.user, leave), timesheet: hours.get(String(leave._id)) || null })),
+      // managerPending: the person has a Manager who has not approved yet (shown to the final approver as "Pending manager approval").
+      leaves: pendingLeaves.map(leave => ({ ...leave.toPublicJSON(), step: stepFor(context, req.user, leave), managerPending: !leave.approval?.managerApprovedAt && !!context.unassigned && !context.unassigned.has(String(leave.employeeId?._id || leave.employeeId)) })),
       pagination: {
         total,
         page: parseInt(page),
@@ -385,10 +406,6 @@ const approveLeave = async (req, res) => {
     const step = await approvalStep(req.user, leave);
     if (!step && String(leave.employeeId?._id || leave.employeeId) === String(req.user._id)) {
       return res.status(403).json({ error: 'You cannot decide your own leave request', errorCode: 'LV-002' });
-    }
-    // The final approver can see a request from the day it is sent, but decides only after the Manager has.
-    if (!step && isFinalApprover(req.user) && !leave.approval?.managerApprovedAt) {
-      return res.status(403).json({ error: 'Waiting for the Manager', details: 'The Manager must approve this request before the final approval.' });
     }
     if (!step) {
       return res.status(403).json({

@@ -1,13 +1,17 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useDispatch, useSelector } from 'react-redux';
 import { useGetProfileQuery, useUpdateProfileMutation, useUploadAvatarMutation } from '@/lib/api';
 import toast from 'react-hot-toast';
 import Image from 'next/image';
-import { User as UserRound, Building2, Camera, Save, Loader2, Lock as LockKeyhole } from 'lucide-react';
+import { User as UserRound, Building2, Camera, Save, Loader2, Lock as LockKeyhole, Layers } from 'lucide-react';
 import { PageHeading, FormSection, Field } from '@/app/components/ui/WorkspaceUI';
 import AuthWrapper from '@/app/components/AuthWrapper';
-import { roleLabels } from '@/lib/roles';
+import { roleLabels, workspacesOf, LANDING, WORKSPACE_LABELS, type Workspace } from '@/lib/roles';
+import { RootState } from '@/lib/store';
+import { setWorkspace } from '@/lib/slices/authSlice';
 
 export default function SettingsPage() {
   const { data, isLoading } = useGetProfileQuery(undefined);
@@ -15,6 +19,13 @@ export default function SettingsPage() {
   const [uploadAvatar, { isLoading: isUploading }] = useUploadAvatarMutation();
 
   const user = data?.user;
+  // The workspace (role) is chosen here, not in the header.
+  const router = useRouter();
+  const dispatch = useDispatch();
+  const { user: sessionUser, workspace } = useSelector((state: RootState) => state.auth);
+  const spaces = workspacesOf(sessionUser);
+  const current: Workspace = (spaces as string[]).includes(workspace) ? (workspace as Workspace) : 'me';
+  const choose = (space: Workspace) => { dispatch(setWorkspace(space)); router.push(LANDING[space]); };
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -66,6 +77,12 @@ export default function SettingsPage() {
     <PageHeading title="Account settings" description="Manage the details that make this workspace yours." icon={UserRound} />
     <div className="ui-form-layout">
       <form onSubmit={handleSave} className="ui-form-main">
+        {spaces.length > 1 && <FormSection title="Workspace" description="Choose the role you are working in. The menu changes to match." icon={Layers}>
+          <div className="flex flex-wrap gap-3" role="group" aria-label="Workspace">
+            {spaces.map(space => <button key={space} type="button" aria-pressed={space === current} onClick={() => choose(space)} className={`ui-button ${space === current ? 'ui-button-primary' : 'ui-button-secondary'}`}>{WORKSPACE_LABELS[space]}</button>)}
+          </div>
+          <p className="mt-3 text-sm text-gray-600">You are in <strong>{WORKSPACE_LABELS[current]}</strong> now.</p>
+        </FormSection>}
         <FormSection title="Personal details" description="Your name appears on claims, requests, and approvals." icon={UserRound}><div className="grid sm:grid-cols-2 gap-5">
           <Field label="First name" htmlFor="profile-first-name"><input id="profile-first-name" className="ui-control" autoComplete="given-name" value={firstName} onChange={event => setFirstName(event.target.value)} /></Field>
           <Field label="Last name" htmlFor="profile-last-name"><input id="profile-last-name" className="ui-control" autoComplete="family-name" value={lastName} onChange={event => setLastName(event.target.value)} /></Field>

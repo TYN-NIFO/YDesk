@@ -6,6 +6,7 @@ import Activity from '../models/Activity.js';
 import AuditLog from '../models/AuditLog.js';
 import { hiddenProjectIds } from '../services/worklogAccess.js';
 import User from '../models/User.js';
+import ProjectAssignment from '../models/ProjectAssignment.js';
 import { hasRole } from '../lib/roles.js';
 
 // Clients, projects and activities: the lists that timesheet entries are booked against.
@@ -64,6 +65,15 @@ const checkReferences = async (kind, data, current = null) => {
   }
   if (kind === 'activity' && data.projectId && !(await Project.exists({ _id: data.projectId }))) return 'Project not found';
   return null;
+};
+
+// A project's team is also the list of people who may book time on it, so there is one list to keep (the Groups screen).
+// The project manager can always book on it. A project with nobody on its team stays open to everyone.
+const syncAccess = async (project, userId) => {
+  const members = (project.memberIds || []).map(String);
+  if (!members.length) { await ProjectAssignment.deleteOne({ projectId: project._id }); return; }
+  const everyone = [...new Set([...members, ...(project.managerId ? [String(project.managerId)] : [])])];
+  await ProjectAssignment.updateOne({ projectId: project._id }, { $set: { memberIds: everyone, updatedBy: userId } }, { upsert: true });
 };
 
 // Two projects of the same client (or both without a client) may not share a name, whatever the case.
@@ -138,6 +148,7 @@ const makeHandlers = (kind, Model, label) => {
       const sameName = kind === 'project' ? await duplicateProjectName(data.name, data.clientId) : null;
       if (sameName) return fail(res, 409, sameName);
       const document = await Model.create(data);
+      if (kind === 'project' && data.memberIds?.length) await syncAccess(document, req.user._id);
       await audit(req, `CREATE_${upper}`, upper, document, { ...(data.managerId ? { managerId: data.managerId } : {}), ...(data.memberIds ? { members: data.memberIds.length } : {}) });
       res.status(201).json(document);
     } catch (error) {
@@ -166,6 +177,7 @@ const makeHandlers = (kind, Model, label) => {
       if (changes.openProjectId === '') changes.openProjectId = null;
       const document = await Model.findByIdAndUpdate(req.params.id, { $set: changes }, { new: true, runValidators: true });
       if (!document) return fail(res, 404, `${label[0].toUpperCase()}${label.slice(1)} not found`);
+      if (kind === 'project' && changes.memberIds) await syncAccess(document, req.user._id);
       await audit(req, typeof changes.active === 'boolean' && Object.keys(changes).length === 1 ? (changes.active ? `ACTIVATE_${upper}` : `DEACTIVATE_${upper}`) : `UPDATE_${upper}`, upper, document, { changed: Object.keys(changes), ...('managerId' in changes ? { managerId: changes.managerId } : {}), ...('memberIds' in changes ? { members: changes.memberIds.length } : {}) });
       res.json(document);
     } catch (error) {

@@ -1,50 +1,34 @@
 'use client';
 
 import { rolesOf, roleWord } from '@/lib/roles';
-import { format } from 'date-fns';
 import { PageHeading } from './ui/WorkspaceUI';
 
 import { useState } from 'react';
 import { useSelector } from 'react-redux';
 import { useRouter } from 'next/navigation';
 import { RootState } from '@/lib/store';
-import { useGetClaimsQuery, useGetClaimStatsQuery, useGetUsersQuery, useLogoutMutation } from '@/lib/api';
+import { useGetUsersQuery, useLogoutMutation } from '@/lib/api';
 import { useDispatch } from 'react-redux';
 import { logout } from '@/lib/slices/authSlice';
 import authService from '@/lib/authService';
 import toast from 'react-hot-toast';
 import {
-  LogOut,
-  User,
-  FileText,
-  Clock,
-  CheckCircle,
   Shield,
   Settings,
   Users,
-  Eye,
-  Edit,
-  Trash2,
-  AlertCircle,
   FolderOpen,
   Calendar,
   Plane
 } from 'lucide-react';
 import PolicyManager from './PolicyManager';
+import LeaveAnalyticsDashboard from './LeaveAnalyticsDashboard';
 import CategoryManager from './CategoryManager';
 import TravelGuidelines from './TravelGuidelines';
-import ClaimAmountBreakdown from './ClaimAmountBreakdown';
-import { parseClaimStats } from '@/lib/claimStats';
-import { formatCurrency } from '@/lib/currencyConverter';
-import { claimStatusClasses, claimStatusLabel } from './claimStatus';
 
 
 export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState('overview');
   const { user } = useSelector((state: RootState) => state.auth);
-  const { data: claimsData, isLoading: claimsLoading, error: claimsError } = useGetClaimsQuery({ limit: 1000 });
-  const { data: claimStats } = useGetClaimStatsQuery({});
-  const claims = claimsData?.claims || [];
   const { data: users, isLoading: usersLoading } = useGetUsersQuery({});
   const [logoutMutation] = useLogoutMutation();
   const router = useRouter();
@@ -67,105 +51,19 @@ export default function AdminDashboard() {
     }
   };
 
-  const stats = parseClaimStats(claimStats);
-
   const tabs = [
-    { id: 'overview', label: 'Overview', icon: FileText },
+    { id: 'overview', label: 'Leave & WFH', icon: Calendar },
     { id: 'users', label: 'Users', icon: Users },
     { id: 'policy', label: 'Policy', icon: Settings },
     { id: 'categories', label: 'Categories', icon: FolderOpen },
-    { id: 'travel-guidelines', label: 'Travel Guidelines', icon: Plane },
-    { id: 'leave-dashboard', label: 'Leave Dashboard', icon: Calendar }
+    { id: 'travel-guidelines', label: 'Travel Guidelines', icon: Plane }
   ];
 
   const renderTabContent = () => {
     switch (activeTab) {
       case 'overview':
-        return (
-          <div className="space-y-6">
-            {/* Amount Breakdown */}
-            <ClaimAmountBreakdown includeTotal stats={stats} />
-
-            {/* Recent Claims */}
-            <section className="ui-form-section">
-              <div className="ui-section-heading">
-                <div className="ui-section-title">
-                  <span className="ui-section-icon"><FileText size={18} /></span>
-                  <div><h2>Recent claims</h2><p>The latest claims from everyone</p></div>
-                </div>
-              </div>
-
-              <div>
-                {claimsLoading ? (
-                  <div className="ui-section-content text-center text-sm text-[var(--ui-muted)]" role="status">Loading claims…</div>
-                ) : claimsError ? (
-                  <div className="ui-section-content"><div className="ui-empty" role="alert"><span className="ui-empty-icon"><AlertCircle size={22} /></span><h3>Could not load claims</h3><p>Refresh the page in a few seconds.</p></div></div>
-                ) : claims && claims.length > 0 ? (
-                  <div className="overflow-x-auto">
-                    <table className="ui-table ui-table-cards min-w-full divide-y divide-gray-200">
-                      <thead className="ui-table-head bg-gray-50">
-                        <tr>
-                          <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                            Employee
-                          </th>
-                          <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                            Category
-                          </th>
-                          <th className="ui-table-th px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
-                            Amount
-                          </th>
-                          <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                            Status
-                          </th>
-                          <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                            Date
-                          </th>
-                          <th className="ui-table-th px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                            <span className="sr-only">Actions</span>
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody className="bg-white divide-y divide-gray-200">
-                        {claims.slice(0, 10).map((claim: any) => (
-                          <tr key={claim._id} className="hover:bg-gray-50">
-                            <td data-label="Employee" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                              {claim.employeeId?.name || 'Unknown'}
-                            </td>
-                            <td data-label="Category" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                              {claim.category}
-                            </td>
-                            <td data-label="Amount" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right tabular-nums">
-                              {formatCurrency(claim.grandTotal || 0, 'INR')}
-                            </td>
-                            <td data-label="Status" className="ui-table-td px-6 py-4 whitespace-nowrap">
-                              <span className={`status-badge ${claimStatusClasses[claim.status] || 'bg-gray-100 text-gray-700'}`}>{claimStatusLabel(claim.status)}</span>
-                            </td>
-                            <td data-label="Date" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                              {format(new Date(claim.createdAt), 'dd MMM yyyy')}
-                            </td>
-                            <td data-label="Actions" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium">
-                              <button
-                                type="button"
-                                onClick={() => router.push(`/claims/${claim._id}`)}
-                                className="ui-icon-button text-blue-600 hover:text-blue-900"
-                                aria-label={`View ${claim.claimId || 'claim'}`}
-                                title="View Details"
-                              >
-                                <Eye className="h-4 w-4" />
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <div className="ui-section-content"><div className="ui-empty"><span className="ui-empty-icon"><FileText size={22} /></span><h3>No claims yet</h3><p>Claims will appear here as people submit them.</p></div></div>
-                )}
-              </div>
-            </section>
-          </div>
-        );
+        // The home screen: who is away or working from home, as boxes, by person and on the calendar.
+        return <LeaveAnalyticsDashboard userRole="admin" userEmail={user?.email || ''} calendarOnly />;
 
       case 'users':
         return (
@@ -255,28 +153,6 @@ export default function AdminDashboard() {
       case 'categories':
         return <CategoryManager />;
 
-      case 'leave-dashboard':
-        return (
-          <div className="space-y-6">
-            <div className="flex justify-between items-center">
-              <h2 className="text-2xl font-bold text-gray-900">Leave Dashboard</h2>
-            </div>
-            <div className="ui-panel bg-white rounded-lg shadow p-6">
-              <div className="text-center py-8">
-                <Calendar className="h-12 w-12 text-blue-500 mx-auto mb-4" />
-                <p className="text-gray-600 mb-2">Leave Dashboard</p>
-                <p className="text-sm text-gray-400">Final approvals, organisation analytics and holidays</p>
-                <button
-                  onClick={() => router.push('/leave-approvals')}
-                  className="ui-button ui-button-primary mt-4 bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 transition-colors"
-                >
-                  Open Leave Dashboard
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-
       case 'travel-guidelines':
         return <TravelGuidelines />;
 
@@ -287,7 +163,7 @@ export default function AdminDashboard() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <div className="ui-page !pb-0"><PageHeading title="Administration" description="Manage people, expense policies and workspace settings." icon={Shield} actions={<><button className="ui-button ui-button-secondary" onClick={() => router.push('/admin/projects')}>Projects &amp; activities</button><button className="ui-button ui-button-secondary" onClick={() => router.push('/admin/timesheet')}>Timesheet admin</button><button className="ui-button ui-button-secondary" onClick={() => router.push('/projects')}>Project progress</button></>} /></div>
+      <div className="ui-page !pb-0"><PageHeading title="Administration" description="Who is on leave or working from home, and the expense policy settings." icon={Shield} /></div>
 
       {/* Main Content */}
       <div className="ui-page !pt-0">

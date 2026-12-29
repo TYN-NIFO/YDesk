@@ -35,6 +35,8 @@ export const homeFor = (user: WithRoles) => (hasRole(user, 'admin') ? '/admin' :
 
 // Workspaces: "My workspace" (everyone: own expenses, leave, feedback and timesheet) plus one per extra role.
 export type Workspace = 'me' | 'manager' | 'hr' | 'finance_manager' | 'admin';
+// Where each workspace opens.
+export const LANDING: Record<Workspace, string> = { me: '/employee', manager: '/manager', hr: '/leave-approvals', finance_manager: '/finance', admin: '/admin' };
 export const WORKSPACE_LABELS: Record<Workspace, string> = { me: 'My workspace', manager: 'Manager', hr: 'HR', finance_manager: 'Finance', admin: 'Admin' };
 export const workspacesOf = (user: WithRoles): Workspace[] => ['me', ...(['manager', 'hr', 'finance_manager', 'admin'] as const).filter(role => rolesOf(user).includes(role))];
 // The workspaces whose menu a page belongs to. A page that several share (leave approvals, projects) or that belongs to none
@@ -43,11 +45,11 @@ export const workspacesForPath = (pathname: string): Workspace[] => {
   // HR runs people and projects; the rest of /admin (error codes, timesheet settings) is Admin only.
   if (['/admin/users', '/admin/projects', '/admin/holidays'].some(path => pathname.startsWith(path))) return ['hr', 'admin'];
   if (pathname.startsWith('/admin')) return ['admin'];
-  if (pathname === '/finance') return ['finance_manager'];
+  // Admin runs the finance review too (approve, reject, pay).
+  if (pathname === '/finance') return ['finance_manager', 'admin'];
   if (pathname === '/manager') return ['manager'];
   if (pathname.startsWith('/leave-approvals') || pathname.startsWith('/approvals')) return ['manager', 'hr', 'admin'];
-  if (pathname === '/insights') return ['admin'];
   if (pathname.startsWith('/team/') || pathname.startsWith('/projects') || pathname.startsWith('/timesheet/overview')) return ['manager', 'hr', 'finance_manager', 'admin'];
-  if (['/employee', '/submit-claim', '/submit-leave', '/leave-dashboard', '/feedback', '/timesheet', '/settings'].includes(pathname)) return ['me'];
+  if (['/employee', '/submit-claim', '/submit-leave', '/leave-dashboard', '/feedback', '/timesheet'].includes(pathname)) return ['me'];
   return [];
 };

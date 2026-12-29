@@ -12,6 +12,7 @@ import toast from 'react-hot-toast';
 import { Dialog, PageHeading } from '@/app/components/ui/WorkspaceUI';
 import AuthWrapper from '@/app/components/AuthWrapper';
 import RolePicker from '@/app/components/RolePicker';
+import ProjectGroups from '@/app/components/ProjectGroups';
 import { ALL_ROLES, ROLE_CONFIG, rolesOf, roleWord } from '@/lib/roles';
 
 interface User {
@@ -65,6 +66,7 @@ export default function UserManagementPage() {
 }
 
 function UserManagement() {
+  const [section, setSection] = useState<'people' | 'groups'>('people');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerMode, setDrawerMode] = useState<DrawerMode>(null);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
@@ -751,9 +753,9 @@ function UserManagement() {
       <div className="ui-page">
         <PageHeading
           title="People"
-          description="Onboard people, set their roles and team, and activate or deactivate accounts."
+          description="Onboard people and set their roles, and put them on projects in Groups."
           icon={Users}
-          actions={
+          actions={section === 'people' &&
             <button type="button" onClick={() => openDrawer('create')} className="ui-button ui-button-primary">
               <Plus size={16} />
               Add user
@@ -761,8 +763,16 @@ function UserManagement() {
           }
         />
 
+        <div className="mb-4 border-b border-gray-200">
+          <nav className="ui-tabs -mb-px flex gap-6" aria-label="People sections">
+            {([['people', 'People'], ['groups', 'Groups']] as const).map(([id, label]) => <button key={id} type="button" onClick={() => setSection(id)} aria-current={section === id ? 'page' : undefined}
+              className={`ui-tab flex items-center border-b-2 px-1 py-2 text-sm font-medium ${section === id ? 'border-blue-500 text-blue-600' : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'}`}>{label}</button>)}
+          </nav>
+        </div>
+        {section === 'groups' && <ProjectGroups />}
+
         {/* Users Table */}
-        <div>
+        {section === 'people' && <div>
           <div className="ui-panel overflow-hidden">
             <div className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
               <input aria-label="Search people" className="ui-control max-w-xs" placeholder="Search by name, email or department" value={search} onChange={event => setSearch(event.target.value)} />
@@ -934,7 +944,7 @@ function UserManagement() {
             </div>
             )}
           </div>
-        </div>
+        </div>}
       </div>
 
       {/* Right Side Drawer */}

@@ -25,9 +25,11 @@ const DEFAULT_LEAVE_TYPE_THEME = { icon: BarChart3, bg: 'bg-gray-100', color: 't
 interface AnalyticsDashboardProps {
   userRole: string;
   userEmail: string;
+  // The Admin home screen: only the month calendar, without the figures, filters and upload.
+  calendarOnly?: boolean;
 }
 
-export default function LeaveAnalyticsDashboard({ userRole, userEmail }: AnalyticsDashboardProps) {
+export default function LeaveAnalyticsDashboard({ userRole, userEmail, calendarOnly = false }: AnalyticsDashboardProps) {
   const currentYear = new Date().getFullYear();
   const currentMonth = new Date().getMonth() + 1;
 
@@ -327,6 +329,8 @@ export default function LeaveAnalyticsDashboard({ userRole, userEmail }: Analyti
   };
 
   const renderCalendar = () => <TeamLeaveCalendar year={calendarYear} month={calendarMonth} leaves={leaveData?.leaves || []} holidays={holidaysData || []} isLoading={leaveLoading || holidaysLoading} onPrevMonth={handlePrevMonth} onNextMonth={handleNextMonth} />;
+
+  if (calendarOnly) return <div>{renderCalendar()}</div>;
 
   return (
     <div className="space-y-6">

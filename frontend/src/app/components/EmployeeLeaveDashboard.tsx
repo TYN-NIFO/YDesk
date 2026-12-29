@@ -75,14 +75,13 @@ export default function EmployeeLeaveDashboard({ userId, forceView, asPage = fal
   // Fetch holidays for the year
   const { data: holidays = [], isLoading: holidaysLoading } = useGetHolidaysQuery({ year: selectedYear });
 
-  // Fetch year summary for statistics
-  const { data: yearData } = useGetLeavesQuery({ year: selectedYear });
-
   const [deleteLeave, { isLoading: isDeleting }] = useDeleteLeaveMutation();
 
   const monthlyLeaves = monthlyData?.leaves || [];
   const calendarLeaves = calendarData?.leaves || [];
-  const yearSummary = yearData?.yearSummary;
+  // Figures for the month on screen, counted by the server across every page
+  const summary = monthlyData?.summary;
+  const monthLabel = new Date(selectedYear, selectedMonth - 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 
   const handleDelete = (leaveId: string) => setRemovingId(leaveId);
 
@@ -148,41 +147,42 @@ export default function EmployeeLeaveDashboard({ userId, forceView, asPage = fal
         </div>
       </div>
 
-      {/* Year Summary Cards */}
-      {yearSummary && (
-        <div className="ui-kpi-grid">
+      {/* Summary cards for the month shown */}
+      {summary && (
+        <div><div className="ui-kpi-grid">
           <div className="ui-kpi-card">
             <span className="ui-kpi-icon bg-blue-100 text-blue-600"><Calendar size={18} /></span>
             <div className="ui-kpi-body">
-              <p className="ui-kpi-label">Approved leave days ({selectedYear})</p>
-              <p className="ui-kpi-value">{yearSummary.totalLeaveDays}</p>
+              <p className="ui-kpi-label">Leave days</p>
+              <p className="ui-kpi-value">{summary.totalLeaveDays}</p>
             </div>
           </div>
 
           <div className="ui-kpi-card">
             <span className="ui-kpi-icon bg-green-100 text-green-600"><Calendar size={18} /></span>
             <div className="ui-kpi-body">
-              <p className="ui-kpi-label">Approved WFH days ({selectedYear})</p>
-              <p className="ui-kpi-value">{yearSummary.wfhDays}</p>
+              <p className="ui-kpi-label">WFH days</p>
+              <p className="ui-kpi-value">{summary.wfhDays}</p>
             </div>
           </div>
 
           <div className="ui-kpi-card">
             <span className="ui-kpi-icon bg-yellow-100 text-yellow-600"><Calendar size={18} /></span>
             <div className="ui-kpi-body">
-              <p className="ui-kpi-label">Permission hours ({selectedYear})</p>
-              <p className="ui-kpi-value">{yearSummary.permissionHours}</p>
+              <p className="ui-kpi-label">Permission hours</p>
+              <p className="ui-kpi-value">{summary.permissionHours}</p>
             </div>
           </div>
 
           <div className="ui-kpi-card">
             <span className="ui-kpi-icon bg-purple-100 text-purple-600"><List size={18} /></span>
             <div className="ui-kpi-body">
-              <p className="ui-kpi-label">Requests ({new Date(selectedYear, selectedMonth - 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })})</p>
-              <p className="ui-kpi-value">{monthlyData?.pagination?.total || 0}</p>
+              <p className="ui-kpi-label">Pending requests</p>
+              <p className="ui-kpi-value">{summary.pending}</p>
             </div>
           </div>
         </div>
+        <p className="mt-2 text-xs text-gray-500">Leave days, WFH days and permission hours count approved requests in {monthLabel}. Pending requests are still waiting for a decision.</p></div>
       )}
 
       {/* Controls */}

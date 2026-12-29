@@ -72,7 +72,7 @@ export default function ClaimViewPage() {
   const canMarkAsPaid = (claim: any): boolean => {
     if (!user || !claim) return false;
     // Finance records the payment, but never for their own claim
-    return hasRole(user, 'finance_manager') && claim.status === 'finance_approved' && claim.employeeId?._id !== user._id;
+    return hasRole(user, 'finance_manager', 'admin') && claim.status === 'finance_approved' && claim.employeeId?._id !== user._id;
   };
 
   const canDeleteClaim = (claim: any): boolean => {

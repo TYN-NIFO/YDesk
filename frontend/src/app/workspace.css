@@ -349,3 +349,8 @@ body { background: var(--ui-bg); }
 .leave-holiday { display: inline-block; align-self: flex-start; max-width: 100%; padding: 2px 8px; border-radius: 4px; background: #16a34a; color: #fff; font-weight: 700; line-height: 1.35; }
 .leave-holiday.is-optional { background: #e3f6e9; color: #14672f; border: 1px dashed #4cb870; }
 @media (max-width: 760px) { .leave-holiday { display: none; } .leave-day.is-holiday .leave-day-number { background: #16a34a; color: #fff; border-radius: 50%; } }
+
+/* The workspace name in the header. It is chosen in Settings, so this is a label, not a switch. */
+.workspace-current { display: inline-flex; align-items: center; margin-left: 4px; padding: 4px 12px; border-radius: 999px; background: #0f2447; color: #fff; font-size: 13px; font-weight: 650; white-space: nowrap; }
+/* A long menu (the one Admin menu) tightens its gaps rather than running off the edge. */
+@media (min-width: 761px) { .workspace-navigation:has(a:nth-child(10)) { gap: 14px; } .workspace-navigation:has(a:nth-child(10)) a { font-size: 13px; } }

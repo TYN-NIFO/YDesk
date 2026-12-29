@@ -1,9 +1,9 @@
 'use client';
 
 import AuthWrapper from '../../components/AuthWrapper';
-import TeamDsr from '../../components/TeamDsr';
+import TeamAvailability from '../../components/TeamAvailability';
 
-// Managers (project managers) see their team's daily reports. Admin and finance see every employee.
-export default function TeamReportsPage() {
-  return <AuthWrapper allowedRoles={['manager', 'hr', 'admin', 'finance_manager']}><TeamDsr /></AuthWrapper>;
+// Who on the team is available today. A Manager sees the people on their projects; Admin, HR and Finance see everyone.
+export default function TeamAvailabilityPage() {
+  return <AuthWrapper allowedRoles={['manager', 'hr', 'admin', 'finance_manager']}><TeamAvailability /></AuthWrapper>;
 }

@@ -79,7 +79,7 @@ function SheetDialog({ person, startAt, onClose }: { person: Person; startAt: st
   );
 }
 
-export default function TimesheetOverview() {
+export default function TimesheetOverview({ above }: { above?: React.ReactNode } = {}) {
   const { user, accessToken } = useSelector((state: RootState) => state.auth);
   const today = istToday();
   const [range, setRange] = useState(() => PRESETS[0].range(today));
@@ -119,6 +119,7 @@ export default function TimesheetOverview() {
       <PageHeading title="Timesheets" icon={Clock}
         description={team ? "Your team's logged hours. View only: employees log their own time." : "Each employee's logged hours. View only: employees log their own time."}
         actions={canExport && <button className="ui-button ui-button-primary" onClick={exportFile} disabled={exporting || !!problem}><Download size={16} />{exporting ? 'Preparing…' : 'Export to Excel'}</button>} />
+      {above}
 
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Period">

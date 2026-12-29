@@ -145,14 +145,13 @@ export default function LeaveMonthlyView({
   }
 
   const leaves = data?.leaves || [];
-  const yearSummary = data?.yearSummary;
-
-  // Calculate month-specific statistics
+  // The server counts the whole month (not just the page on screen).
+  const summary = data?.summary;
   const monthStats = {
-    totalRequests: leaves.length,
-    approvedRequests: leaves.filter((l: any) => l.status === 'approved').length,
-    pendingRequests: leaves.filter((l: any) => l.status === 'submitted').length,
-    rejectedRequests: leaves.filter((l: any) => l.status === 'rejected').length
+    totalRequests: summary?.requests ?? leaves.length,
+    approvedRequests: summary?.approved ?? 0,
+    pendingRequests: summary?.pending ?? 0,
+    rejectedRequests: summary?.rejected ?? 0
   };
 
   if (showForm) {
@@ -182,40 +181,41 @@ export default function LeaveMonthlyView({
       </div>
 
       {/* KPI Cards */}
-      {yearSummary && (
-        <div className="ui-kpi-grid mb-6">
+      {summary && (
+        <div className="mb-6"><div className="ui-kpi-grid">
           <div className="ui-kpi-card">
             <span className="ui-kpi-icon bg-blue-100 text-blue-600"><Calendar size={18} /></span>
             <div className="ui-kpi-body">
-              <p className="ui-kpi-label">Total Leave Days (YTD)</p>
-              <p className="ui-kpi-value">{yearSummary.totalLeaveDays}</p>
+              <p className="ui-kpi-label">Leave days</p>
+              <p className="ui-kpi-value">{summary.totalLeaveDays}</p>
             </div>
           </div>
 
           <div className="ui-kpi-card">
             <span className="ui-kpi-icon bg-green-100 text-green-600"><List size={18} /></span>
             <div className="ui-kpi-body">
-              <p className="ui-kpi-label">WFH Days (YTD)</p>
-              <p className="ui-kpi-value">{yearSummary.wfhDays}</p>
+              <p className="ui-kpi-label">WFH days</p>
+              <p className="ui-kpi-value">{summary.wfhDays}</p>
             </div>
           </div>
 
           <div className="ui-kpi-card">
             <span className="ui-kpi-icon bg-yellow-100 text-yellow-600"><Clock size={18} /></span>
             <div className="ui-kpi-body">
-              <p className="ui-kpi-label">Permission Hours (YTD)</p>
-              <p className="ui-kpi-value">{yearSummary.permissionHours}</p>
+              <p className="ui-kpi-label">Permission hours</p>
+              <p className="ui-kpi-value">{summary.permissionHours}</p>
             </div>
           </div>
 
           <div className="ui-kpi-card">
             <span className="ui-kpi-icon bg-red-100 text-red-600"><CheckCircle size={18} /></span>
             <div className="ui-kpi-body">
-              <p className="ui-kpi-label">Pending Requests</p>
+              <p className="ui-kpi-label">Pending requests</p>
               <p className="ui-kpi-value">{monthStats.pendingRequests}</p>
             </div>
           </div>
         </div>
+        <p className="mt-2 text-xs text-gray-500">Leave days, WFH days and permission hours count approved requests in {monthName}. Pending requests are still waiting for a decision.</p></div>
       )}
 
       <Pager page={page} pages={data?.pagination?.pages || 1} total={data?.pagination?.total || 0} pageSize={20} onPage={setPage} label="requests" />

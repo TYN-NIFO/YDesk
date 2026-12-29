@@ -37,6 +37,7 @@ teams.post('/weeks/decide', team.decideWeeks);
 teams.get('/late-requests', team.lateRequests);
 teams.post('/late-requests/:id/decide', team.decideLateRequest);
 teams.get('/workload', team.workload);
+teams.get('/chase', admin.teamChase);
 router.use('/team', teams);
 
 router.get('/insights', rbac(COMPANY_ROLES), admin.insights);

@@ -165,8 +165,8 @@ export default function ClaimList({
   const canApproveClaim = (claim: Claim): boolean => {
     if (!user) return false;
 
-    // Finance managers can approve claims that are submitted (FIRST APPROVAL)
-    if (hasRole(user, "finance_manager")) {
+    // Finance managers and admins (one administrator runs the finance review) can approve claims that are submitted
+    if (hasRole(user, "finance_manager", "admin")) {
       return claim.status === "submitted" && claim.employeeId._id !== user._id && (claim as any).amountsChangedBy !== user._id; // whoever changed the amounts may not approve them
     }
 
@@ -253,7 +253,7 @@ export default function ClaimList({
   const canMarkAsPaid = (claim: Claim): boolean => {
     if (!user) return false;
     // Nobody records payment of their own claim; the server refuses it too.
-    return hasRole(user, "finance_manager") && claim.status === "finance_approved" && claim.employeeId?._id !== user._id;
+    return hasRole(user, "finance_manager", "admin") && claim.status === "finance_approved" && claim.employeeId?._id !== user._id;
   };
 
   const canDeleteClaim = (claim: Claim): boolean => {
@@ -456,7 +456,7 @@ export default function ClaimList({
                         <Edit className="h-5 w-5" />
                       </button>
                     )}
-                    {hasRole(user, "finance_manager") &&
+                    {hasRole(user, "finance_manager", "admin") &&
                       canApproveClaim(claim) &&
                       onApprovalClick && (
                         <button

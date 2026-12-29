@@ -124,3 +124,24 @@ test('lists are paged', async () => {
   assert.equal(page.total, 5);
   assert.equal(page.page, 2);
 });
+
+test('the people on a project are the only ones who may book time on it, and the manager always may', async () => {
+  const { default: ProjectAssignment } = await import('../models/ProjectAssignment.js');
+  const manager = await User.create({ _id: new mongoose.Types.ObjectId(), name: 'Anand', email: 'anand-group@example.test', role: 'manager', createdBy: admin._id, password: 'TestPassword123!' });
+  const project = await json(await request('/api/projects', { user: admin, method: 'POST', body: { name: 'Group project', code: 'GRP-1', managerId: manager._id.toString() } }));
+  assert.ok(project._id, JSON.stringify(project));
+  assert.equal(await ProjectAssignment.countDocuments({ projectId: project._id }), 0, 'no team yet, so the project is open to everyone');
+
+  const put = await request(`/api/projects/${project._id}`, { user: admin, method: 'PATCH', body: { memberIds: [employee._id.toString()] } });
+  assert.equal(put.status, 200, JSON.stringify(await put.json()));
+  const saved = await ProjectAssignment.findOne({ projectId: project._id }).lean();
+  assert.deepEqual(saved.memberIds.map(String).sort(), [employee._id.toString(), manager._id.toString()].sort());
+
+  // Editing something else leaves the team alone
+  await request(`/api/projects/${project._id}`, { user: admin, method: 'PATCH', body: { name: 'Group project renamed' } });
+  assert.equal((await ProjectAssignment.findOne({ projectId: project._id }).lean()).memberIds.length, 2);
+
+  // Emptying the team opens the project again
+  await request(`/api/projects/${project._id}`, { user: admin, method: 'PATCH', body: { memberIds: [] } });
+  assert.equal(await ProjectAssignment.countDocuments({ projectId: project._id }), 0);
+});

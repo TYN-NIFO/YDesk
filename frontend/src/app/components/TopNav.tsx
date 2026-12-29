@@ -12,9 +12,6 @@ import { setWorkspace } from '@/lib/slices/authSlice';
 import { hasRole, homeFor, roleLabels, workspacesOf, workspacesForPath, WORKSPACE_LABELS, Workspace } from '@/lib/roles';
 import { useGetProjectProgressListQuery } from '@/lib/api';
 
-// Where each workspace opens.
-const LANDING: Record<Workspace, string> = { me: '/employee', manager: '/manager', hr: '/leave-approvals', finance_manager: '/finance', admin: '/admin' };
-
 export default function TopNav() {
   const { user, isAuthenticated, workspace } = useSelector((state: RootState) => state.auth);
   const dispatch = useDispatch();
@@ -51,7 +48,7 @@ export default function TopNav() {
     manager: [
       { href: '/manager', label: 'Overview', icon: LayoutDashboard },
       { href: '/leave-approvals', label: 'Leave approvals', icon: CalendarDays },
-      { href: '/team/reports', label: 'Team reports', icon: ClipboardList },
+      { href: '/team/reports', label: 'Team availability', icon: Users },
       { href: '/timesheet/overview', label: 'Team timesheets', icon: Clock },
       ...(showProjects ? [{ href: '/projects', label: 'Projects', icon: Briefcase }] : [])
     ],
@@ -59,39 +56,34 @@ export default function TopNav() {
       { href: '/leave-approvals', label: 'Leave approvals', icon: CalendarDays },
       { href: '/admin/users', label: 'People', icon: Users },
       { href: '/admin/holidays', label: 'Holidays', icon: CalendarDays },
-      ...(showProjects ? [{ href: '/admin/projects', label: 'Clients & projects', icon: ClipboardList }, { href: '/projects', label: 'Projects', icon: Briefcase }] : []),
-      ...(timesheet?.enabled ? [{ href: '/timesheet/overview', label: 'Timesheets', icon: Clock }, { href: '/team/reports', label: 'Team reports', icon: ClipboardList }] : [])
+      ...(showProjects ? [{ href: '/admin/projects', label: 'Clients & projects', icon: ClipboardList }] : []),
+      ...(timesheet?.enabled ? [{ href: '/timesheet/overview', label: 'Timesheets', icon: Clock }, { href: '/team/reports', label: 'Team availability', icon: Users }] : [])
     ],
     finance_manager: [
       { href: '/finance', label: 'Claims', icon: Receipt },
       { href: '/timesheet/overview', label: 'Timesheets', icon: Clock },
-      { href: '/team/reports', label: 'Team reports', icon: ClipboardList },
+      { href: '/team/reports', label: 'Team availability', icon: Users },
       ...(showProjects ? [{ href: '/projects', label: 'Projects', icon: Briefcase }] : [])
     ],
+    // One administrator runs everything: claims and payments, leave and WFH, people and groups, clients and projects, holidays and timesheets.
     admin: [
       { href: '/admin', label: 'Dashboard', icon: LayoutDashboard },
+      { href: '/finance', label: 'Claims', icon: Receipt },
+      { href: '/leave-approvals', label: 'Leave & WFH', icon: CalendarDays },
       { href: '/admin/users', label: 'People', icon: Users },
-      { href: '/leave-approvals', label: 'Leave', icon: CalendarDays },
+      { href: '/admin/projects', label: 'Clients & projects', icon: ClipboardList },
       { href: '/admin/holidays', label: 'Holidays', icon: CalendarDays },
-      { href: '/timesheet/overview', label: 'Timesheets', icon: Clock },
-      ...(timesheet?.enabled ? [{ href: '/insights', label: 'Insights', icon: BarChart3 }, { href: '/admin/timesheet', label: 'Timesheet admin', icon: Settings }] : []),
-      ...(showProjects ? [{ href: '/projects', label: 'Projects', icon: Briefcase }] : [])
+      { href: '/timesheet/overview', label: 'Timesheets', icon: Clock }
     ]
   }[current];
   const isActive = (href: string) => pathname === href || (href === '/leave-dashboard' && pathname === '/submit-leave');
-  const choose = (space: Workspace) => { dispatch(setWorkspace(space)); router.push(LANDING[space]); };
   return (
     <header className="workspace-header">
       <a className="skip-link" href="#main-content">Skip to content</a>
       <div className="workspace-topbar">
         <Link href={homeFor(user)} className="desk-brand" aria-label="YDesk home"><span className="desk-emblem small">y<span /></span><span>YDesk<small>The Yellow Network</small></span></Link>
-        {available.length > 1 && (
-          <div className="workspace-switcher" role="group" aria-label="Workspace">
-            {available.map(space => (
-              <button key={space} type="button" onClick={() => choose(space)} aria-pressed={space === current}>{WORKSPACE_LABELS[space]}</button>
-            ))}
-          </div>
-        )}
+        {/* The workspace is chosen in Settings; here it is only shown. */}
+        {available.length > 1 && <span className="workspace-current" aria-label="Current workspace">{WORKSPACE_LABELS[current]}</span>}
         <div className="workspace-account"><div className="account-avatar" aria-hidden="true">{user.name.split(/\s+/).filter(Boolean).map(part => part[0]).slice(0, 2).join('').toUpperCase()}</div><div className="account-name"><span>{user.name}</span><small>{roleLabels(user)}</small></div><Link href="/settings" className="icon-button" aria-label="Account settings"><Settings size={19} /></Link><button className="icon-button" aria-label="Sign out of all sessions" title="Sign out of all sessions" onClick={async () => { await authService.logout(); router.replace('/login'); }}><LogOut size={19} /></button></div>
       </div>
       <nav className="workspace-navigation" aria-label="Main navigation">{links.map(link => <Link key={link.href} href={link.href} className={isActive(link.href) ? 'active' : ''} aria-current={isActive(link.href) ? 'page' : undefined}><link.icon size={17} strokeWidth={1.8} />{link.label}</Link>)}</nav>

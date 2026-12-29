@@ -96,7 +96,6 @@ test('a manager decides their own team only, and an approval is the first of two
 test('the final approver finishes a request the Manager approved', async () => {
   await Leave.deleteMany({});
   const ann = await ask(users.ann);
-  assert.equal((await decide(users.admin, ann)).status, 403, 'not before the Manager has decided');
   await decide(users.sue, ann);
   for (const user of [users.sam, users.finance, users.ann]) assert.equal((await decide(user, ann)).status, 403);
   assert.equal((await decide(users.admin, ann)).status, 200);
@@ -140,46 +139,30 @@ test('two decisions at the same moment: only one wins', async () => {
   assert.ok(codes.filter(code => code !== 200).every(code => code === 403 || code === 409));
 });
 
-test('the Manager reads the request beside the hours the person logged in the week before', async () => {
-  process.env.TIMESHEET_ENABLED = 'true';
-  try {
-    const { default: TimesheetEntry } = await import('../models/TimesheetEntry.js');
-    const { default: Project } = await import('../models/Project.js');
-    const { default: Activity } = await import('../models/Activity.js');
-    await Leave.deleteMany({}); await TimesheetEntry.deleteMany({});
-    const project = await Project.create({ name: 'Alpha' });
-    const activity = await Activity.create({ name: 'Build' });
-    const log = (date, hours) => TimesheetEntry.create({ employeeId: users.ann._id, date, projectId: project._id, activityId: activity._id, hours, description: 'Work', source: 'web', createdBy: users.ann._id, updatedBy: users.ann._id });
-    await log('2026-12-25', 6); await log('2026-12-24', 4); await TimesheetEntry.create({ employeeId: users.ann._id, date: '2026-12-24', projectId: project._id, activityId: activity._id, taskRef: 'T-2', hours: 1.5, description: 'More work', source: 'web', createdBy: users.ann._id, updatedBy: users.ann._id }); await log('2026-12-10', 8);
-    await ask(users.ann);
-    const item = (await json(await request('/api/leaves/pending', { user: users.sue }))).leaves[0];
-    assert.equal(item.step, 'manager');
-    assert.equal(item.timesheet.days.length, 7);
-    assert.equal(item.timesheet.from, '2026-12-21');
-    assert.equal(item.timesheet.to, '2026-12-27', 'the seven days before the leave starts on 28 Dec');
-    assert.equal(item.timesheet.days.find(day => day.date === '2026-12-24').hours, 5.5, 'entries on one day add up');
-    assert.equal(item.timesheet.total, 11.5, 'older entries are not counted');
-    process.env.TIMESHEET_ENABLED = 'false';
-    assert.equal((await json(await request('/api/leaves/pending', { user: users.sue }))).leaves[0].timesheet, null, 'nothing is shown while the timesheet is switched off');
-  } finally { process.env.TIMESHEET_ENABLED = 'false'; }
-});
-
 test('an admin only covers employees who have no manager, and finance and employees cannot approve', async () => {
   await Leave.deleteMany({});
   const ann = await ask(users.ann);
   const dan = await ask(users.dan);
-  // The final approver sees every open request at once, but decides only after the Manager (or at once for people nobody manages).
+  // The final approver sees every open request at once and may decide any of them: Ann's shows "pending manager approval", Dan has no Manager.
   assert.deepEqual(await pendingFor(users.admin), ['Ann Employee', 'Dan Unassigned']);
   const admin = await json(await request('/api/leaves/pending', { user: users.admin }));
-  assert.equal(admin.leaves.find(leave => leave.employeeId.name === 'Ann Employee').step, null, 'Ann is waiting for her Manager');
-  assert.equal(admin.leaves.find(leave => leave.employeeId.name === 'Dan Unassigned').step, 'final');
-  const waiting = await decide(users.admin, ann);
-  assert.equal(waiting.status, 403, 'Ann has a manager');
-  assert.equal((await json(waiting)).error, 'Waiting for the Manager');
+  const annRow = admin.leaves.find(leave => leave.employeeId.name === 'Ann Employee');
+  const danRow = admin.leaves.find(leave => leave.employeeId.name === 'Dan Unassigned');
+  assert.equal(annRow.step, 'final');
+  assert.equal(annRow.managerPending, true, 'Ann has a Manager who has not approved yet');
+  assert.equal(danRow.step, 'final');
+  assert.equal(danRow.managerPending, false, 'nobody manages Dan');
   assert.equal((await decide(users.admin, dan)).status, 200);
+  // Rejecting needs a reason, and the Manager can no longer decide once the final approver has
+  const noReason = await request(`/api/leaves/${ann._id}/approve`, { user: users.admin, method: 'POST', body: { action: 'reject' } });
+  assert.equal(noReason.status, 400);
+  assert.equal((await decide(users.admin, ann, 'reject')).status, 200);
+  assert.equal((await Leave.findById(ann._id)).status, 'rejected');
+  assert.equal((await decide(users.sue, ann)).status, 409, 'already decided');
+  const annAgain = await ask(users.ann);
   for (const user of [users.finance, users.ann, users.dan]) {
     assert.equal((await request('/api/leaves/pending', { user })).status, 403);
-    assert.equal((await decide(user, ann)).status, 403);
+    assert.equal((await decide(user, annAgain)).status, 403);
   }
 });
 
@@ -223,4 +206,20 @@ test('the Executive role cannot be given to a user any more', async () => {
   const response = await request('/api/users', { user: users.admin, method: 'POST', body: { name: 'New Exec', email: 'newexec@example.test', password: 'Passw0rd!Passw0rd!', role: 'executive' } });
   assert.equal(response.status, 400);
   assert.equal(await User.countDocuments({ email: 'newexec@example.test' }), 0);
+});
+
+test('the leave figures are for the month asked for, across every page, and count only approved days and hours', async () => {
+  await Leave.deleteMany({});
+  const mk = async (body) => (await json(await request('/api/leaves', { user: users.ann, method: 'POST', body: { reason: 'Figures', ...body } }))).leave;
+  const planned = await mk({ type: 'Planned Leave', startDate: '2026-12-02T00:00:00+05:30', endDate: '2026-12-03T00:00:00+05:30' });
+  const wfh = await mk({ type: 'WFH', startDate: '2026-12-09T00:00:00+05:30', endDate: '2026-12-09T00:00:00+05:30' });
+  await mk({ type: 'Unplanned Leave', startDate: '2026-12-15T00:00:00+05:30', endDate: '2026-12-16T00:00:00+05:30' }); // stays pending
+  await mk({ type: 'Planned Leave', startDate: '2026-11-10T00:00:00+05:30', endDate: '2026-11-10T00:00:00+05:30' }); // another month
+  for (const leave of [planned, wfh]) { await decide(users.sue, leave); await decide(users.admin, leave); }
+  const december = (await json(await request('/api/leaves?year=2026&month=12&limit=1', { user: users.ann }))).summary;
+  assert.deepEqual(december, { requests: 3, approved: 2, pending: 1, rejected: 0, totalLeaveDays: 2, wfhDays: 1, permissionHours: 0 });
+  const november = (await json(await request('/api/leaves?year=2026&month=11', { user: users.ann }))).summary;
+  assert.equal(november.requests, 1);
+  assert.equal(november.pending, 1);
+  assert.equal(november.totalLeaveDays, 0, 'a pending request is not counted as taken');
 });

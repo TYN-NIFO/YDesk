@@ -9,12 +9,12 @@ Every person has one account with a list of roles (`roles`). **Employee is alway
 | Role | Extra workspace | What it adds |
 | --- | --- | --- |
 | Employee | My workspace (`/employee`) | Own expenses, time off, feedback, timesheet |
-| Manager | Manager (`/manager`) | Step 1 of leave for their team, with the hours of the 7 days before each request beside it; team daily reports, team timesheets, team claims (view only), projects they manage |
+| Manager | Manager (`/manager`) | Step 1 of leave for their team (approve, or reject with a reason; no hours or timesheet data beside the request); the overview shows the waiting requests and who to chase for missing timesheets; team availability (who is available, working from home or away), team timesheets, projects they manage |
 | HR | HR | Final approval of leave. HR screens (people, timesheet extract) are a follow-up task; HR is not yet a timesheet viewer |
 | Finance manager | Finance (`/finance`) | Claim review and payment, timesheet view and export, all projects |
-| Administrator | Admin (`/admin`) | People and roles, projects, analytics; final approval of leave |
+| Administrator | Admin (`/admin`) | Everything the HR and Finance roles do, in one menu: Dashboard (the leave and WFH month calendar, plus the expense policy tabs), Claims (review, payment and export, `/finance`), Leave & WFH approvals, People (with Groups), Clients & projects (with Progress), Holidays, and one Timesheets screen (timesheets plus Compliance, Corrections, Import, History and Settings tabs). No Insights, no separate Timesheet admin, no Team availability, no separate Projects screen |
 
-A person with extra roles sees a workspace switcher under the header ("My workspace" and one button per extra role); a person with only the Employee role sees no switcher. The menu changes with the workspace. Opening a page of another workspace (a link or bookmark) switches the menu to it.
+A person with extra roles chooses the workspace in **Settings** ("My workspace" and one button per extra role); the header only names the open workspace and has no switcher. A person with only the Employee role sees no choice. The menu changes with the workspace. There is one administrator who approves everything, so the Finance and HR roles stay available but are not needed: Admin can do all of their work. Opening a page of another workspace (a link or bookmark) switches the menu to it.
 
 Rules that follow from one account holding several roles:
 
@@ -54,10 +54,10 @@ HR has its own workspace (the HR button next to My workspace). Everything below 
 - **People** (`/admin/users`): HR onboards a person (name, work email, department, roles, first password), edits their roles, department and team, and deactivates or activates them. A deactivated person cannot sign in and their sessions end; their entries, leave and claims stay. The list can be searched and filtered by status and role.
 - **Limits for HR:** only an Admin gives or removes the Admin role or changes an administrator's account (HR does not see the Admin tick box or those rows' actions). Nobody changes their own roles, and nobody deactivates their own account. Resetting a password and deleting a person permanently stay with Admin.
 - **Clients and projects** (`/admin/projects`): HR creates and changes clients, projects and activities, assigns each project's Manager and team, and sees retired items. **Projects** (`/projects`) shows the progress of every project.
-- **Timesheets** (`/timesheet/overview`) and **Team reports** (`/team/reports`): HR sees every team member (a Manager sees only their team, even when also HR) and can export to Excel. Nobody but the team member changes an entry.
+- **Timesheets** (`/timesheet/overview`) and **Team availability** (`/team/reports`, view only, no hours or entries): HR sees every team member (a Manager sees only their team, even when also HR) and can export to Excel. Nobody but the team member changes an entry.
 - **Audit:** every onboarding, change, activation and deactivation records who did it and when. A role change keeps the roles before and after.
 - **Not HR's:** timesheet settings and corrections (`/admin/timesheet`), policies stay with Admin.
-- **Menu:** Leave approvals, People, Holidays, Clients & projects, Projects, Timesheets and Team reports. Insights is Admin only: HR has no menu link, is refused if it types the address, and the server refuses HR too. There is no separate Team screen for anyone: a Manager follows their team on Team reports and Team timesheets.
+- **Menu:** Leave approvals, People, Holidays, Clients & projects (with the Progress tab), Timesheets and Team availability. Insights and the separate Timesheet admin screen no longer exist; there is no Team screen for anyone.
 - **Holidays:** HR (and Admin) add, change or remove holidays on the Holidays screen. There is one holiday list: the time off and team calendars and the timesheet week all read it, so a change shows everywhere, and open screens refresh when the person returns to the tab.
 - **Local test account:** `hr@example.test`, added to `.dev-local/seed-local.mjs`.
 
@@ -85,5 +85,11 @@ Verified on 10 November 2026: 72 fixture-based page/viewport/access checks acros
 
 1. The employee submits a request. It goes to the Manager of their team.
 2. The Manager approves or rejects. A rejection ends the request. An approval keeps it open and marks it **Approved by Manager** (name and date); the employee can no longer edit or delete it.
-3. The final approver (an admin or HR) approves or rejects. Only this approval makes the leave approved. HR and admins see every open request from the day it is sent: until the Manager decides it is marked "Waiting for the Manager" and cannot be decided; afterwards it is marked "Approved by Manager" and can.
+3. The final approver (an admin or HR) approves or rejects (a reason is required to reject). Only this approval makes the leave approved. HR and admins see every open request from the day it is sent, marked "Pending manager approval" or "Approved by Manager", and can decide it at any time, with or without the Manager. Once they decide, the Manager can no longer. Someone who is both the person's Manager and HR or Admin acts as the Manager first.
 4. A person with no Manager skips step 1 and goes straight to the final approver. Nobody decides their own request, and a request already decided cannot be decided again.
+
+## Groups and project teams (admin)
+
+- **Clients & projects** is where a client, a project and an activity are created (the Progress tab shows hours per project). The project form no longer has a team picker.
+- **People > Groups** is where people are put on projects: one card per project with its manager and member count, and "Add or remove people". Admin, HR and Finance accounts are not listed.
+- A project's team is also who may book time on it. The server keeps the two in step: saving a team sets the project's access list (the manager is always included); an empty team opens the project to every employee.
