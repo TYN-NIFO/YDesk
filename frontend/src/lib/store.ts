@@ -3,6 +3,7 @@ import { setupListeners } from '@reduxjs/toolkit/query';
 import { api } from './api';
 import authReducer from './slices/authSlice';
 import uiReducer from './slices/uiSlice';
+import { clearFinanceListView } from './financeListView';
 
 export const store = configureStore({
   reducer: {
@@ -14,7 +15,10 @@ export const store = configureStore({
     getDefaultMiddleware().concat(
       () => next => action => {
         const result = next(action);
-        if (action.type === 'auth/logout') store.dispatch(api.util.resetApiState());
+        if (action.type === 'auth/logout') {
+          store.dispatch(api.util.resetApiState());
+          clearFinanceListView();
+        }
         return result;
       },
       api.middleware
