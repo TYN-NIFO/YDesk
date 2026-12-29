@@ -169,18 +169,27 @@ function ImportTab() {
 const ACTIONS: Record<string, string> = {
   CREATE_TIMESHEET_ENTRY: 'Added an entry', UPDATE_TIMESHEET_ENTRY: 'Changed an entry', DELETE_TIMESHEET_ENTRY: 'Deleted an entry', ADMIN_CREATE_TIMESHEET_ENTRY: 'Added an entry for', ADMIN_UPDATE_TIMESHEET_ENTRY: 'Corrected an entry of', ADMIN_DELETE_TIMESHEET_ENTRY: 'Deleted an entry of',
   SUBMIT_TIMESHEET_WEEK: 'Submitted a week', RECALL_TIMESHEET_WEEK: 'Took back a week', APPROVE_TIMESHEET_WEEK: 'Approved a week of', RETURN_TIMESHEET_WEEK: 'Returned a week to', REQUEST_LATE_ENTRY: 'Asked to open a day', APPROVE_LATE_ENTRY: 'Opened a day for', REFUSE_LATE_ENTRY: 'Refused to open a day for',
-  RESOLVE_BLOCKER: 'Resolved a blocker', REMIND_TIMESHEET: 'Sent reminders', IMPORT_TIMESHEET_ENTRIES: 'Imported old hours', UPDATE_TIMESHEET_SETTINGS: 'Changed the timesheet settings', UPDATE_PROJECT_ACCESS: 'Changed who can use a project',
+  SAVE_DAILY_STATUS: 'Saved a daily plan or blocker', RESOLVE_BLOCKER: 'Resolved a blocker', REMIND_TIMESHEET: 'Sent reminders', IMPORT_TIMESHEET_ENTRIES: 'Imported old hours', UPDATE_TIMESHEET_SETTINGS: 'Changed the timesheet settings', UPDATE_PROJECT_ACCESS: 'Changed who can use a project',
 };
 const words = (action: string) => ACTIONS[action] || action.toLowerCase().replace(/_/g, ' ').replace(/^./, letter => letter.toUpperCase());
-const facts = (item?: { date?: string; hours?: number; project?: string }) => (item ? [item.date && showDay(item.date), item.project, item.hours !== undefined && `${item.hours} h`].filter(Boolean).join(' · ') : '');
+type Facts = { date?: string; hours?: number; project?: string; activity?: string };
+const facts = (item?: Facts) => (item ? [item.date && showDay(item.date), item.project, item.activity, item.hours !== undefined && `${item.hours} h`].filter(Boolean).join(' · ') : '');
 const what = (item: HistoryItem) => (item.before && item.after ? `${facts(item.before)} → ${facts(item.after)}` : facts(item.before || item.after || item) || (item.weekStart ? `Week of ${showDay(item.weekStart)}` : item.name));
+// The fields that changed, each with its old and new value (the description is named, never shown).
+const VALUE: Record<string, (part: Facts) => string | undefined> = { date: part => part.date && showDay(part.date), hours: part => (part.hours !== undefined ? `${part.hours} h` : undefined), project: part => part.project, activity: part => part.activity };
+const changes = (item: HistoryItem) => (item.changed || []).map(field => {
+  const show = VALUE[field];
+  const from = show && item.before && show(item.before);
+  const to = show && item.after && show(item.after);
+  return from && to && from !== to ? `${field}: ${from} → ${to}` : field;
+}).join(', ');
 function HistoryTab() {
   const [page, setPage] = useState(1);
   const [userId, setUserId] = useState('');
   const query = useGetHistoryQuery({ page, userId });
   const data = query.data;
   return <Card title="What changed, and who changed it" actions={<PeopleSelect id="history-person" value={userId} onChange={id => { setUserId(id); setPage(1); }} all="Everyone" />}>
-    <State query={query} empty={data && !data.items.length && 'Nothing has been recorded yet.'}>{data && <><ul className="divide-y divide-gray-200">{data.items.map(item => <li key={item._id} className="px-6 py-3 text-sm"><p className="text-gray-900"><strong>{item.by}</strong> · {words(item.action)}{item.employee && ` ${item.employee}`}</p><p className="text-gray-700">{what(item)}{item.reason && ` · Reason: ${item.reason}`}</p><p className="text-xs text-gray-600">{new Date(item.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}</p></li>)}</ul>
+    <State query={query} empty={data && !data.items.length && 'Nothing has been recorded yet.'}>{data && <><ul className="divide-y divide-gray-200">{data.items.map(item => <li key={item._id} className="px-6 py-3 text-sm"><p className="text-gray-900"><strong>{item.by}</strong> · {words(item.action)}{item.employee && ` ${item.employee}`}</p><p className="text-gray-700">{what(item)}{item.reason && ` · Reason: ${item.reason}`}</p>{item.changed && item.changed.length > 0 && <p className="text-gray-700">Changed: {changes(item)}</p>}<p className="text-xs text-gray-600">{new Date(item.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}</p></li>)}</ul>
       {data.pages > 1 && <div className="flex items-center justify-between border-t border-gray-200 px-6 py-3 text-sm text-gray-700"><button type="button" className="ui-button ui-button-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Newer</button>Page {data.page} of {data.pages}<button type="button" className="ui-button ui-button-secondary" disabled={page >= data.pages} onClick={() => setPage(page + 1)}>Older</button></div>}</>}</State>
   </Card>;
 }

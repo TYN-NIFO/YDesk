@@ -218,6 +218,12 @@ const updateGrievanceStatus = async (req, res) => {
 
     const status = asString(req.body.status);
     const note = asString(req.body.note);
+    // The status the handler was looking at when they chose the move. If someone else has moved the feedback
+    // since, the move was decided on a stale screen: refuse it rather than chain it onto the newer status.
+    const expectedStatus = asString(req.body.expectedStatus);
+    if (expectedStatus && expectedStatus !== grievance.status) {
+      return res.status(409).json({ error: 'This feedback was just updated by someone else. Reload it and try again.', currentStatus: grievance.status });
+    }
     if (!(GRIEVANCE_TRANSITIONS[grievance.status] || []).includes(status)) {
       return res.status(400).json({
         error: 'Validation failed',
@@ -231,7 +237,7 @@ const updateGrievanceStatus = async (req, res) => {
       return res.status(400).json({ error: 'Validation failed', details: 'Note must be at most 2000 characters' });
     }
 
-    // Only apply the move if nobody changed the status since we read it, so two
+    // Only apply the move if nobody changed the status since we read it (or since the handler saw it), so two
     // handlers acting at once cannot chain an illegal transition (e.g. closed -> resolved).
     const update = {
       $set: { status },

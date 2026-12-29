@@ -73,7 +73,7 @@ export default function LeaveForm({
     }
 
     if (formData.type === 'Permission') {
-      if (!formData.hours || parseFloat(formData.hours) <= 0 || parseFloat(formData.hours) > 24) {
+      if (!formData.hours || parseFloat(formData.hours) < 0.5 || parseFloat(formData.hours) > 24) {
         newErrors.hours = 'Hours must be between 0.5 and 24 for Permission type';
       }
     }
@@ -125,7 +125,10 @@ export default function LeaveForm({
 
       // Show error information
       let errorMessage = 'An error occurred while submitting the form';
-      if (error.data?.details) {
+      if (error?.status === 'FETCH_ERROR' || error?.status === 'TIMEOUT_ERROR') {
+        // The request never reached the server: nothing was saved, and what was typed is kept, so it is safe to send again.
+        errorMessage = `Could not ${mode === 'create' ? 'send' : 'save'} the request. Check your connection and try again.`;
+      } else if (error.data?.details) {
         errorMessage = error.data.details;
       } else if (error.data?.error) {
         errorMessage = error.data.error;

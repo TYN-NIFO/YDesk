@@ -28,7 +28,7 @@ export async function attendance(people, from, to, settings, today = istToday())
   ]);
   const byKey = new Map(rows.map(row => [`${row._id.employeeId} ${row._id.date}`, row]));
   return people.map(person => {
-    const result = { employeeId: person._id, name: person.name, department: person.department || '', hours: 0, expectedHours: 0, expectedDays: 0, filledDays: 0, lateDays: 0, missing: [], days: {} };
+    const result = { employeeId: person._id, name: person.name, department: person.department || '', hours: 0, hoursSoFar: 0, todayPending: 0, expectedHours: 0, expectedDays: 0, filledDays: 0, lateDays: 0, missing: [], days: {} };
     for (const day of daysIn(from, to)) {
       const hours = byKey.get(`${person._id} ${day}`)?.hours || 0;
       result.days[day] = roundHours(hours);
@@ -38,7 +38,9 @@ export async function attendance(people, from, to, settings, today = istToday())
       const { expected } = calendar.day(person._id, day);
       if (!expected) continue;
       const row = byKey.get(`${person._id} ${day}`);
-      if (day === today && !row) continue; // today is not over yet
+      // Today is not over yet. It counts like any other day once its hours are in; until then it is left out of
+      // both the hours and the expected hours, so a part-logged today makes nobody look low or high.
+      if (day === today && (row?.hours || 0) < expected) { result.todayPending = roundHours(row?.hours || 0); continue; }
       result.expectedDays += 1;
       result.expectedHours += expected;
       if (!row) { result.missing.push(day); continue; }
@@ -46,6 +48,8 @@ export async function attendance(people, from, to, settings, today = istToday())
       if (row.firstOwn && istToday(row.firstOwn) > addDays(day, 1)) result.lateDays += 1;
     }
     result.hours = roundHours(result.hours);
+    // Hours to compare with expectedHours: everything except a today that is still in progress.
+    result.hoursSoFar = roundHours(result.hours - (result.todayPending || 0));
     result.expectedHours = roundHours(result.expectedHours);
     result.filledPercent = share(result.filledDays, result.expectedDays);
     return result;

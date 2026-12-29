@@ -8,6 +8,7 @@ import {
   createUser,
   updateUser,
   deactivateUser,
+  activateUser,
   deleteUser,
   resetPassword,
   getSupervisors,
@@ -446,6 +447,33 @@ router.patch("/:id", auth, requireAdmin, validateId, userValidation, updateUser)
  *               $ref: '#/components/schemas/ErrorResponse'
  */
 router.patch("/:id/deactivate", auth, requireAdmin, validateId, deactivateUser);
+
+/**
+ * @swagger
+ * /users/{id}/activate:
+ *   patch:
+ *     tags: [User Management]
+ *     summary: Activate user
+ *     description: Let a deactivated person sign in again (Admin only). Their past records never went away.
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: User activated successfully
+ *       400:
+ *         description: You cannot activate your own account
+ *       403:
+ *         description: Forbidden - Admin access required
+ *       404:
+ *         description: User not found
+ */
+router.patch("/:id/activate", auth, requireAdmin, validateId, activateUser);
 
 /**
  * @swagger

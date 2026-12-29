@@ -7,14 +7,17 @@ import { hasRole, normalizeRoles } from '../lib/roles.js';
 // The roles sent with a request: a list (`roles`) or one older-style `role`. Valid ones only, `employee` always included.
 const requestedRoles = (body) => normalizeRoles(Array.isArray(body.roles) ? body.roles : body.role !== undefined ? [body.role] : []);
 
-// Create audit log entry
-const createAuditLog = async (userId, action, resource, details = {}) => {
+// Create audit log entry: who (the signed-in person), what, when (timestamps) and from where (IP address and browser).
+const createAuditLog = async (req, action, resource, details = {}) => {
   try {
     await AuditLog.create({
-      userId,
+      userId: req.user._id,
       action,
       resource,
-      details
+      resourceId: details.targetUserId,
+      details,
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent')
     });
   } catch (error) {
     console.error('Audit log creation failed:', error);
@@ -127,9 +130,11 @@ const createUser = async (req, res) => {
     await user.save();
 
     // Create audit log
-    await createAuditLog(req.user._id, 'CREATE_USER', 'USER', {
+    await createAuditLog(req, 'CREATE_USER', 'USER', {
       targetUserId: user._id,
-      userDetails: { name, email, roles }
+      userDetails: { name, email, roles },
+      rolesBefore: [],
+      rolesAfter: roles
     });
 
     res.status(201).json(user.toPublicJSON());
@@ -205,13 +210,25 @@ const updateUser = async (req, res) => {
       assignedSupervisor2
     };
 
+    // What the account looked like before, so the audit line shows the roles (and other fields) before and after.
+    const before = {
+      name: user.name,
+      email: user.email,
+      roles: [...(user.roles || [])],
+      supervisorLevel: user.supervisorLevel ?? null,
+      department: user.department
+    };
+
     Object.assign(user, updateData);
     await user.save();
 
     // Create audit log
-    await createAuditLog(req.user._id, 'UPDATE_USER', 'USER', {
+    await createAuditLog(req, 'UPDATE_USER', 'USER', {
       targetUserId: user._id,
-      changes: updateData
+      changes: updateData,
+      before,
+      rolesBefore: before.roles,
+      rolesAfter: [...user.roles]
     });
 
     res.json(user.toPublicJSON());
@@ -238,7 +255,7 @@ const deactivateUser = async (req, res) => {
     await user.save();
 
     // Create audit log
-    await createAuditLog(req.user._id, 'DEACTIVATE_USER', 'USER', {
+    await createAuditLog(req, 'DEACTIVATE_USER', 'USER', {
       targetUserId: user._id,
       userDetails: { name: user.name, email: user.email }
     });
@@ -247,6 +264,33 @@ const deactivateUser = async (req, res) => {
   } catch (error) {
     console.error('Deactivate user error:', error);
     res.status(500).json({ error: 'Failed to deactivate user' });
+  }
+};
+
+// Activate a deactivated person again, so they can sign in. Their past entries, leave and claims never went away.
+const activateUser = async (req, res) => {
+  try {
+    // A deactivated account cannot sign in, so it can never be the caller; refuse the request on one's own account outright.
+    if (req.params.id === req.user._id.toString()) {
+      return res.status(400).json({ error: 'You cannot activate your own account' });
+    }
+
+    const user = await User.findById(req.params.id);
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    if (user.isActive) return res.json({ message: 'User is already active' });
+
+    user.isActive = true;
+    await user.save();
+
+    await createAuditLog(req, 'ACTIVATE_USER', 'USER', {
+      targetUserId: user._id,
+      userDetails: { name: user.name, email: user.email }
+    });
+
+    res.json({ message: 'User activated successfully' });
+  } catch (error) {
+    console.error('Activate user error:', error);
+    res.status(500).json({ error: 'Failed to activate user' });
   }
 };
 
@@ -274,7 +318,7 @@ const resetPassword = async (req, res) => {
     await revokeSessions(user._id);
 
     // Create audit log
-    await createAuditLog(req.user._id, 'RESET_PASSWORD', 'USER', {
+    await createAuditLog(req, 'RESET_PASSWORD', 'USER', {
       targetUserId: user._id,
       userDetails: { name: user.name, email: user.email }
     });
@@ -397,7 +441,7 @@ const deleteUser = async (req, res) => {
     await User.findByIdAndDelete(userId);
 
     // Create audit log
-    await createAuditLog(req.user._id, 'DELETE_USER', 'USER', {
+    await createAuditLog(req, 'DELETE_USER', 'USER', {
       targetUserId: userId,
       userDetails: { name: user.name, email: user.email }
     });
@@ -415,6 +459,7 @@ export {
   createUser,
   updateUser,
   deactivateUser,
+  activateUser,
   deleteUser,
   resetPassword,
   getSupervisors,

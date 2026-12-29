@@ -108,7 +108,10 @@ const createAuditLog = async (userId, action, resource, details = {}) => {
         ...details,
         timestamp: new Date(),
         userAgent: details.userAgent || 'Unknown'
-      }
+      },
+      // The top-level fields are what audit reports read; keep them filled, not only inside details.
+      ipAddress: details.ipAddress,
+      userAgent: details.userAgent
     });
   } catch (error) {
     console.error('Audit log creation failed:', error);

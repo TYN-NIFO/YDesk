@@ -102,8 +102,9 @@ test('a claim created at 00:30 IST on 1 January carries the new year in its clai
 test('the leave calendar range query is the same whichever time zone the server runs in', async () => {
   await Leave.deleteMany({});
   await approvedLeave('2026-12-31', 'year-end');
-  const utc = await atClock('2026-12-24T06:30:00Z', 'UTC', () => get('/api/leaves/by-date-range?startDate=2026-12-31&endDate=2026-12-31', executive));
-  const ist = await atClock('2026-12-24T06:30:00Z', 'Asia/Kolkata', () => get('/api/leaves/by-date-range?startDate=2026-12-31&endDate=2026-12-31', executive));
+  // Asked as the owner: HR sees a private reason only on requests it decides (YD-BUG-010), and this check reads the reason.
+  const utc = await atClock('2026-12-24T06:30:00Z', 'UTC', () => get('/api/leaves/by-date-range?startDate=2026-12-31&endDate=2026-12-31', employee));
+  const ist = await atClock('2026-12-24T06:30:00Z', 'Asia/Kolkata', () => get('/api/leaves/by-date-range?startDate=2026-12-31&endDate=2026-12-31', employee));
   assert.equal(utc.status, 200);
   assert.deepEqual(utc.body.leaves.map(l => l.reason), ['qa07 year-end']);
   assert.deepEqual(ist.body.leaves.map(l => l.reason), ['qa07 year-end']);

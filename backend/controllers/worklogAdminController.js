@@ -2,6 +2,7 @@
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import AuditLog from '../models/AuditLog.js';
+import Activity from '../models/Activity.js';
 import Project from '../models/Project.js';
 import ProjectAssignment from '../models/ProjectAssignment.js';
 import TimesheetEntry from '../models/TimesheetEntry.js';
@@ -180,14 +181,17 @@ export const history = run('Load the history', async (req) => {
     const ids = rows.flatMap(row => [row.details, row.details?.before, row.details?.after].map(part => part?.[key])).filter(id => mongoose.isValidObjectId(id));
     return new Map((await Model.find({ _id: { $in: [...new Set(ids)] } }, 'name').lean()).map(item => [String(item._id), item.name]));
   };
-  const [people, projects] = await Promise.all([names(User, 'employeeId'), names(Project, 'projectId')]);
-  const readable = part => (part ? { date: part.date, hours: part.hours, project: projects.get(String(part.projectId)) } : undefined);
+  const [people, projects, activities] = await Promise.all([names(User, 'employeeId'), names(Project, 'projectId'), names(Activity, 'activityId')]);
+  const readable = part => (part ? { date: part.date, hours: part.hours, project: projects.get(String(part.projectId)), activity: activities.get(String(part.activityId)) } : undefined);
+  // Which fields were changed, in plain words (the work description is named, never shown).
+  const FIELD = { date: 'date', hours: 'hours', projectId: 'project', activityId: 'activity', taskRef: 'task', description: 'description' };
+  const changedFields = details => (Array.isArray(details?.changed) ? details.changed.map(field => FIELD[field]).filter(Boolean) : []);
   return {
     page, total, pages: Math.max(Math.ceil(total / limit), 1),
     items: rows.map(({ _id, action, resource, createdAt, userId, details = {} }) => ({
       _id, action, resource, createdAt, by: userId?.name || 'Deleted account', employee: people.get(String(details?.employeeId)) || null,
       // summary is also shown as the name, so screens that show the name get the line without a change.
-      summary: historySummary(action, details || {}), reason: details?.reason || '', name: details?.name || historySummary(action, details || {}), weekStart: details?.weekStart || '', ...readable(details), before: readable(details?.before), after: readable(details?.after)
+      summary: historySummary(action, details || {}), reason: details?.reason || '', name: details?.name || historySummary(action, details || {}), weekStart: details?.weekStart || '', ...readable(details), changed: changedFields(details), before: readable(details?.before), after: readable(details?.after)
     }))
   };
 });

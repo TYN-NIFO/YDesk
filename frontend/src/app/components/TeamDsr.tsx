@@ -38,9 +38,12 @@ export default function TeamDsr() {
     <div className="ui-page">
       <PageHeading title="Team reports" description="What your team reported for the day. View only." icon={ClipboardList} />
       <div className="mb-6 flex flex-wrap items-center gap-3">
-        <button type="button" className="ui-button ui-button-secondary" aria-label="Previous day" onClick={() => go(addDays(date, -1))}><ChevronLeft size={16} /></button>
-        <input type="date" aria-label="Day" className="ui-control" style={{ width: '11rem' }} value={date} max={today} onChange={event => go(event.target.value)} />
-        <button type="button" className="ui-button ui-button-secondary" aria-label="Next day" disabled={date >= today} onClick={() => go(addDays(date, 1))}><ChevronRight size={16} /></button>
+        {/* The arrows stay on the same line as the date, even on a narrow phone. */}
+        <div className="flex min-w-0 items-center gap-2">
+          <button type="button" className="ui-button ui-button-secondary shrink-0" aria-label="Previous day" onClick={() => go(addDays(date, -1))}><ChevronLeft size={16} /></button>
+          <input type="date" aria-label="Day" className="ui-control min-w-0" style={{ width: '11rem' }} value={date} max={today} onChange={event => go(event.target.value)} />
+          <button type="button" className="ui-button ui-button-secondary shrink-0" aria-label="Next day" disabled={date >= today} onClick={() => go(addDays(date, 1))}><ChevronRight size={16} /></button>
+        </div>
         {date !== today && <button type="button" className="ui-button ui-button-secondary" onClick={() => setDate(today)}>Today</button>}
         <span className="text-sm font-medium text-gray-700">{show(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}{data?.dayOff ? ` · ${data.dayOff}` : ''}</span>
         <label className="ml-auto flex min-h-10 cursor-pointer items-center gap-2 text-sm text-gray-700"><input type="checkbox" className="h-5 w-5" checked={onlyMissing} onChange={event => setOnlyMissing(event.target.checked)} />Only people who have not reported</label>
@@ -64,11 +67,12 @@ export default function TeamDsr() {
                 {item.status === 'reported' && <span className="ml-auto text-sm font-semibold text-gray-900">{hoursText(item.hours)} h</span>}
               </div>
               {item.entries.length > 0 && <ul className="mt-3 divide-y divide-gray-100">{item.entries.map(entry => (
+                // On a phone the note takes its own full-width line under project, activity and hours.
                 <li key={entry._id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2 text-sm">
-                  <span className="w-48 shrink-0 font-medium text-gray-900">{entry.project?.name || 'Project'}</span>
-                  <span className="w-40 shrink-0 text-gray-600">{entry.activity?.name || 'Activity'}</span>
-                  <span className="w-14 shrink-0 font-semibold text-gray-900">{hoursText(entry.hours)} h</span>
-                  <span className="min-w-0 flex-1 text-gray-700">{entry.description}{entry.taskRef ? <span className="ml-2 text-xs text-gray-500">#{entry.taskRef}</span> : null}</span>
+                  <span className="min-w-0 break-words font-medium text-gray-900 sm:w-48 sm:shrink-0">{entry.project?.name || 'Project'}</span>
+                  <span className="min-w-0 break-words text-gray-600 sm:w-40 sm:shrink-0">{entry.activity?.name || 'Activity'}</span>
+                  <span className="shrink-0 font-semibold text-gray-900 sm:w-14">{hoursText(entry.hours)} h</span>
+                  <span className="min-w-0 basis-full break-words text-gray-700 sm:basis-48 sm:grow">{entry.description}{entry.taskRef ? <span className="ml-2 text-xs text-gray-500">#{entry.taskRef}</span> : null}</span>
                 </li>))}</ul>}
             </li>))}
           </ul>)}

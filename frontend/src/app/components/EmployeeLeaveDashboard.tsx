@@ -12,6 +12,7 @@ import { Calendar, List, Plus, Edit, Trash2, Filter, ChevronLeft, ChevronRight }
 import toast from 'react-hot-toast';
 import { Dialog } from './ui/WorkspaceUI';
 import { stageLabel, stageColor, canChangeLeave, isApprovedByManager, managerApprovalNote } from '@/lib/leaveStage';
+import { istToday } from '@/lib/timesheetDays';
 
 const toLocalYmd = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -27,8 +28,10 @@ type ViewMode = 'calendar' | 'list';
 export default function EmployeeLeaveDashboard({ userId, forceView, asPage = false }: EmployeeLeaveDashboardProps) {
   const { user } = useSelector((state: RootState) => state.auth);
   const [page, setPage] = useState(1);
-  const currentYear = new Date().getFullYear();
-  const currentMonth = new Date().getMonth() + 1;
+  // Open on India's month and year (the organisation's calendar), whatever time zone the browser is in.
+  const today = istToday();
+  const currentYear = Number(today.slice(0, 4));
+  const currentMonth = Number(today.slice(5, 7));
 
   const [viewMode, setViewMode] = useState<ViewMode>(forceView || 'calendar');
   const [selectedYear, setSelectedYear] = useState(currentYear);

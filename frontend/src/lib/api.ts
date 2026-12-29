@@ -31,6 +31,10 @@ const baseQueryWithReauth = async (args: any, queryApi: any, extraOptions: any) 
 export const api = createApi({
   baseQuery: baseQueryWithReauth,
   tagTypes: ['Claims', 'Policy', 'Users', 'Leaves', 'Holidays', 'Grievances', 'Clients', 'Projects', 'Activities', 'Timesheet'],
+  // Screens left open pick up changes made elsewhere (a new holiday, a decided request) when the person comes back to
+  // the tab or the connection returns. Only the queries on screen are fetched again (setupListeners in store.ts).
+  refetchOnFocus: true,
+  refetchOnReconnect: true,
   endpoints: (builder) => ({
     // Authentication
     token: builder.mutation({
@@ -111,6 +115,12 @@ export const api = createApi({
     }),
     getPolicyHistory: builder.query({
       query: () => '/policy/history',
+      providesTags: ['Policy'],
+    }),
+    // The INR rates the server uses when it saves a claim (policy rates when set, otherwise live).
+    getExchangeRates: builder.query({
+      query: () => '/policy/exchange-rates',
+      transformResponse: (response: any) => response.rates as Record<string, number>,
       providesTags: ['Policy'],
     }),
 
@@ -400,10 +410,10 @@ export const api = createApi({
       invalidatesTags: ['Grievances'],
     }),
     updateGrievanceStatus: builder.mutation({
-      query: ({ grievanceId, status, note }: { grievanceId: string; status: string; note?: string }) => ({
+      query: ({ grievanceId, status, note, expectedStatus }: { grievanceId: string; status: string; note?: string; expectedStatus?: string }) => ({
         url: `/feedback/${grievanceId}/status`,
         method: 'PATCH',
-        body: { status, note },
+        body: { status, note, expectedStatus },
       }),
       invalidatesTags: (result, error, { grievanceId }) => [
         { type: 'Grievances', id: grievanceId },
@@ -570,6 +580,13 @@ export const api = createApi({
       }),
       invalidatesTags: ['Users'],
     }),
+    activateUser: builder.mutation({
+      query: (id: string) => ({
+        url: `/users/${id}/activate`,
+        method: 'PATCH',
+      }),
+      invalidatesTags: ['Users'],
+    }),
     resetUserPassword: builder.mutation({
       query: ({ id, password }) => ({
         url: `/users/${id}/reset-password`,
@@ -610,6 +627,7 @@ export const {
   useGetPolicyQuery,
   useUpdatePolicyMutation,
   useGetPolicyHistoryQuery,
+  useGetExchangeRatesQuery,
 
   // Claims
   useCreateClaimMutation,
@@ -627,6 +645,7 @@ export const {
   useCreateUserMutation,
   useUpdateUserMutation,
   useDeactivateUserMutation,
+  useActivateUserMutation,
   useResetUserPasswordMutation,
   useDeleteUserMutation,
   // Leaves

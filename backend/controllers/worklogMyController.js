@@ -10,8 +10,8 @@ import DailyStatus from '../models/DailyStatus.js';
 import Project from '../models/Project.js';
 import Activity from '../models/Activity.js';
 import { isExempt } from '../services/worklogInsights.js';
-import { checkLists, overDay, present } from './timesheetController.js';
-import { addDays, istToday, roundHours } from '../services/timesheetRules.js';
+import { checkLists, overAfterWrite, present } from './timesheetController.js';
+import { MAX_DAY_HOURS, addDays, istToday, roundHours } from '../services/timesheetRules.js';
 import { entryDayProblem } from '../services/worklogGuards.js';
 import { decidableIds } from '../services/worklogAccess.js';
 import { earliestOpenDay, getSettings, windowText } from '../services/worklogSettings.js';
@@ -137,6 +137,8 @@ export const saveStatus = run('Save your plan', async (req) => {
   const save = () => DailyStatus.findOneAndUpdate(key, { $set: changes }, { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }).lean();
   let status;
   try { status = await save(); } catch (error) { if (error?.code !== 11000) throw error; status = await save(); }
+  // Whether a plan or blocker was written, never their text (it is private).
+  await audit(req, 'SAVE_DAILY_STATUS', 'DAILY_STATUS', status._id, { date, plan: Boolean(next), blocker: Boolean(blocker) });
   return { status };
 });
 
@@ -168,31 +170,48 @@ export const savePins = run('Save your pinned projects', async (req) => {
 });
 
 const copySchema = z.object({ to: z.string() }).strict();
-// Copies the last logged day onto this day. Nothing that is already there is changed.
+const sameWork = (a, b) => String(a.projectId) === String(b.projectId) && String(a.activityId) === String(b.activityId) && (a.taskRef || '') === (b.taskRef || '');
+// Copies the last logged day onto this day: all of it or nothing. Work that is already on this day is left as it
+// is (and not copied again); anything else that cannot be copied stops the whole copy, with the reason.
 export const copyEntries = run('Copy entries', async (req) => {
   const { to } = parse(copySchema, req.body);
   calendarDay(to, 'to');
   const me = req.user._id;
   const last = await TimesheetEntry.findOne({ employeeId: me, date: { $lt: to, $gte: addDays(to, -14) } }, 'date').sort({ date: -1 }).lean();
   if (!last) throw new HttpError(404, 'There is nothing in the two weeks before this day to copy');
-  const source = await TimesheetEntry.find({ employeeId: me, date: last.date }).sort({ createdAt: 1 }).lean();
+  const dayProblem = await entryDayProblem(me, to);
+  if (dayProblem) throw new HttpError(400, `Nothing was copied. ${dayProblem}`);
+  const [source, there] = await Promise.all([
+    TimesheetEntry.find({ employeeId: me, date: last.date }).sort({ createdAt: 1 }).lean(),
+    TimesheetEntry.find({ employeeId: me, date: to }).lean()
+  ]);
   const skipped = [];
-  let created = 0;
+  const toCopy = [];
   for (const entry of source) {
-    let problem = await entryDayProblem(me, to) || await checkLists(me, entry.projectId, entry.activityId) || await overDay(me, to, entry.hours);
-    if (!problem) {
-      try {
-        const copy = await TimesheetEntry.create({ employeeId: me, date: to, projectId: entry.projectId, activityId: entry.activityId, taskRef: entry.taskRef, hours: entry.hours, description: entry.description, source: 'web', createdBy: me, updatedBy: me });
-        await audit(req, 'CREATE_TIMESHEET_ENTRY', 'TIMESHEET_ENTRY', copy._id, { date: to, hours: copy.hours, projectId: String(copy.projectId), activityId: String(copy.activityId), source: 'web', copied: true });
-        created += 1;
-      } catch (error) {
-        if (error?.code !== 11000) throw error;
-        problem = 'the same work is already logged';
-      }
-    }
-    if (problem) skipped.push({ date: to, reason: problem });
+    if (there.some(other => sameWork(other, entry))) { skipped.push({ date: to, reason: 'the same work is already logged' }); continue; }
+    const problem = await checkLists(me, entry.projectId, entry.activityId);
+    if (problem) throw new HttpError(400, `Nothing was copied. ${problem}.`);
+    toCopy.push(entry);
   }
-  return { created, skipped: [...new Map(skipped.map(item => [`${item.date} ${item.reason}`, item])).values()] };
+  const adding = roundHours(toCopy.reduce((sum, entry) => sum + entry.hours, 0));
+  const already = roundHours(there.reduce((sum, entry) => sum + entry.hours, 0));
+  if (roundHours(already + adding) > MAX_DAY_HOURS) throw new HttpError(400, `Nothing was copied. Together this day would have ${roundHours(already + adding)} hours (it already has ${already}); a day cannot have more than ${MAX_DAY_HOURS} hours.`);
+
+  const created = [];
+  const undo = () => TimesheetEntry.deleteMany({ _id: { $in: created.map(copy => copy._id) } });
+  try {
+    for (const entry of toCopy) {
+      created.push(await TimesheetEntry.create({ employeeId: me, date: to, projectId: entry.projectId, activityId: entry.activityId, taskRef: entry.taskRef, hours: entry.hours, description: entry.description, source: 'web', createdBy: me, updatedBy: me }));
+    }
+    // Another save at the same moment may have filled the day meanwhile.
+    for (const copy of created) if (await overAfterWrite(me, copy)) throw new HttpError(409, `Nothing was copied. A day cannot have more than ${MAX_DAY_HOURS} hours. Reload and try again.`);
+  } catch (error) {
+    await undo();
+    if (error?.code === 11000) throw new HttpError(409, 'Nothing was copied, because this day changed meanwhile. Reload and try again.');
+    throw error;
+  }
+  for (const copy of created) await audit(req, 'CREATE_TIMESHEET_ENTRY', 'TIMESHEET_ENTRY', copy._id, { date: to, hours: copy.hours, projectId: String(copy.projectId), activityId: String(copy.activityId), source: 'web', copied: true });
+  return { created: created.length, skipped: skipped.slice(0, 1) };
 });
 
 const monthRange = (value) => {
