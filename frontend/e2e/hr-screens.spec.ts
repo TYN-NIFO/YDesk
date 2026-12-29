@@ -98,9 +98,9 @@ test('HR onboards, deactivates and reactivates a person, and never sees the Admi
   }
 });
 
-test('HR cannot open Team or Insights, even by typing the address', async ({ page }) => {
+test('HR cannot open Insights, even by typing the address', async ({ page }) => {
   await signIn(page, 'hr@example.test');
-  for (const path of ['/team', '/insights']) {
+  for (const path of ['/insights']) {
     await page.goto(`${WEB}${path}`, { waitUntil: 'networkidle' });
     await page.waitForTimeout(1200);
     expect(page.url().includes('unauthorized') || /Access Denied/i.test(await page.locator('body').innerText()), path).toBe(true);

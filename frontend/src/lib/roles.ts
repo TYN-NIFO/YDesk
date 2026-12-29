@@ -46,7 +46,6 @@ export const workspacesForPath = (pathname: string): Workspace[] => {
   if (pathname === '/finance') return ['finance_manager'];
   if (pathname === '/manager') return ['manager'];
   if (pathname.startsWith('/leave-approvals') || pathname.startsWith('/approvals')) return ['manager', 'hr', 'admin'];
-  if (pathname === '/team') return ['manager', 'admin'];
   if (pathname === '/insights') return ['admin'];
   if (pathname.startsWith('/team/') || pathname.startsWith('/projects') || pathname.startsWith('/timesheet/overview')) return ['manager', 'hr', 'finance_manager', 'admin'];
   if (['/employee', '/submit-claim', '/submit-leave', '/leave-dashboard', '/feedback', '/timesheet', '/settings'].includes(pathname)) return ['me'];
