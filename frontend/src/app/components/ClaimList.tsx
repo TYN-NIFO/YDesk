@@ -14,7 +14,7 @@ import {
   Trash2,
   Download,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import PaymentModal from "./PaymentModal";
 import FinanceApprovalModal from "./FinanceApprovalModal";
 import {
@@ -30,6 +30,7 @@ import authService from '@/lib/authService';
 import { formatCurrency } from '@/lib/currencyConverter';
 import { Dialog } from './ui/WorkspaceUI';
 import { hasRole } from '@/lib/roles';
+import type { FinanceListView } from '@/lib/financeListView';
 
 interface LineItem {
   _id: string;
@@ -90,6 +91,9 @@ interface ClaimListProps {
   showApprovalButtons?: boolean;
   showPaymentButtons?: boolean;
   showEmployeeName?: boolean;
+  /** Where the person was last time; read once, when the list appears. */
+  loadView?: () => FinanceListView;
+  onViewChange?: (change: FinanceListView) => void;
 }
 
 export default function ClaimList({
@@ -99,6 +103,8 @@ export default function ClaimList({
   showApprovalButtons = false,
   showPaymentButtons = false,
   showEmployeeName = true,
+  loadView,
+  onViewChange,
 }: ClaimListProps) {
   const router = useRouter();
   const { user } = useSelector((state: RootState) => state.auth);
@@ -111,13 +117,38 @@ export default function ClaimList({
   const [markPaid] = useMarkPaidMutation();
   const [financeApprove] = useFinanceApproveMutation();
   const [deleteClaim] = useDeleteClaimMutation();
-  const paged = usePaged(claims as any[]);
+  const [start] = useState(() => {
+    const view = loadView?.() || {};
+    const pageSize = view.pageSize || 20;
+    // Newer claims push older ones down, so look for the claim itself before trusting the page number.
+    const index = view.claimId ? claims.findIndex(claim => claim._id === view.claimId) : -1;
+    return { claimId: view.claimId, pageSize, page: index >= 0 ? Math.floor(index / pageSize) + 1 : view.page || 1 };
+  });
+  const paged = usePaged(claims as any[], start.pageSize, '', start.page);
+  const { page, pageSize } = paged.pager;
+  const [lastClaimId, setLastClaimId] = useState(start.claimId);
+  const lastRow = useRef<HTMLTableRowElement>(null);
+
+  useEffect(() => { onViewChange?.({ page, pageSize }); }, [page, pageSize, onViewChange]);
+
+  // Back from a claim: bring its row into view. After the router's own scrolling, hence the next frame.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => lastRow.current?.scrollIntoView({ block: 'center' }));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  const rememberClaim = (claimId?: string) => {
+    setLastClaimId(claimId);
+    onViewChange?.({ claimId });
+  };
 
   const handleViewClaim = (claimId: string) => {
+    rememberClaim(claimId);
     router.push(`/claims/${claimId}`);
   };
 
   const handleEditClaim = (claimId: string) => {
+    rememberClaim(claimId);
     router.push(`/claims/${claimId}/edit`);
   };
 
@@ -373,7 +404,7 @@ export default function ClaimList({
           {paged.visible.map((claim: any) => {
             const firstLineItem = getFirstLineItem(claim);
             return (
-              <tr key={claim._id} className="hover:bg-gray-50">
+              <tr key={claim._id} ref={claim._id === lastClaimId ? lastRow : undefined} aria-current={claim._id === lastClaimId ? "true" : undefined} className="hover:bg-gray-50">
                 <td data-label="Claim ID" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                   {claim.claimId || claim._id.slice(-8)}
                 </td>
@@ -462,7 +493,10 @@ export default function ClaimList({
                       onApprovalClick && (
                         <button
                           type="button"
-                          onClick={() => onApprovalClick(claim)}
+                          onClick={() => {
+                            rememberClaim(claim._id);
+                            onApprovalClick(claim);
+                          }}
                           className="ui-icon-button text-green-600 hover:text-green-900"
                           aria-label={`Approve or reject ${claim.claimId || "claim"}`}
                           title="Finance Approve/Reject"
@@ -475,6 +509,7 @@ export default function ClaimList({
                       <button
                         type="button"
                         onClick={() => {
+                          rememberClaim(claim._id);
                           onPaymentClick ? onPaymentClick(claim) : setPayingClaim(claim);
                         }}
                         className="ui-icon-button text-green-600 hover:text-green-900"
@@ -508,7 +543,13 @@ export default function ClaimList({
         </tbody>
       </table>
       </div>
-      <Pager {...paged.pager} label="claims" />
+      <Pager
+        {...paged.pager}
+        // Moving to another page means the person is done with the last claim; remember the page instead.
+        onPage={(next) => { rememberClaim(undefined); paged.pager.onPage(next); }}
+        onPageSize={(size) => { rememberClaim(undefined); paged.pager.onPageSize(size); }}
+        label="claims"
+      />
       {confirmDelete && (
         <Dialog
           title="Delete this claim?"
