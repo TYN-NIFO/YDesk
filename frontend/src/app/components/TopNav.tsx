@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useDispatch, useSelector } from 'react-redux';
-import { LayoutDashboard, CalendarDays, FilePlus2, ShieldCheck, Clock, Settings, LogOut, Users, UserCheck, BarChart3, Briefcase, ClipboardList, Receipt, AlertTriangle } from 'lucide-react';
+import { LayoutDashboard, CalendarDays, FilePlus2, ShieldCheck, Clock, Settings, LogOut, Users, BarChart3, Briefcase, ClipboardList, Receipt, AlertTriangle } from 'lucide-react';
 import { RootState } from '@/lib/store';
 import { useGetTimesheetStatusQuery } from '@/lib/api';
 import authService from '@/lib/authService';
@@ -77,7 +77,6 @@ export default function TopNav() {
     manager: [
       { href: '/manager', label: 'Overview', icon: LayoutDashboard },
       { href: '/leave-approvals', label: 'Leave approvals', icon: CalendarDays },
-      ...(timesheet?.enabled ? [{ href: '/team', label: 'Team', icon: UserCheck }] : []),
       { href: '/team/reports', label: 'Team reports', icon: ClipboardList },
       { href: '/timesheet/overview', label: 'Team timesheets', icon: Clock },
       ...(showProjects ? [{ href: '/projects', label: 'Projects', icon: Briefcase }] : [])
@@ -87,7 +86,7 @@ export default function TopNav() {
       { href: '/admin/users', label: 'People', icon: Users },
       { href: '/admin/holidays', label: 'Holidays', icon: CalendarDays },
       ...(showProjects ? [{ href: '/admin/projects', label: 'Clients & projects', icon: ClipboardList }, { href: '/projects', label: 'Projects', icon: Briefcase }] : []),
-      ...(timesheet?.enabled ? [{ href: '/timesheet/overview', label: 'Timesheets', icon: Clock }, { href: '/team', label: 'Team', icon: UserCheck }, { href: '/team/reports', label: 'Team reports', icon: ClipboardList }, { href: '/insights', label: 'Insights', icon: BarChart3 }] : [])
+      ...(timesheet?.enabled ? [{ href: '/timesheet/overview', label: 'Timesheets', icon: Clock }, { href: '/team/reports', label: 'Team reports', icon: ClipboardList }, { href: '/insights', label: 'Insights', icon: BarChart3 }] : [])
     ],
     finance_manager: [
       { href: '/finance', label: 'Claims', icon: Receipt },
@@ -101,7 +100,7 @@ export default function TopNav() {
       { href: '/leave-approvals', label: 'Leave', icon: CalendarDays },
       { href: '/admin/holidays', label: 'Holidays', icon: CalendarDays },
       { href: '/timesheet/overview', label: 'Timesheets', icon: Clock },
-      ...(timesheet?.enabled ? [{ href: '/team', label: 'Team', icon: UserCheck }, { href: '/insights', label: 'Insights', icon: BarChart3 }, { href: '/admin/timesheet', label: 'Timesheet admin', icon: Settings }] : []),
+      ...(timesheet?.enabled ? [{ href: '/insights', label: 'Insights', icon: BarChart3 }, { href: '/admin/timesheet', label: 'Timesheet admin', icon: Settings }] : []),
       ...(showProjects ? [{ href: '/projects', label: 'Projects', icon: Briefcase }] : [])
     ]
   }[current];

@@ -61,6 +61,11 @@ test.describe('Employee + Manager', () => {
     await page.waitForURL(/\/manager$/);
     const manager = await menu(page);
     for (const item of ['Leave approvals', 'Team reports', 'Team timesheets']) expect(manager).toContain(item);
+    // The old Team screen is gone: no menu link, and its address is not found
+    await expect(page.getByRole('link', { name: 'Team', exact: true })).toHaveCount(0);
+    await page.goto(`${WEB}/team`, { waitUntil: 'networkidle' });
+    expect(await text(page)).toContain('We could not find that page');
+    await page.goBack({ waitUntil: 'networkidle' });
     await page.getByRole('link', { name: 'Leave approvals' }).click();
     await page.waitForURL(/\/leave-approvals$/);
     expect(await text(page)).not.toContain('Access Denied');
