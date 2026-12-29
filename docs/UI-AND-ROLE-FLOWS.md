@@ -57,7 +57,7 @@ HR has its own workspace (the HR button next to My workspace). Everything below 
 - **Timesheets** (`/timesheet/overview`) and **Team reports** (`/team/reports`): HR sees every team member (a Manager sees only their team, even when also HR) and can export to Excel. Nobody but the team member changes an entry.
 - **Audit:** every onboarding, change, activation and deactivation records who did it and when. A role change keeps the roles before and after.
 - **Not HR's:** timesheet settings and corrections (`/admin/timesheet`), policies stay with Admin.
-- **Menu:** Leave approvals, People, Holidays, Clients & projects, Projects, Timesheets and Team reports. Team and Insights are Admin only: HR has no menu link, is refused if it types the address, and the server refuses HR too (a Manager who is also HR still has the Team screen as a Manager).
+- **Menu:** Leave approvals, People, Holidays, Clients & projects, Projects, Timesheets and Team reports. Insights is Admin only: HR has no menu link, is refused if it types the address, and the server refuses HR too. There is no separate Team screen for anyone: a Manager follows their team on Team reports and Team timesheets.
 - **Holidays:** HR (and Admin) add, change or remove holidays on the Holidays screen. There is one holiday list: the time off and team calendars and the timesheet week all read it, so a change shows everywhere, and open screens refresh when the person returns to the tab.
 - **Local test account:** `hr@example.test`, added to `.dev-local/seed-local.mjs`.
 

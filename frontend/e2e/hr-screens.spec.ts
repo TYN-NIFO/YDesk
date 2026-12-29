@@ -98,13 +98,13 @@ test('HR onboards, deactivates and reactivates a person, and never sees the Admi
   }
 });
 
-test('HR cannot open Team or Insights, even by typing the address', async ({ page }) => {
+test('HR can open Insights (company-wide hours), and /team no longer exists', async ({ page }) => {
   await signIn(page, 'hr@example.test');
-  for (const path of ['/team', '/insights']) {
-    await page.goto(`${WEB}${path}`, { waitUntil: 'networkidle' });
-    await page.waitForTimeout(1200);
-    expect(page.url().includes('unauthorized') || /Access Denied/i.test(await page.locator('body').innerText()), path).toBe(true);
-  }
+  await page.goto(`${WEB}/insights`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(1200);
+  expect(page.url().includes('unauthorized') || /Access Denied/i.test(await page.locator('body').innerText())).toBe(false);
+  await page.goto(`${WEB}/team`, { waitUntil: 'networkidle' });
+  await expect(page.getByText(/could not find that page/i)).toBeVisible();
 });
 
 test('a Manager cannot open the people screen', async ({ page }) => {
