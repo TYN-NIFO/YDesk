@@ -7,7 +7,7 @@ import { groupByCategory } from '@/lib/listCategories';
 
 type Option = { _id: string; name: string; code?: string | null; active?: boolean };
 
-const optionText = (item: Option) => `${item.name}${item.code ? ` (${item.code})` : ''}${item.active === false ? ' (inactive)' : ''}`;
+const optionText = (item: Option) => `${item.name}${item.active === false ? ' (inactive)' : ''}`;
 
 // A dropdown for projects and activities. Every row starts with a small coloured chip naming its category
 // (TYN, Yzone, CP...), the list always opens downward, and typing narrows it down.

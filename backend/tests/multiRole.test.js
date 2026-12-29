@@ -136,7 +136,7 @@ test('someone who is employee and manager: their own leave goes to THEIR manager
   assert.deepEqual(await pendingFor(u.mia), ['Ann Team'], 'Mia decides her team, never herself');
   assert.equal((await decide(u.mia, own)).status, 403, 'nobody approves their own request');
   assert.equal((await decide(u.sue, own)).status, 200);
-  assert.deepEqual(await pendingFor(u.a1), ['Mia Both'], 'then it waits for the final approver');
+  assert.deepEqual(await pendingFor(u.a1), ['Mia Both'], 'then it waits for the final approver; Ann\'s is still with her Manager');
   assert.equal((await decide(u.a1, own)).status, 200);
   assert.equal((await Leave.findById(own._id)).status, 'approved');
   assert.equal((await decide(u.mia, team)).status, 200, 'Mia approves Ann as a Manager');
@@ -208,7 +208,7 @@ test('finance and admin never approve or pay their own claim; another approver d
   const paid = await claim(u.fin, { status: 'finance_approved' });
   const pay = await request(`/api/claims/${paid}/mark-paid`, { user: u.fin, method: 'POST', headers: {}, body: { channel: 'Bank Transfer' } });
   assert.equal(pay.status, 403);
-  assert.match((await json(pay)).error, /Another person/);
+  assert.match((await json(pay)).error, /own claim/);
   assert.equal((await act(u.fin2, own, 'finance-approve', { action: 'approve' })).status, 200, 'another finance manager can');
   const adminOwn = await claim(u.a1);
   assert.equal((await act(u.a1, adminOwn, 'finance-approve', { action: 'approve' })).status, 403, 'an admin cannot approve their own claim either');

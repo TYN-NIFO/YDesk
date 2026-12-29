@@ -121,7 +121,7 @@ test('hours of someone who has left still count for their department', async () 
   const gone = await User.create({ name: 'gone', email: 'gone@example.test', role: 'employee', department: 'Sales', isActive: false, passwordHash: 'not-used', createdBy: world.admin._id });
   await log(gone, ago(2), { hours: 4 });
   await log(world.asha, ago(2), { hours: 2 });
-  const { data } = await call(world.exec, 'GET', '/api/worklog/insights');
+  const { data } = await call(world.admin, 'GET', '/api/worklog/insights');
   assert.deepEqual(data.byDepartment, [{ name: 'Sales', hours: 4 }, { name: 'Engineering', hours: 2 }]);
   await User.deleteOne({ _id: gone._id });
 });

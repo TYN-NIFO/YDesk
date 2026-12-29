@@ -84,8 +84,8 @@ const canAccessUser = async (req, res, next) => {
   const targetUserId = req.params.id;
   const user = req.user;
 
-  // Admin can access all users
-  if (hasRole(user, 'admin')) {
+  // Admin and HR can access all users
+  if (hasRole(user, 'admin', 'hr')) {
     return next();
   }
 

@@ -8,7 +8,11 @@
 - the People page shows one checkbox per role (Employee is always on)
 - signing out ends the session, and an account with no current role (the removed Executive) cannot sign in
 
-It only signs in and looks. It creates and changes no data.
+`error-codes.spec.ts` checks that a wrong password shows `AUTH-001: ...`.
+
+`hr-screens.spec.ts` checks the HR workspace (menu, people, projects, timesheets). It uses `hr@example.test` (from `.dev-local/seed-local.mjs`), onboards one person, deactivates and activates them, then removes them through the Admin account at the end.
+
+`multi-role-auth.spec.ts` and `error-codes.spec.ts` only sign in and look. Neither creates other data.
 
 **Local only.** The spec refuses to run against any address other than `127.0.0.1` or `localhost`. Never point it at the live site.
 

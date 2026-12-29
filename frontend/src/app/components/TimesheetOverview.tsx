@@ -20,7 +20,7 @@ type Row = { employee: Person; hours: number; entries: number; days: number; las
 type Entry = { _id: string; date: string; taskRef: string; hours: number; description: string; source: 'web' | 'bot'; project: { name: string } | null; activity: { name: string } | null };
 
 const MAX_DAYS = 366;
-const EXPORT_ROLES = ['admin', 'finance_manager'];
+const EXPORT_ROLES = ['admin', 'hr', 'finance_manager'];
 
 // One week at a time (Monday to Sunday). Previous and Next move between weeks; Next stops at the current week.
 function SheetDialog({ person, startAt, onClose }: { person: Person; startAt: string; onClose: () => void }) {
@@ -93,7 +93,7 @@ export default function TimesheetOverview() {
   const { visible: pageRows, pager } = usePaged(rows, 20, search);
   const canExport = hasRole(user, ...EXPORT_ROLES);
   // A Manager who is not also finance or admin sees only their own team.
-  const team = hasRole(user, 'manager') && !hasRole(user, 'admin', 'finance_manager');
+  const team = hasRole(user, 'manager') && !hasRole(user, 'admin', 'hr', 'finance_manager');
 
   const exportFile = async () => {
     setExporting(true);

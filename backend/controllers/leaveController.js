@@ -23,6 +23,7 @@ const managerScope = async (user) => ({
 });
 
 // What the final approver may decide: requests a Manager approved, and requests from people nobody manages.
+// Requests still with the Manager are listed separately as "waiting" (waitingForManagerScope), read-only.
 const finalScope = async (user) => ({
   status: 'submitted',
   employeeId: { $ne: user._id },
@@ -46,7 +47,7 @@ const approverContext = async (user) => ({
   unassigned: isFinalApprover(user) ? new Set((await unassignedIds()).map(String)) : null
 });
 
-// Which step this person may decide on this request: 'manager', 'final', or null.
+// Which step this person may decide on this request: 'manager', 'final', or null (they can only look at it).
 const stepFor = (context, user, leave) => {
   if (leave.status !== 'submitted') return null;
   const employeeId = String(leave.employeeId?._id || leave.employeeId);
@@ -450,8 +451,20 @@ const approveLeave = async (req, res) => {
       });
     }
 
+    // A request that is already decided (LV-001). Only approvers reach this route, so saying so reveals nothing new.
+    if (leave.status !== 'submitted') {
+      return res.status(409).json({ error: 'Leave already decided', details: 'This leave request was already approved or rejected' });
+    }
+
     // Check authorization: which step is this person allowed to decide?
     const step = await approvalStep(req.user, leave);
+    if (!step && String(leave.employeeId?._id || leave.employeeId) === String(req.user._id)) {
+      return res.status(403).json({ error: 'You cannot decide your own leave request', errorCode: 'LV-002' });
+    }
+    // The final approver can see a request from the day it is sent, but decides only after the Manager has.
+    if (!step && isFinalApprover(req.user) && !leave.approval?.managerApprovedAt) {
+      return res.status(403).json({ error: 'Waiting for the Manager', details: 'The Manager must approve this request before the final approval.' });
+    }
     if (!step) {
       return res.status(403).json({
         error: 'Access denied',

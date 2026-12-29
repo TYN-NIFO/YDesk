@@ -63,7 +63,7 @@ export const getStatusDisplayName = (status: string): string => {
 };
 
 // Role display name
-export const getRoleDisplayName = (role: string): string => {
+export const getRoleDisplayName = (role?: string | null): string => {
   switch (role) {
     case 'finance_manager':
       return 'Finance Manager';
@@ -76,7 +76,7 @@ export const getRoleDisplayName = (role: string): string => {
     case 'admin':
       return 'Administrator';
     default:
-      return role.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase());
+      return (role || 'No role').replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase());
   }
 };
 

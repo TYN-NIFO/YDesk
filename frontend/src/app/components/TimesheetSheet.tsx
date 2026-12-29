@@ -6,7 +6,7 @@ import toast from 'react-hot-toast';
 import { Plus, Trash2 } from 'lucide-react';
 import { RootState } from '@/lib/store';
 import { useGetActivitiesQuery, useGetProjectsQuery, useSubmitTimesheetSheetMutation } from '@/lib/api';
-import { hoursText, show } from '@/lib/timesheetDays';
+import { hoursText, parseHours, show } from '@/lib/timesheetDays';
 import { Dialog } from './ui/WorkspaceUI';
 import CategorySelect from './CategorySelect';
 
@@ -104,7 +104,7 @@ export default function TimesheetSheet({ today, editableFrom, onClose }: { today
   const clear = () => { setRows(blank()); setResult(null); setSent(null); setStage('edit'); setMessage(''); try { sessionStorage.removeItem(storageKey); } catch { /* ignore */ } };
 
   const filled = rows.filter(row => !isEmpty(row));
-  const typedHours = useMemo(() => Math.round(filled.reduce((sum, row) => sum + (Number(row.hours) || 0), 0) * 100) / 100, [filled]);
+  const typedHours = useMemo(() => Math.round(filled.reduce((sum, row) => sum + (parseHours(row.hours) || 0), 0) * 100) / 100, [filled]);
   const errorsByKey = useMemo(() => {
     const map = new Map<string, string[]>();
     if (result && !result.ok && sent) for (const error of result.errors) { const key = sent.keys[error.row - 1]; if (key) map.set(key, [...(map.get(key) || []), error.message]); }
@@ -213,7 +213,7 @@ export default function TimesheetSheet({ today, editableFrom, onClose }: { today
                           placeholder={!row.projectId ? 'Project first' : activities.isLoading ? 'Loading…' : 'Choose activity'} />
                       </td>
                       <td className={cell}><input aria-label={`Row ${index + 1} task number`} className={bare} maxLength={40} value={row.taskRef} onChange={event => change(row.key, { taskRef: event.target.value })} /></td>
-                      <td className={cell}><input aria-label={`Row ${index + 1} hours`} className={`${bare} text-right`} inputMode="decimal" value={row.hours} onChange={event => change(row.key, { hours: event.target.value })} /></td>
+                      <td className={cell}><input aria-label={`Row ${index + 1} hours`} className={`${bare} text-right`} inputMode="text" placeholder="2:34" value={row.hours} onChange={event => change(row.key, { hours: event.target.value })} /></td>
                       <td className={cell}><textarea aria-label={`Row ${index + 1} description`} ref={autosize} rows={1} className={`${bare} resize-none overflow-hidden`} maxLength={1000} value={row.description} onChange={event => { autosize(event.target); change(row.key, { description: event.target.value }); }} /></td>
                       <td className={`${cell} text-center`}><button type="button" className="px-2 py-2 text-gray-400 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-500" onClick={() => removeRow(row.key)} aria-label={`Remove row ${index + 1}`} title="Remove this row"><Trash2 size={15} /></button></td>
                     </tr>,

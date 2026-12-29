@@ -131,7 +131,9 @@ describe('India day boundaries', () => {
       mock.timers.setTime(new Date('2026-12-15T18:31:00Z').getTime()); // 00:01 IST on the 16th
       const late = await patch(id, { version: 2, hours: 4 });
       assert.equal(late.status, 400);
-      assert.match((await json(late)).error, /last 7 days/);
+      const lateBody = await json(late);
+      assert.equal(lateBody.errorCode, 'TS-007');
+      assert.match(lateBody.reason, /last 7 days/);
       assert.equal((await remove(id)).status, 400, 'nor can it be deleted');
       assert.equal((await TimesheetEntry.findById(id)).hours, 3);
     } finally { mock.timers.reset(); await clean(); }
@@ -216,7 +218,9 @@ describe('hours, decimals and rounding', () => {
     assert.equal((await add({ hours: 2.01, taskRef: 't3' })).status, 201, 'exactly 24.00 is allowed');
     const over = await add({ hours: 0.01, taskRef: 't4' });
     assert.equal(over.status, 400, '24.01 is refused');
-    assert.match((await json(over)).error, /already has 24\)/);
+    const overBody = await json(over);
+    assert.equal(overBody.errorCode, 'TS-001');
+    assert.match(overBody.reason, /already has 24\)/);
     list = await json(await request(`/api/timesheets?from=${today()}&to=${today()}`, { user: users.employee }));
     assert.equal(list.totals[today()], 24);
     await clean();
@@ -394,7 +398,9 @@ describe('inactive projects and activities on entries', () => {
     const { entry } = await json(await add({}));
     const response = await patch(entry._id, { version: 1, activityId: String(foreign._id) });
     assert.equal(response.status, 400);
-    assert.match((await json(response)).error, /does not belong/);
+    const mismatch = await json(response);
+    assert.equal(mismatch.errorCode, 'TS-003');
+    assert.match(mismatch.reason, /does not belong/);
     assert.equal((await patch(entry._id, { version: 1, projectId: String(otherProject._id), activityId: String(foreign._id) })).status, 200, 'moving both together is fine');
     await clean();
   });
@@ -478,10 +484,10 @@ describe('timesheet audit trail', () => {
 describe('master data permissions', () => {
   const kinds = { clients: { name: 'QA perm client' }, projects: { name: 'QA perm project' }, activities: { name: 'QA perm activity' } };
 
-  test('only admins can create or change; every other role gets 403 and nothing changes', async () => {
+  test('only HR and admins can create or change; every other role gets 403 and nothing changes', async () => {
     for (const [path, body] of Object.entries(kinds)) {
       const created = await json(await request(`/api/${path}`, { user: users.admin, method: 'POST', body }));
-      for (const role of ['employee', 'manager', 'finance_manager', 'hr']) {
+      for (const role of ['employee', 'manager', 'finance_manager']) {
         assert.equal((await request(`/api/${path}`, { user: users[role], method: 'POST', body: { name: `QA ${role}` } })).status, 403, `${role} POST ${path}`);
         assert.equal((await request(`/api/${path}/${created._id}`, { user: users[role], method: 'PATCH', body: { active: false } })).status, 403, `${role} PATCH ${path}`);
       }
@@ -491,12 +497,14 @@ describe('master data permissions', () => {
     }
   });
 
-  test('includeInactive is only honoured for admins', async () => {
+  test('includeInactive is only honoured for HR and admins', async () => {
     const hidden = await json(await request('/api/clients', { user: users.admin, method: 'POST', body: { name: 'QA hidden client', active: false } }));
-    for (const role of ['employee', 'manager', 'finance_manager', 'hr']) {
+    for (const role of ['employee', 'manager', 'finance_manager']) {
       const list = await json(await request('/api/clients?includeInactive=true&q=QA%20hidden', { user: users[role] }));
       assert.equal(list.items.length, 0, role);
     }
+    const hrList = await json(await request('/api/clients?includeInactive=true&q=QA%20hidden', { user: users.hr }));
+    assert.equal(hrList.items[0]._id, hidden._id, 'HR manages them too');
     const adminList = await json(await request('/api/clients?includeInactive=true&q=QA%20hidden', { user: users.admin }));
     assert.equal(adminList.items[0]._id, hidden._id);
   });
