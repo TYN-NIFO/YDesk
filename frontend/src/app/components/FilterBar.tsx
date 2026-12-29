@@ -6,6 +6,8 @@ import { useGetEmployeeNamesQuery } from '../../lib/api';
 
 interface FilterBarProps {
   onFiltersChange: (filters: FilterState) => void;
+  /** Filters to start with, for example the ones used before opening a claim. */
+  initialFilters?: FilterState;
   categories?: string[];
   showEmployeeFilter?: boolean;
   showCategoryFilter?: boolean;
@@ -34,6 +36,7 @@ const defaultFilters: FilterState = {
 
 export default function FilterBar({
   onFiltersChange,
+  initialFilters = defaultFilters,
   categories = [],
   showEmployeeFilter = true,
   showCategoryFilter = true,
@@ -41,8 +44,9 @@ export default function FilterBar({
   showDateFilter = true,
   className = ''
 }: FilterBarProps) {
-  const [filters, setFilters] = useState<FilterState>(defaultFilters);
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [filters, setFilters] = useState<FilterState>(initialFilters);
+  // Restored filters are shown open, so it is clear why the list is shorter.
+  const [isExpanded, setIsExpanded] = useState(() => Object.values(initialFilters).some(value => value !== ''));
   
   const { data: employees, isLoading: employeesLoading } = useGetEmployeeNamesQuery({});
 

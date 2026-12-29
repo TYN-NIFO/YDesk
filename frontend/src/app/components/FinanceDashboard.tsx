@@ -2,7 +2,7 @@
 
 import { PageHeading } from './ui/WorkspaceUI';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useSelector } from 'react-redux';
 import { useRouter } from 'next/navigation';
 import { RootState } from '@/lib/store';
@@ -29,6 +29,7 @@ import FilterBar, { FilterState } from './FilterBar';
 import { categoryMaster } from '@/lib/categoryMaster';
 import { parseClaimStats } from '@/lib/claimStats';
 import { formatCurrency } from '@/lib/currencyConverter';
+import { FinanceListView, loadFinanceListView, saveFinanceListView } from '@/lib/financeListView';
 import ClaimAmountBreakdown from './ClaimAmountBreakdown';
 
 import TravelGuidelines from './TravelGuidelines';
@@ -46,8 +47,12 @@ export default function FinanceDashboard() {
   const getStatusCount = (status: string) =>
     stats?.statusStats?.find((item: { _id: string }) => item._id === status)?.count || 0;
 
+  // Coming back from a claim returns to the page, filters and row the person left
+  const userId = user?._id;
+  const rememberView = useCallback((change: FinanceListView) => saveFinanceListView(userId, change), [userId]);
+
   // Filters state
-  const [filters, setFilters] = useState<FilterState>({
+  const [filters, setFilters] = useState<FilterState>(() => loadFinanceListView(userId).filters || {
     search: '',
     employeeId: '',
     category: '',
@@ -55,6 +60,8 @@ export default function FinanceDashboard() {
     endDate: '',
     status: ''
   });
+
+  useEffect(() => rememberView({ filters }), [filters, rememberView]);
 
   const categoryNames = useMemo(() => categoryMaster.map(c => c.name), []);
 
@@ -260,6 +267,7 @@ export default function FinanceDashboard() {
               <div className="px-6 py-4">
                 <FilterBar
                   onFiltersChange={setFilters}
+                  initialFilters={filters}
                   categories={categoryNames}
                   showEmployeeFilter={true}
                   showCategoryFilter={true}
@@ -280,6 +288,8 @@ export default function FinanceDashboard() {
                 ) : (
                   <ClaimList
                     claims={filteredClaims || []}
+                    loadView={() => loadFinanceListView(userId)}
+                    onViewChange={rememberView}
                     onApprovalClick={handleApprovalClick}
                     onPaymentClick={handlePaymentClick}
                     showApprovalButtons={true}

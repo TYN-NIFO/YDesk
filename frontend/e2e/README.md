@@ -14,6 +14,8 @@
 
 `multi-role-auth.spec.ts` and `error-codes.spec.ts` only sign in and look. Neither creates other data.
 
+`finance-list-position.spec.ts` checks that the Finance claims list keeps its page, filters and row after opening or editing a claim and coming back. Its claims are made up inside the browser, so it changes no data either.
+
 **Local only.** The spec refuses to run against any address other than `127.0.0.1` or `localhost`. Never point it at the live site.
 
 ## What you need
