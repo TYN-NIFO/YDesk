@@ -55,19 +55,19 @@ export default function LeaveAnalyticsDashboard({ userRole, userEmail }: Analyti
     }
   };
 
-  const { data: analyticsData, isLoading: analyticsLoading } = useGetLeaveAnalyticsQuery({
+  const { data: analyticsData, isLoading: analyticsLoading, refetch: refetchAnalytics } = useGetLeaveAnalyticsQuery({
     year: selectedYear,
     ...(selectedMonth && { month: selectedMonth })
   });
 
-  const { data: todayData, isLoading: todayLoading } = useGetTodayLeavesQuery(undefined);
+  const { data: todayData, isLoading: todayLoading, refetch: refetchToday } = useGetTodayLeavesQuery(undefined);
 
   // Precompute month range for calendar and fetch leaves once at top-level (hooks cannot be inside render functions)
   const calendarMonth = selectedMonth || new Date().getMonth() + 1;
   const calendarYear = selectedYear;
   const calendarFirstDay = new Date(calendarYear, calendarMonth - 1, 1);
   const calendarLastDay = new Date(calendarYear, calendarMonth, 0);
-  const { data: leaveData, isLoading: leaveLoading } = useGetLeavesByDateRangeQuery({
+  const { data: leaveData, isLoading: leaveLoading, refetch: refetchLeaves } = useGetLeavesByDateRangeQuery({
     startDate: toLocalYmd(calendarFirstDay),
     endDate: toLocalYmd(calendarLastDay)
   });
@@ -338,8 +338,8 @@ export default function LeaveAnalyticsDashboard({ userRole, userEmail }: Analyti
 
 
           <BulkLeaveUpload onUploadComplete={() => {
-            // Refresh the analytics data
-            window.location.reload();
+            // Refresh the data in place: a page reload would close the upload dialog and lose its "created / failed" summary.
+            refetchAnalytics(); refetchToday(); refetchLeaves();
           }} />
 
           {/* Month Selector */}

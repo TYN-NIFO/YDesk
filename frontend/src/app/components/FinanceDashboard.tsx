@@ -61,8 +61,8 @@ export default function FinanceDashboard() {
     if (!claims || claims.length === 0) return [];
     return claims.filter((claim: any) => {
       // Search across claim number, employee name, category, and claim id suffix
-      if (filters.search) {
-        const needle = filters.search.toLowerCase();
+      if (filters.search.trim()) {
+        const needle = filters.search.trim().toLowerCase();
         const idPart = (claim._id || '').toLowerCase();
         const claimNumber = (claim.claimId || '').toLowerCase();
         const employeeName = (claim.employeeId?.name || '').toLowerCase();
@@ -78,12 +78,13 @@ export default function FinanceDashboard() {
 
       if (filters.startDate) {
         const created = new Date(claim.createdAt);
-        const start = new Date(filters.startDate);
+        // Local midnight (India), the same day boundary the export uses
+        const start = new Date(`${filters.startDate}T00:00:00`);
         if (isFinite(created.getTime()) && created < start) return false;
       }
       if (filters.endDate) {
         const created = new Date(claim.createdAt);
-        const end = new Date(filters.endDate);
+        const end = new Date(`${filters.endDate}T00:00:00`);
         // include end date day
         end.setHours(23, 59, 59, 999);
         if (isFinite(created.getTime()) && created > end) return false;
@@ -126,7 +127,7 @@ export default function FinanceDashboard() {
         reason: rejectionReason || notes
       }).unwrap();
 
-      toast.success(`Claim ${action}d successfully!`);
+      toast.success(isApproved ? 'Claim approved successfully!' : 'Claim rejected successfully!');
       setShowApprovalModal(false);
       setSelectedClaim(null);
     } catch (error: any) {
@@ -172,6 +173,11 @@ export default function FinanceDashboard() {
       const selectedStatus = status || filters.status;
       if (selectedStatus) params.append('status', selectedStatus);
       if (filters.category) params.append('category', filters.category);
+      // Export exactly what the filtered list shows.
+      if (filters.employeeId) params.append('employeeId', filters.employeeId);
+      if (filters.startDate) params.append('startDate', filters.startDate);
+      if (filters.endDate) params.append('endDate', filters.endDate);
+      if (filters.search.trim()) params.append('search', filters.search.trim());
 
       const token = authService.getAccessToken();
       const url = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api'}/claims/export?${params.toString()}`;

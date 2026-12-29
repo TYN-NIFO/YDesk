@@ -3,8 +3,8 @@
 import Pager, { usePaged } from '../../components/ui/Pager';
 import { useState } from 'react';
 import Link from 'next/link';
-import { useGetUsersQuery, useCreateUserMutation, useUpdateUserMutation, useDeactivateUserMutation, useResetUserPasswordMutation, useDeleteUserMutation } from '@/lib/api';
-import { UserPlus, Trash2, Eye, Edit, Key, Menu, X, Users, Settings, FileText, CreditCard, Plus, ArrowLeft, UserX } from 'lucide-react';
+import { useGetUsersQuery, useCreateUserMutation, useUpdateUserMutation, useDeactivateUserMutation, useActivateUserMutation, useResetUserPasswordMutation, useDeleteUserMutation } from '@/lib/api';
+import { UserPlus, Trash2, Eye, Edit, Key, Menu, X, Users, Settings, FileText, CreditCard, Plus, ArrowLeft, UserX, UserCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Dialog, PageHeading } from '@/app/components/ui/WorkspaceUI';
 import AuthWrapper from '@/app/components/AuthWrapper';
@@ -90,15 +90,19 @@ function UserManagement() {
 
   // RTK Query hooks
   const { data: allUsers = [], isLoading, error: usersError, refetch: refetchUsers } = useGetUsersQuery({});
-  const { visible: users, pager: usersPager } = usePaged(allUsers as User[]);
+  // Deactivated people stay on the list so they can be found and activated again; the filter narrows it down.
+  const [statusFilter, setStatusFilter] = useState<'' | 'active' | 'inactive'>('');
+  const matchingUsers = (allUsers as User[]).filter(person => !statusFilter || (statusFilter === 'active') === person.isActive);
+  const { visible: users, pager: usersPager } = usePaged(matchingUsers, 20, statusFilter);
   const [createUser] = useCreateUserMutation();
   const [updateUser] = useUpdateUserMutation();
   const [deactivateUser] = useDeactivateUserMutation();
+  const [activateUser] = useActivateUserMutation();
   const [resetPassword] = useResetUserPasswordMutation();
   const [deleteUser] = useDeleteUserMutation();
 
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [pendingAction, setPendingAction] = useState<{ kind: 'deactivate' | 'delete'; user: User } | null>(null);
+  const [pendingAction, setPendingAction] = useState<{ kind: 'deactivate' | 'activate' | 'delete'; user: User } | null>(null);
 
   // Validation function for create form
   const validateCreateForm = (): boolean => {
@@ -297,6 +301,15 @@ function UserManagement() {
     }
   };
 
+  const handleActivateUser = async (person: User) => {
+    try {
+      await activateUser(person._id).unwrap();
+      toast.success(`${person.name} can sign in again`);
+    } catch (error: any) {
+      toast.error(error?.data?.error || 'Could not activate the person');
+    }
+  };
+
   const handleDeleteUser = async (userId: string) => {
     try {
       await deleteUser(userId).unwrap();
@@ -312,6 +325,7 @@ function UserManagement() {
     setIsSubmitting(true);
     try {
       if (pendingAction.kind === 'deactivate') await handleDeactivateUser(pendingAction.user._id);
+      else if (pendingAction.kind === 'activate') await handleActivateUser(pendingAction.user);
       else await handleDeleteUser(pendingAction.user._id);
     } finally {
       setIsSubmitting(false);
@@ -339,7 +353,8 @@ function UserManagement() {
         email: user.email,
         roles: user.roles?.length ? user.roles : ['employee', user.role].filter((value, index, list) => list.indexOf(value) === index),
         department: user.department || '',
-        supervisorLevel: user.supervisorLevel
+        // A manager without a stored level is shown as Level 1, so save Level 1 unless another level is picked.
+        supervisorLevel: user.supervisorLevel || ((user.roles?.length ? user.roles : [user.role]).includes('manager') ? 1 : undefined)
       });
     } else if (mode === 'reset-password') {
       setResetPasswordForm({ password: '', confirmPassword: '' });
@@ -453,7 +468,7 @@ function UserManagement() {
                 <p className="mt-1 text-sm text-red-600">{formErrors.confirmPassword}</p>
               )}
             </div>
-            <RolePicker value={createForm.roles} onChange={(roles) => setCreateForm(prev => ({ ...prev, roles }))} />
+            <RolePicker value={createForm.roles} onChange={(roles) => setCreateForm(prev => ({ ...prev, roles, supervisorLevel: roles.includes('manager') ? prev.supervisorLevel || 1 : prev.supervisorLevel }))} />
             <div>
               <label className="block text-sm font-medium text-gray-700">Department *</label>
               <input aria-label="Department"
@@ -538,7 +553,7 @@ function UserManagement() {
                 <p className="mt-1 text-sm text-red-600">{formErrors.email}</p>
               )}
             </div>
-            <RolePicker value={editForm.roles} onChange={(roles) => setEditForm(prev => ({ ...prev, roles }))} />
+            <RolePicker value={editForm.roles} onChange={(roles) => setEditForm(prev => ({ ...prev, roles, supervisorLevel: roles.includes('manager') ? prev.supervisorLevel || 1 : prev.supervisorLevel }))} />
             <div>
               <label className="block text-sm font-medium text-gray-700">Department *</label>
               <input aria-label="Department"
@@ -754,10 +769,22 @@ function UserManagement() {
         <div className="px-4 sm:px-6 lg:px-8 py-8">
           <div className="ui-panel bg-white shadow overflow-hidden sm:rounded-md">
             <div className="px-4 py-5 sm:px-6">
-              <h2 className="text-lg font-medium text-gray-900">All Users</h2>
-              <p className="mt-1 text-sm text-gray-500">
-                Manage system users and their roles
-              </p>
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-medium text-gray-900">All Users</h2>
+                  <p className="mt-1 text-sm text-gray-500">
+                    Manage system users and their roles
+                  </p>
+                </div>
+                <label className="text-sm text-gray-700">
+                  <span className="block font-medium">Status</span>
+                  <select aria-label="Filter by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as '' | 'active' | 'inactive')} className="ui-control mt-1">
+                    <option value="">All people</option>
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                  </select>
+                </label>
+              </div>
             </div>
             {usersError ? (
               <div className="border-t border-gray-200 px-4 py-10 sm:px-6 text-center" role="alert">
@@ -796,7 +823,7 @@ function UserManagement() {
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
                     {!usersError && users.length === 0 && (
-                      <tr><td colSpan={7} className="ui-table-td px-6 py-10 text-center text-sm text-gray-600">No people yet. Use Add User to invite your first teammate.</td></tr>
+                      <tr><td colSpan={7} className="ui-table-td px-6 py-10 text-center text-sm text-gray-600">{statusFilter ? `No ${statusFilter} people.` : 'No people yet. Use Add User to invite your first teammate.'}</td></tr>
                     )}
                     {users.map((user: User) => (
                       <tr
@@ -875,11 +902,11 @@ function UserManagement() {
                             >
                               <Key className="h-4 w-4" />
                             </button>
+                            {user.isActive ? (
                             <button
                                 onClick={(e) => {
                                   e.preventDefault();
                                   e.stopPropagation();
-                                  console.log('Deactivate button clicked for user:', user._id);
                                   setPendingAction({ kind: 'deactivate', user });
                                 }}
                                 className="ui-icon-button text-orange-600 hover:text-orange-900"
@@ -888,6 +915,20 @@ function UserManagement() {
                               >
                                 <UserX className="h-4 w-4" />
                               </button>
+                            ) : (
+                              <button
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setPendingAction({ kind: 'activate', user });
+                                }}
+                                className="ui-icon-button text-green-600 hover:text-green-900"
+                                title="Activate User"
+                                aria-label="Activate User"
+                              >
+                                <UserCheck className="h-4 w-4" />
+                              </button>
+                            )}
                               <button
                                 onClick={(e) => {
                                   e.preventDefault();
@@ -918,14 +959,14 @@ function UserManagement() {
       {/* Right Side Drawer */}
       {pendingAction && (
         <Dialog
-          title={pendingAction.kind === 'delete' ? `Delete ${pendingAction.user.name} permanently?` : `Deactivate ${pendingAction.user.name}?`}
-          description={pendingAction.kind === 'delete' ? 'This cannot be undone. It only works if they have no claim or leave records.' : 'They will no longer be able to sign in, but their history is kept.'}
+          title={pendingAction.kind === 'delete' ? `Delete ${pendingAction.user.name} permanently?` : pendingAction.kind === 'activate' ? `Activate ${pendingAction.user.name}?` : `Deactivate ${pendingAction.user.name}?`}
+          description={pendingAction.kind === 'delete' ? 'This cannot be undone. It only works if they have no claim or leave records.' : pendingAction.kind === 'activate' ? 'They will be able to sign in again with their existing password. Their history was kept.' : 'They will no longer be able to sign in, but their history is kept.'}
           onClose={() => setPendingAction(null)}
           busy={isSubmitting}
         >
           <div className="flex justify-end gap-3">
             <button type="button" className="ui-button ui-button-secondary" onClick={() => setPendingAction(null)} disabled={isSubmitting}>Cancel</button>
-            <button type="button" className="ui-button ui-button-primary" onClick={confirmPendingAction} disabled={isSubmitting}>{isSubmitting ? 'Working…' : pendingAction.kind === 'delete' ? 'Delete permanently' : 'Deactivate'}</button>
+            <button type="button" className="ui-button ui-button-primary" onClick={confirmPendingAction} disabled={isSubmitting}>{isSubmitting ? 'Working…' : pendingAction.kind === 'delete' ? 'Delete permanently' : pendingAction.kind === 'activate' ? 'Activate' : 'Deactivate'}</button>
           </div>
         </Dialog>
       )}

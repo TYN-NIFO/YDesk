@@ -372,7 +372,8 @@ function GrievanceDetail({ grievanceId, isHandler, transitions, currentUserId, o
       return;
     }
     try {
-      await updateStatus({ grievanceId: grievance.grievanceId, status: nextStatus, note: note.trim() }).unwrap();
+      // Send the status shown on screen, so a move decided on a stale screen is refused instead of applied.
+      await updateStatus({ grievanceId: grievance.grievanceId, status: nextStatus, note: note.trim(), expectedStatus: grievance.status }).unwrap();
       toast.success(`Marked ${STATUS_LABELS[nextStatus].toLowerCase()}`);
       setNextStatus('');
       setNote('');

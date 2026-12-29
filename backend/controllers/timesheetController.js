@@ -34,12 +34,14 @@ export const hoursProblem = (hours) => {
   return null;
 };
 
-const audit = async (req, action, entry, changed) => {
+const facts = entry => ({ date: entry.date, hours: entry.hours, projectId: String(entry.projectId), activityId: String(entry.activityId) });
+// For a change, `before` keeps the values it had, so the history can show what changed from what.
+const audit = async (req, action, entry, changed, before) => {
   try {
     await AuditLog.create({
       userId: req.user._id, action, resource: 'TIMESHEET_ENTRY', resourceId: entry._id,
       // No description on purpose.
-      details: { date: entry.date, hours: entry.hours, projectId: String(entry.projectId), activityId: String(entry.activityId), source: entry.source, ...(changed ? { changed } : {}) },
+      details: { ...facts(entry), source: entry.source, ...(changed ? { changed } : {}), ...(before ? { before: facts(before), after: facts(entry) } : {}) },
       ipAddress: req.ip, userAgent: req.get('user-agent')
     });
   } catch (error) {
@@ -47,11 +49,21 @@ const audit = async (req, action, entry, changed) => {
   }
 };
 
-const dayTotal = async (employeeId, date, excludeId) => {
-  const match = { employeeId: new mongoose.Types.ObjectId(String(employeeId)), date };
+const dayTotal = async (employeeId, date, excludeId, extra = {}) => {
+  const match = { employeeId: new mongoose.Types.ObjectId(String(employeeId)), date, ...extra };
   if (excludeId) match._id = { $ne: new mongoose.Types.ObjectId(String(excludeId)) };
   const [row] = await TimesheetEntry.aggregate([{ $match: match }, { $group: { _id: null, hours: { $sum: '$hours' } } }]);
   return roundHours(row?.hours || 0);
+};
+
+// Two saves at the same moment can both pass the check before writing. Afterwards each one looks only at the
+// writes that came before it or with it (by last change time, then id), so the first one stays and only a save
+// that pushed the day over is undone, instead of both.
+export const overAfterWrite = async (employeeId, written) => {
+  const at = written.updatedAt;
+  const id = new mongoose.Types.ObjectId(String(written._id));
+  const earlier = { $or: [{ updatedAt: { $lt: at } }, { updatedAt: at, _id: { $lte: id } }, { updatedAt: null }] };
+  return (await dayTotal(employeeId, written.date, null, earlier)) > MAX_DAY_HOURS;
 };
 
 // The project and activity must exist, be active (only if they are being newly picked), and fit together.
@@ -78,10 +90,16 @@ export const present = async (entries) => {
   return entries.map(entry => ({ ...entry, project: projectById.get(String(entry.projectId)) || null, activity: activityById.get(String(entry.activityId)) || null }));
 };
 
+// An id that is not among the caller's entries: either it was removed in another tab, or it is someone else's
+// entry, which is answered like any unknown id rather than "deleted elsewhere".
+const missingEntry = async (res, id, deletedText) => (await TimesheetEntry.exists({ _id: id }))
+  ? fail(res, 404, 'Entry not found', { code: 'ENTRY_NOT_FOUND' })
+  : fail(res, 404, deletedText, { code: 'ENTRY_DELETED' });
+
 // 409 answers carry the entry as it is now, so the screen can show it and carry on without losing what was typed.
 const changedElsewhere = async (req, res, id) => {
   const current = await TimesheetEntry.findOne({ _id: id, employeeId: req.user._id }).lean();
-  if (!current) return fail(res, 404, 'This entry was deleted elsewhere', { code: 'ENTRY_DELETED' });
+  if (!current) return missingEntry(res, id, 'This entry was deleted elsewhere');
   const [presented] = await present([current]);
   return fail(res, 409, 'This entry was changed elsewhere', { code: 'VERSION_CONFLICT', current: presented });
 };
@@ -147,7 +165,7 @@ export const saveEntry = async (req, res) => {
       return await alreadyLogged(res, winner);
     }
     // Two saves at the same moment could both have passed the check above; make sure the day still fits.
-    if ((await dayTotal(req.user._id, date)) > MAX_DAY_HOURS) {
+    if (await overAfterWrite(req.user._id, entry)) {
       await TimesheetEntry.deleteOne({ _id: entry._id, version: entry.version });
       return fail(res, 409, `A day cannot have more than ${MAX_DAY_HOURS} hours. Reload and try again.`);
     }
@@ -168,7 +186,7 @@ export const updateEntry = async (req, res) => {
   if (!Object.keys(changes).length) return fail(res, 400, 'Nothing to update');
   try {
     const entry = await TimesheetEntry.findOne({ _id: req.params.id, employeeId: req.user._id });
-    if (!entry) return fail(res, 404, 'Entry not found', { code: 'ENTRY_DELETED' });
+    if (!entry) return missingEntry(res, req.params.id, 'This entry was deleted elsewhere');
     if (entry.version !== version) return await changedElsewhere(req, res, entry._id);
     // Both the day it is on now and the day it is moving to must be inside the edit window.
     const problem = (await entryDayProblem(req.user._id, entry.date)) || (changes.date && await entryDayProblem(req.user._id, changes.date)) || ('hours' in changes && hoursProblem(changes.hours));
@@ -182,7 +200,8 @@ export const updateEntry = async (req, res) => {
       hours: 'hours' in changes ? roundHours(changes.hours) : entry.hours,
       description: changes.description ?? entry.description
     };
-    const listProblem = await checkLists(req.user._id, next.projectId, next.activityId, entry);
+    // Moving an entry to another day is new time on that day, so a retired or limited project is checked again.
+    const listProblem = await checkLists(req.user._id, next.projectId, next.activityId, next.date === entry.date ? entry : undefined);
     if (listProblem) return fail(res, 400, listProblem);
     const totalProblem = await overDay(req.user._id, next.date, next.hours, entry._id);
     if (totalProblem) return fail(res, 400, totalProblem);
@@ -196,12 +215,12 @@ export const updateEntry = async (req, res) => {
       throw error;
     }
     if (!updated) return await changedElsewhere(req, res, entry._id);
-    if ((await dayTotal(req.user._id, next.date)) > MAX_DAY_HOURS) {
+    if (await overAfterWrite(req.user._id, updated)) {
       // Only undo our own write: if someone has changed it since, theirs stands.
       await TimesheetEntry.updateOne({ _id: entry._id, version: updated.version }, { $set: { date: before.date, projectId: before.projectId, activityId: before.activityId, taskRef: before.taskRef, hours: before.hours, description: before.description }, $inc: { version: 1 } });
       return fail(res, 409, `A day cannot have more than ${MAX_DAY_HOURS} hours. Reload and try again.`);
     }
-    await audit(req, 'UPDATE_TIMESHEET_ENTRY', updated, Object.keys(changes));
+    await audit(req, 'UPDATE_TIMESHEET_ENTRY', updated, Object.keys(changes), before);
     const [presented] = await present([updated.toObject()]);
     res.json({ entry: presented });
   } catch (error) {
@@ -213,8 +232,7 @@ export const updateEntry = async (req, res) => {
 export const deleteEntry = async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return fail(res, 400, 'Invalid id');
   try {
-    // Only the caller's own entries are looked at, so an entry that is not there was already removed (in another tab or session).
-    const gone = () => fail(res, 404, 'This entry was already deleted elsewhere', { code: 'ENTRY_DELETED' });
+    const gone = () => missingEntry(res, req.params.id, 'This entry was already deleted elsewhere');
     const entry = await TimesheetEntry.findOne({ _id: req.params.id, employeeId: req.user._id });
     if (!entry) return gone();
     const problem = await entryDayProblem(req.user._id, entry.date);

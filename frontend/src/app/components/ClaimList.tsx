@@ -392,6 +392,9 @@ export default function ClaimList({
 
                 <td data-label="Category" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                   {claim.category}
+                  {(claim.violations || []).some((item: any) => item.level === "warn") && (
+                    <span className="ml-2 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900" title="The policy asks the reviewer to check this claim. Open it to see why.">Check policy notes</span>
+                  )}
                 </td>
                 <td data-label="Expense date" className="ui-table-td px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                   {firstLineItem

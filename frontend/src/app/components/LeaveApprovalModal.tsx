@@ -2,7 +2,7 @@
 
 import { Dialog } from "./ui/WorkspaceUI";
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useApproveLeaveMutation } from '@/lib/api';
 import toast from 'react-hot-toast';
 import LeaveHours from './LeaveHours';
@@ -25,6 +25,14 @@ export default function LeaveApprovalModal({
   const [action, setAction] = useState<'approve' | 'reject'>('approve');
   const [notes, setNotes] = useState('');
   const [rejectionReason, setRejectionReason] = useState('');
+
+  // Every request opens fresh: a decision or reason typed for one request must never carry over to the next.
+  const leaveId = leave?._id;
+  useEffect(() => {
+    setAction('approve');
+    setNotes('');
+    setRejectionReason('');
+  }, [leaveId, isOpen]);
 
   if (!isOpen || !leave) return null;
 

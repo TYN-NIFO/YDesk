@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { auth } from '../middleware/auth.js';
 import { rbac } from '../middleware/rbac.js';
 import Policy from '../models/Policy.js';
-import { createDefaultPolicy } from '../services/policyValidation.js';
+import { createDefaultPolicy, getCurrentPolicy } from '../services/policyValidation.js';
+import { exchangeRates } from '../services/exchangeRates.js';
 
 const router = express.Router();
 
@@ -151,7 +152,7 @@ router.put('/', auth, rbac(['admin']), async (req, res) => {
       mileageRate: cap.optional(),
       rulesBehavior: z.object({ missingDocuments: z.enum(['hard', 'soft']) }).optional(),
       claimCategories: z.array(z.string().trim().min(1)).min(1).optional(),
-      categoryDefinitions: z.array(z.object({ name: z.string().trim().min(1), subCategories: z.array(z.object({ name: z.string().trim().min(1), itc: z.string().optional() })).min(1) })).min(1).optional(),
+      categoryDefinitions: z.array(z.object({ name: z.string().trim().min(1), active: z.boolean().optional(), subCategories: z.array(z.object({ name: z.string().trim().min(1), itc: z.string().optional() })).min(1) })).min(1).optional(),
       payoutChannels: z.array(z.string().trim().min(1)).min(1).optional(),
       maxAmountBeforeFinanceManager: cap.optional(),
       allowedFileTypes: z.array(z.string()).optional(),
@@ -161,8 +162,18 @@ router.put('/', auth, rbac(['admin']), async (req, res) => {
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Validation failed', details: parsed.error.issues.map(issue => issue.message).join('; ') });
     const policyData = parsed.data;
-    if (policyData.categoryDefinitions) policyData.claimCategories = policyData.categoryDefinitions.map(category => category.name);
+    if (policyData.categoryDefinitions) {
+      const names = policyData.categoryDefinitions.map(category => category.name);
+      if (new Set(names).size !== names.length) return res.status(400).json({ error: 'Category names must be unique' });
+      // A disabled category keeps its definition (so it can be enabled again) but cannot be claimed against.
+      policyData.claimCategories = policyData.categoryDefinitions.filter(category => category.active !== false).map(category => category.name);
+      if (!policyData.claimCategories.length) return res.status(400).json({ error: 'Keep at least one category enabled' });
+    }
     if (new Set(policyData.claimCategories || []).size !== (policyData.claimCategories || []).length) return res.status(400).json({ error: 'Category names must be unique' });
+    // Claims use the policy's own rates only when both are set, so refuse half a pair rather than ignore it.
+    const rates = policyData.exchangeRates || {};
+    if (Object.keys(rates).some(currency => !['USD', 'EUR'].includes(currency))) return res.status(400).json({ error: 'Exchange rates can be set for USD and EUR only' });
+    if (Object.keys(rates).length === 1) return res.status(400).json({ error: 'Set both the USD and EUR rates, or leave both empty to use live rates' });
 
     // Create new policy version
     const policy = new Policy({
@@ -253,6 +264,21 @@ router.put('/', auth, rbac(['admin']), async (req, res) => {
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
+// The rates the server uses to turn USD and EUR into INR when a claim is saved: the policy's own rates
+// when both are set, otherwise the live rates. The claim form shows its estimate with these.
+router.get('/exchange-rates', auth, async (req, res) => {
+  try {
+    const policy = await getCurrentPolicy();
+    const configured = policy.exchangeRates || {};
+    const rates = await exchangeRates(policy);
+    res.json({ success: true, rates: { INR: 1, USD: rates.USD, EUR: rates.EUR }, source: configured.USD > 0 && configured.EUR > 0 ? 'policy' : 'live' });
+  } catch (error) {
+    if (error.status === 503) return res.status(503).json({ success: false, error: error.message });
+    console.error('Exchange rates error:', error);
+    res.status(500).json({ success: false, error: 'Failed to get exchange rates' });
+  }
+});
+
 router.get('/history', auth, rbac(['admin']), async (req, res) => {
   try {
     const policies = await Policy.find()

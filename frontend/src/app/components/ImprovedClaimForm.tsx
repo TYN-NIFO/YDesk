@@ -9,6 +9,7 @@ import {
   useUpdateClaimMutation,
   useGetPolicyQuery,
   useUploadClaimFileMutation,
+  useGetExchangeRatesQuery,
 } from "../../lib/api";
 import {
   categoryMaster as defaultCategories,
@@ -16,7 +17,7 @@ import {
   businessUnitLabel,
   Category,
 } from "../../lib/categoryMaster";
-import { convertToINR, formatCurrency } from "../../lib/currencyConverter";
+import { formatCurrency } from "../../lib/currencyConverter";
 import toast from "react-hot-toast";
 import { X, Upload, FileText, Plus, ArrowLeft, Building2, Receipt, Wallet, Loader2 } from "lucide-react";
 import { PageHeading, FormSection, Field } from "./ui/WorkspaceUI";
@@ -118,7 +119,11 @@ export default function ImprovedClaimForm({
     useUploadClaimFileMutation();
   const { data: policy, isLoading: policyLoading } = useGetPolicyQuery({});
 
-  const categoryMaster: Category[] = policy?.categoryDefinitions || defaultCategories;
+  // Same rates the server uses when it saves the claim, so the estimate matches the saved total.
+  const { data: exchangeRates, isError: exchangeRatesFailed } = useGetExchangeRatesQuery({});
+
+  // Disabled categories are not offered, except the one an edited claim already uses.
+  const categoryMaster: Category[] = (policy?.categoryDefinitions || defaultCategories).filter((category: Category) => category.active !== false || category.name === existingClaim?.category);
   const receiptLabels: string[] = Array.from(new Set(["supporting_doc", ...Object.values(policy?.requiredDocuments || {}).flat() as string[]]));
   const schema = createClaimSchema();
 
@@ -470,6 +475,8 @@ export default function ImprovedClaimForm({
         grandTotal: totals.grandTotal,
         netPayable: totals.netPayable,
         totalsByHead: {}, // Calculate based on line item types
+        // The version this form loaded: the server refuses the save if the claim changed since.
+        ...(isEditing && existingClaim?.updatedAt ? { updatedAt: existingClaim.updatedAt } : {}),
       };
 
       let result;
@@ -518,9 +525,12 @@ export default function ImprovedClaimForm({
         return;
       }
 
-      let errorMessage = "Failed to submit claim";
+      let errorMessage = isEditing ? "Could not save the claim. Try again." : "Could not submit the claim. Try again.";
 
-      if (error?.data?.error) {
+      if (error?.status === "FETCH_ERROR" || error?.status === "TIMEOUT_ERROR") {
+        // The request never reached the server: nothing was saved and the form keeps what was typed.
+        errorMessage = `Could not ${isEditing ? "save" : "submit"} the claim. Check your connection and try again.`;
+      } else if (error?.data?.error) {
         errorMessage = error.data.error;
       } else if (error?.data?.message) {
         errorMessage = error.data.message;
@@ -558,7 +568,7 @@ export default function ImprovedClaimForm({
             </div>
           </FormSection>
           <FormSection title="Expense items" description="Keep each expense and its supporting receipts together." icon={Receipt} actions={<button type="button" className="ui-button ui-button-secondary" onClick={addLineItem} disabled={lineItemFields.length >= 15 || busy}><Plus size={15} />Add expense</button>}>
-            {lineItemFields.length === 0 ? <div className="ui-empty"><span className="ui-empty-icon"><Receipt size={23} /></span><h3>Start with your first expense</h3><p>Add a date, amount, and receipt for each item you’re claiming.</p><button type="button" className="ui-button ui-button-primary mt-5" onClick={addLineItem}><Plus size={15} />Add an expense</button></div> : <div className="space-y-5">{lineItemFields.map((field, index) => <LineItemForm key={field.id} index={index} control={control} errors={errors} lineItem={field} onRemove={() => removeExpense(index)} watch={watch} setValue={setValue} selectedCategory={selectedCategory} handleFileUpload={handleFileUpload} removeFile={removeFile} categories={categoryMaster} receiptLabels={receiptLabels} labels={fileLabels[index] || []} onLabelChange={(fileIndex, label) => setFileLabels(previous => ({ ...previous, [index]: (previous[index] || []).map((current, position) => position === fileIndex ? label : current) }))} uploadedFiles={uploadedFiles[index] || []} />)}</div>}
+            {lineItemFields.length === 0 ? <div className="ui-empty"><span className="ui-empty-icon"><Receipt size={23} /></span><h3>Start with your first expense</h3><p>Add a date, amount, and receipt for each item you’re claiming.</p><button type="button" className="ui-button ui-button-primary mt-5" onClick={addLineItem}><Plus size={15} />Add an expense</button></div> : <div className="space-y-5">{lineItemFields.map((field, index) => <LineItemForm key={field.id} index={index} control={control} errors={errors} lineItem={field} onRemove={() => removeExpense(index)} watch={watch} setValue={setValue} selectedCategory={selectedCategory} handleFileUpload={handleFileUpload} removeFile={removeFile} categories={categoryMaster} receiptLabels={receiptLabels} labels={fileLabels[index] || []} onLabelChange={(fileIndex, label) => setFileLabels(previous => ({ ...previous, [index]: (previous[index] || []).map((current, position) => position === fileIndex ? label : current) }))} uploadedFiles={uploadedFiles[index] || []} rates={exchangeRates} ratesFailed={exchangeRatesFailed} />)}</div>}
           </FormSection>
           <FormSection title="Advances received" description="Already received money for this expense? Add it here to reconcile the balance." icon={Wallet} actions={<button type="button" className="ui-button ui-button-secondary" onClick={() => appendAdvance({ date: new Date().toISOString().slice(0, 10), amount: 0 })}><Plus size={15} />Add advance</button>}>
             {advanceFields.length ? <div className="space-y-4">{advanceFields.map((field, index) => <AdvanceForm key={field.id} index={index} control={control} errors={errors} onRemove={() => removeAdvance(index)} />)}</div> : <p className="ui-field-hint">No advances added. The full expense total will be payable.</p>}
@@ -599,6 +609,8 @@ interface LineItemFormProps {
   labels: string[];
   onLabelChange: (index: number, label: string) => void;
   uploadedFiles: File[];
+  rates?: Record<string, number>;
+  ratesFailed: boolean;
 }
 
 function LineItemForm({
@@ -617,6 +629,8 @@ function LineItemForm({
   receiptLabels,
   labels,
   onLabelChange,
+  rates,
+  ratesFailed,
 }: LineItemFormProps) {
   const watchedCurrency = watch(`lineItems.${index}.currency`);
   const watchedAmount = watch(`lineItems.${index}.amount`);
@@ -626,27 +640,16 @@ function LineItemForm({
   const lineItemTotal =
     (Number(watchedAmount) || 0) + (Number(watchedGstTotal) || 0);
 
-  // Update amount in INR when currency or amount changes
+  // Update amount in INR when currency or amount changes, with the rates the server will use to save it
   useEffect(() => {
-    let active = true;
-    const updateAmountInINR = async () => {
-      if (!(lineItemTotal > 0) || !watchedCurrency) {
-        setValue(`lineItems.${index}.amountInINR`, 0);
-        return;
-      }
-      try {
-        const result = await convertToINR(lineItemTotal, watchedCurrency);
-        if (active) setValue(`lineItems.${index}.amountInINR`, result.inr);
-      } catch {
-        if (active) {
-          setValue(`lineItems.${index}.amountInINR`, 0);
-          toast.error("Exchange rates are unavailable. Retry or select INR.");
-        }
-      }
-    };
-    updateAmountInINR();
-    return () => { active = false; };
-  }, [lineItemTotal, watchedCurrency, index, setValue]);
+    if (!(lineItemTotal > 0) || !watchedCurrency) {
+      setValue(`lineItems.${index}.amountInINR`, 0);
+      return;
+    }
+    const rate = watchedCurrency === "INR" ? 1 : rates?.[watchedCurrency];
+    setValue(`lineItems.${index}.amountInINR`, rate ? Math.round((lineItemTotal * rate + Number.EPSILON) * 100) / 100 : 0);
+    if (!rate && ratesFailed) toast.error("Exchange rates are unavailable. Retry or select INR.", { id: "exchange-rates" });
+  }, [lineItemTotal, watchedCurrency, index, setValue, rates, ratesFailed]);
 
   const errorFor = (name: string) => errors.lineItems?.[index]?.[name]?.message;
   const prefix = `expense-${index}`;

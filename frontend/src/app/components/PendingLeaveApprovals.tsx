@@ -6,7 +6,7 @@ import { useGetPendingLeavesQuery } from '@/lib/api';
 import LeaveApprovalModal from './LeaveApprovalModal';
 import LoadingSpinner from './LoadingSpinner';
 import LeaveHours from './LeaveHours';
-import { isApprovedByManager, managerApprovalNote } from '@/lib/leaveStage';
+import { isApprovedByManager, managerApprovalNote, stageColor, stageLabel } from '@/lib/leaveStage';
 
 export default function PendingLeaveApprovals({ asPage = false }: { asPage?: boolean }) {
   const [page, setPage] = useState(1);
@@ -65,6 +65,7 @@ export default function PendingLeaveApprovals({ asPage = false }: { asPage?: boo
   };
 
   const Title = asPage ? 'h1' : 'h2';
+  const SectionTitle = asPage ? 'h2' : 'h3';
   const header = (
     <div className="flex items-center justify-between">
       <Title className={`${asPage ? 'text-2xl font-bold' : 'text-xl font-semibold'} text-gray-900`}>
@@ -111,6 +112,63 @@ export default function PendingLeaveApprovals({ asPage = false }: { asPage?: boo
   }
 
   const leaves = data?.leaves || [];
+  // Read-only lists: requests still with the Manager (shown to the final approver) and recent decisions.
+  const waiting: any[] = data?.waiting || [];
+  const decided: any[] = data?.decided || [];
+
+  const readOnlySections = (
+    <>
+      {waiting.length > 0 && (
+        <section className="space-y-2" aria-labelledby="leave-waiting-heading">
+          <SectionTitle id="leave-waiting-heading" className="text-lg font-semibold text-gray-900">Waiting for the Manager ({waiting.length})</SectionTitle>
+          <p className="text-sm text-gray-600">You can decide these once the Manager has approved them.</p>
+          <div className="ui-panel bg-white shadow overflow-hidden sm:rounded-md">
+            <ul className="divide-y divide-gray-200">
+              {waiting.map((leave: any) => (
+                <li key={leave._id} className="px-6 py-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-medium text-gray-900">{leave.employeeId?.name}</p>
+                    <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-gray-100 text-gray-800">{leave.type}</span>
+                    <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-yellow-100 text-yellow-800">Waiting for the Manager</span>
+                  </div>
+                  <p className="text-sm text-gray-600 mt-1">
+                    {formatDate(leave.startDate)} - {formatDate(leave.endDate)} · {getDuration(leave)} · Submitted {getDaysAgo(leave.createdAt)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      )}
+
+      {decided.length > 0 && (
+        <section className="space-y-2" aria-labelledby="leave-decided-heading">
+          <SectionTitle id="leave-decided-heading" className="text-lg font-semibold text-gray-900">Recently decided</SectionTitle>
+          <div className="ui-panel bg-white shadow overflow-hidden sm:rounded-md">
+            <ul className="divide-y divide-gray-200">
+              {decided.map((leave: any) => (
+                <li key={leave._id} className="px-6 py-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-medium text-gray-900">{leave.employeeId?.name}</p>
+                    <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-gray-100 text-gray-800">{leave.type}</span>
+                    <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${stageColor(leave)}`}>{stageLabel(leave)}</span>
+                  </div>
+                  <p className="text-sm text-gray-600 mt-1">
+                    {formatDate(leave.startDate)} - {formatDate(leave.endDate)} · {getDuration(leave)}
+                    {leave.status !== 'submitted' && leave.approval?.approvedBy?.name ? ` · Decided by ${leave.approval.approvedBy.name}` : ''}
+                  </p>
+                  {isApprovedByManager(leave) && <p className="mt-1 text-sm text-blue-700">{managerApprovalNote(leave)}</p>}
+                  {leave.status === 'rejected' && leave.approval?.rejectionReason && (
+                    <p className="mt-1 text-sm text-red-700 break-words">Rejection reason: {leave.approval.rejectionReason}</p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      )}
+    </>
+  );
 
   if (leaves.length === 0) {
     return (
@@ -125,6 +183,7 @@ export default function PendingLeaveApprovals({ asPage = false }: { asPage?: boo
         <h3 className="text-lg font-medium text-gray-900 mb-2">No Pending Approvals</h3>
         <p className="text-gray-600">Nothing is waiting for your decision.</p>
       </div>
+      {readOnlySections}
       </div>
     );
   }
@@ -201,8 +260,11 @@ export default function PendingLeaveApprovals({ asPage = false }: { asPage?: boo
         </ul>
       </div>
 
+      {readOnlySections}
+
       {/* Approval Modal */}
       <LeaveApprovalModal
+        key={selectedLeave?._id || 'none'}
         leave={selectedLeave}
         isOpen={isModalOpen}
         onClose={handleModalClose}

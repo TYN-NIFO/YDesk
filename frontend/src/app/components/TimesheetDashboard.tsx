@@ -71,8 +71,10 @@ function EntryDialog({ day, entry, preset, dayHours, onClose, onConflict }: { da
     if (!projectId) return setProblem('Choose a project');
     if (!activityId) return setProblem('Choose an activity');
     if (!hours.trim() || !Number.isFinite(typed.hours) || typed.hours <= 0) return setProblem('Hours must be greater than 0');
-    if (roundHours(others + typed.hours) > MAX_DAY_HOURS) return setProblem(`A day cannot have more than ${MAX_DAY_HOURS} hours (${hoursText(others)} already logged)`);
-    if (!typed.description) return setProblem('Describe the work you did');
+    // The same wording as the server, so the add and edit forms say the same thing as the API.
+    if (roundHours(typed.hours) > MAX_DAY_HOURS) return setProblem(`Hours cannot be more than ${MAX_DAY_HOURS}`);
+    if (roundHours(others + typed.hours) > MAX_DAY_HOURS) return setProblem(`A day cannot have more than ${MAX_DAY_HOURS} hours (this day already has ${hoursText(others)})`);
+    if (!typed.description) return setProblem('A work description is required');
     setProblem('');
     const body = { projectId, activityId, taskRef: taskRef.trim(), ...typed };
     try {

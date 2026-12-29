@@ -7,7 +7,7 @@ function categoryLines(policy) {
   }
   return [
     'Allowed Expense Categories (use these exact sub-category names on each line item):',
-    ...policy.categoryDefinitions.flatMap(cat => [
+    ...policy.categoryDefinitions.filter(cat => cat.active !== false).flatMap(cat => [
       `  • ${cat.name}`,
       ...(cat.subCategories || []).map(sub => `      - ${sub.name}`)
     ])
