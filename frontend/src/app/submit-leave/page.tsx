@@ -9,8 +9,9 @@ import LeaveForm from '@/app/components/LeaveForm';
 export default function SubmitLeavePage() {
   const router = useRouter();
 
-  const handleSuccess = () => {
-    router.push('/employee');
+  // Open the Leaves tab on the month of the request, so the person sees it.
+  const handleSuccess = (startDate: string) => {
+    router.push(`/employee?leaves=${startDate.slice(0, 7)}`);
   };
 
   const handleCancel = () => {

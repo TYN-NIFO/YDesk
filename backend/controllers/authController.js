@@ -288,6 +288,10 @@ const logout = async (req, res) => {
   }
 };
 
+const isWebAddress = (value) => {
+  try { return typeof value === 'string' && /^https?:\/\//i.test(value.trim()) && !!new URL(value.trim()).hostname; } catch { return false; }
+};
+
 // Get user profile
 const getProfile = async (req, res) => {
   try {
@@ -307,6 +311,9 @@ const getProfile = async (req, res) => {
           error: 'Validation failed',
           details: `Your ${blocked.map(field => managed[field]).join(', ')} can only be changed by your administrator`
         });
+      }
+      if (companyUrl !== undefined && companyUrl !== '' && !isWebAddress(companyUrl)) {
+        return res.status(400).json({ error: 'Validation failed', details: 'Company website must be a web address starting with https:// or http://' });
       }
       const updates = {};
       if (firstName !== undefined) updates.firstName = firstName;

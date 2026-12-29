@@ -437,7 +437,7 @@ describe('large inputs and money', () => {
   });
 
   test('server-side totals ignore client totals and round money to paise', async () => {
-    const response = await submitClaim(employee, claimData({ lineItems: [item({ amount: 0.1, gstTotal: 0.2 }), item({ amount: 10.005, gstTotal: 0, amountInINR: 999 })], grandTotal: 1, netPayable: 1 }));
+    const response = await submitClaim(employee, claimData({ lineItems: [item({ amount: 0.2, gstTotal: 0.1 }), item({ amount: 10.005, gstTotal: 0, amountInINR: 999 })], grandTotal: 1, netPayable: 1 }));
     const body = await json(response);
     assert.equal(response.status, 201, JSON.stringify(body));
     assert.equal(body.lineItems[0].amountInINR, 0.3);
